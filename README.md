@@ -59,3 +59,27 @@ O BancoLead é dedicado exclusivamente a locações por temporada. A tela princi
 Cada locatário e seu perfil de temporada são gravados juntos. A base própria é `public.bancolead_leads`; o BancoLead não consulta nem importa `crm_contacts` ou `crm_deals`. O catálogo `mare_*` do BancoImob é utilizado apenas para leitura durante o match.
 
 A área de conversa Gemini não faz parte da tela operacional neste momento. A futura importação de perfis a partir de conversas será tratada como uma etapa separada, com revisão dos dados antes de salvar.
+
+## WhatsApp → BancoLead
+
+Fluxo: um interessado chega pela TemporadaLivre → o Andre envia a mensagem padrão → o cliente responde no WhatsApp → o bot qualifica a demanda na conversa → o webhook do BancoImob sincroniza a qualificação para cá → o lead aparece no BancoLead com selo **WhatsApp**, painel de qualificação e as últimas mensagens da conversa.
+
+### Tabelas e campos usados (schema existente — nenhum SQL precisa ser aplicado)
+
+- `bancolead_leads`: o lead chega com `source = 'whatsapp'` (nome pode ser o telefone como placeholder até o cliente confirmar o nome).
+- `lead_search_profiles`: o perfil de temporada (`modalidade = 'temporada'`) usa os campos normais — `data_checkin`, `data_checkout`, `hospedes`, `localizacoes`, `dormitorios_min/max`, `distancia_praia_max_m`, `comodidades`, `observacoes` — e guarda a qualificação do WhatsApp em `regras` (jsonb):
+  - `origem: 'whatsapp'`, `whatsapp_conversation_key`, `whatsapp_phone`, `whatsapp_atualizado_em`
+  - `nome_confirmado` (boolean), `adultos`, `criancas`, `pet`, `acessibilidade`
+  - `orcamento_tipo` (`'diaria' | 'total' | 'pacote'`), `orcamento_valor`
+  - `whatsapp_ultimas_mensagens`: `[{ role, message }]` (últimas mensagens da conversa)
+- Regra de orçamento: se `orcamento_tipo = 'diaria'`, `orcamento_max` **não** é preenchido — o valor fica só em `regras`. Se for `'total'`/`'pacote'`, `orcamento_max = orcamento_valor`. A UI e o Match nunca comparam diária com total/pacote como se fossem a mesma unidade: o selo de orçamento de cada imóvel é `dentro` / `acima` / `a_confirmar`, e só marca `acima` quando existe preço comparável (mesma unidade e cobrindo o período do perfil) em `mare_precos_imovel`; sem preço comparável, é sempre `a_confirmar`.
+- `whatsapp_bot_conversations` / `whatsapp_bot_messages`: têm RLS `service_role` only e **não** são lidas pela sessão do usuário. O histórico completo só vem pela rota abaixo, quando a chave de serviço existe.
+
+### Rotas
+
+- `POST /api/profiles/:id/analyze`: inclui `orcamento_tipo`/`orcamento_valor` de `regras` no perfil enviado ao Gemini e calcula o `budgetStatus` de cada recomendação retornada.
+- `GET /api/whatsapp-history?profileId=...`: busca o perfil, lê `regras.whatsapp_conversation_key` e, se houver chave de serviço, retorna as últimas 20 mensagens de `whatsapp_bot_messages`. Sem a chave, responde `{ available: false, messages: [] }` e a UI usa só o resumo sincronizado em `regras`. A chamada é preguiçosa (só quando há `conversationKey`) e a falha da rota não quebra a tela.
+
+### Variáveis de ambiente
+
+- `SUPABASE_SERVICE_ROLE_KEY` (ou `SUPABASE_SECRET_KEY`): **opcional**, só para o histórico completo do WhatsApp. Sem ela, o histórico vem resumido da sincronização. É chave privada de servidor — nunca use o prefixo `NEXT_PUBLIC_` nem a exponha no navegador.

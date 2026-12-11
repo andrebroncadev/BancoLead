@@ -5,17 +5,26 @@ import { LeadForm } from "@/components/lead-form";
 import { TenantWorkspace } from "@/components/tenant-workspace";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
-type Lead = { id: string; name: string; phone: string | null; email: string | null; title: string | null; notes: string | null };
+type Lead = { id: string; name: string; phone: string | null; email: string | null; title: string | null; notes: string | null; source: string | null; created_at: string | null };
+type WhatsappMessage = { role: string; message: string };
+type WhatsappInfo = {
+  conversationKey: string | null; phone: string | null; atualizadoEm: string | null;
+  nomeConfirmado: boolean | null; orcamentoTipo: "diaria" | "total" | "pacote" | null;
+  orcamentoValor: number | null; adultos: number | null; criancas: number | null;
+  pet: boolean | null; acessibilidade: boolean | null; ultimasMensagens: WhatsappMessage[];
+};
 type Profile = {
   id: string; lead_id: string; modalidade: string; localizacoes: string[]; status: string;
   hospedes: number | null; data_checkin: string | null; data_checkout: string | null;
-  orcamento_max: number | null; dormitorios_min: number | null; suites_min: number | null;
+  orcamento_min: number | null; orcamento_max: number | null; dormitorios_min: number | null; suites_min: number | null;
   distancia_praia_max_m: number | null; comodidades: Record<string, boolean> | null; observacoes: string | null;
+  regras: unknown; updated_at: string | null;
 };
 type Recommendation = {
   id: string; profile_id: string; property_id: string; compatibility_score: number;
   reasoning: string; matched_criteria: string[]; unmatched_criteria: string[];
   model_name: string; status: string; generated_at: string;
+  budgetStatus?: BudgetStatus;
   property?: {
     codigo: string | null; titulo: string; bairro: string | null; cidade: string;
     dormitorios: number; suites: number; capacidade: number; distancia_praia: number | null;
@@ -28,6 +37,69 @@ type Property = {
   dormitorios: number; suites: number; capacidade: number; distancia_praia: number | null;
   piscina: boolean; churrasqueira: boolean; area_gourmet: boolean; servico_praia: boolean; url_origem: string | null;
 };
+type PriceRow = { imovel_id: string; tipo: string; valor: number; data_inicio: string | null; data_fim: string | null };
+type BudgetStatus = "dentro" | "acima" | "a_confirmar";
+
+const asString = (value: unknown) => typeof value === "string" && value.trim() ? value : null;
+const asNumber = (value: unknown) => typeof value === "number" && Number.isFinite(value) ? value : null;
+const asBoolean = (value: unknown) => typeof value === "boolean" ? value : null;
+
+/** Extrai a qualificação do WhatsApp de `lead_search_profiles.regras`. Tolerante a regras null/{} ou em formato inesperado. */
+function parseWhatsappRules(regras: unknown): WhatsappInfo | undefined {
+  if (!regras || typeof regras !== "object") return undefined;
+  const r = regras as Record<string, unknown>;
+  const isWhatsapp = r.origem === "whatsapp" || asString(r.whatsapp_conversation_key) != null || asString(r.whatsapp_phone) != null;
+  if (!isWhatsapp) return undefined;
+  const tipoRaw = asString(r.orcamento_tipo);
+  const orcamentoTipo: WhatsappInfo["orcamentoTipo"] = tipoRaw === "diaria" || tipoRaw === "total" || tipoRaw === "pacote" ? tipoRaw : null;
+  const rawMessages = Array.isArray(r.whatsapp_ultimas_mensagens) ? r.whatsapp_ultimas_mensagens : [];
+  const ultimasMensagens: WhatsappMessage[] = rawMessages
+    .filter((item): item is Record<string, unknown> => !!item && typeof item === "object")
+    .map((item) => ({ role: asString(item.role) || "cliente", message: asString(item.message) || "" }))
+    .filter((item) => item.message.length > 0);
+  return {
+    conversationKey: asString(r.whatsapp_conversation_key),
+    phone: asString(r.whatsapp_phone),
+    atualizadoEm: asString(r.whatsapp_atualizado_em),
+    nomeConfirmado: asBoolean(r.nome_confirmado),
+    orcamentoTipo,
+    orcamentoValor: asNumber(r.orcamento_valor),
+    adultos: asNumber(r.adultos),
+    criancas: asNumber(r.criancas),
+    pet: asBoolean(r.pet),
+    acessibilidade: asBoolean(r.acessibilidade),
+    ultimasMensagens,
+  };
+}
+
+/** O preço cobre o período do perfil? Sem datas no perfil, qualquer preço do tipo certo serve. Sem datas no preço, não dá para confirmar a cobertura. */
+function coversPeriod(price: PriceRow, checkin: string | null, checkout: string | null): boolean {
+  if (!checkin && !checkout) return true;
+  if (!price.data_inicio || !price.data_fim) return false;
+  if (checkin && price.data_inicio > checkin) return false;
+  if (checkout && price.data_fim < checkout) return false;
+  return true;
+}
+
+/**
+ * Compara SOMENTE preço comparável ao período e à unidade do orçamento:
+ * - orcamento_tipo='diaria' → compara a diária cadastrada com orcamento_valor.
+ * - orcamento_tipo='total'/'pacote' → compara o preço tipo pacote/total que cobre o período com orcamento_valor.
+ * - Sem tipo (lead manual/antigo) e com orcamento_max → trata orcamento_max como total.
+ * Sem preço comparável ou sem orçamento, retorna 'a_confirmar' — nunca 'acima' sem base.
+ */
+function budgetStatusFor(profile: Profile, whatsapp: WhatsappInfo | undefined, prices: PriceRow[]): BudgetStatus {
+  const tipo = whatsapp?.orcamentoTipo ?? (profile.orcamento_max != null ? "total" : null);
+  const valor = whatsapp?.orcamentoValor ?? profile.orcamento_max;
+  if (!tipo || valor == null) return "a_confirmar";
+  const comparable = prices.filter((price) => {
+    if (tipo === "diaria") return price.tipo === "diaria";
+    return price.tipo === "pacote" || price.tipo === "total";
+  }).filter((price) => coversPeriod(price, profile.data_checkin, profile.data_checkout));
+  if (!comparable.length) return "a_confirmar";
+  const menorPreco = Math.min(...comparable.map((price) => price.valor));
+  return menorPreco <= valor ? "dentro" : "acima";
+}
 
 export default async function DashboardPage() {
   const supabase = await createSupabaseServerClient();
@@ -35,23 +107,31 @@ export default async function DashboardPage() {
   if (!user) redirect("/login");
 
   const [{ data: rawLeads }, { data: rawProfiles, error: profilesError }] = await Promise.all([
-    supabase.from("bancolead_leads").select("id,name,phone,email,title,notes").order("created_at", { ascending: false }).limit(300),
-    supabase.from("lead_search_profiles").select("id,lead_id,modalidade,localizacoes,status,hospedes,data_checkin,data_checkout,orcamento_max,dormitorios_min,suites_min,distancia_praia_max_m,comodidades,observacoes").eq("modalidade", "temporada").order("updated_at", { ascending: false }).limit(300),
+    supabase.from("bancolead_leads").select("id,name,phone,email,title,notes,source,created_at").order("created_at", { ascending: false }).limit(300),
+    supabase.from("lead_search_profiles").select("id,lead_id,modalidade,localizacoes,status,hospedes,data_checkin,data_checkout,orcamento_min,orcamento_max,dormitorios_min,suites_min,distancia_praia_max_m,comodidades,observacoes,regras,updated_at").eq("modalidade", "temporada").order("updated_at", { ascending: false }).limit(300),
   ]);
 
   const leads = (rawLeads || []) as Lead[];
   const profiles = (rawProfiles || []) as Profile[];
   const profileByLead = new Map<string, Profile>();
   profiles.forEach((profile) => { if (!profileByLead.has(profile.lead_id)) profileByLead.set(profile.lead_id, profile); });
+  const whatsappByProfileId = new Map<string, WhatsappInfo>();
+  profiles.forEach((profile) => {
+    const whatsapp = parseWhatsappRules(profile.regras);
+    if (whatsapp) whatsappByProfileId.set(profile.id, whatsapp);
+  });
   const tenants = leads.flatMap((lead) => {
     const profile = profileByLead.get(lead.id);
     if (!profile) return [];
     return [{
       id: lead.id, name: lead.name, phone: lead.phone, email: lead.email, title: lead.title, notes: lead.notes,
+      source: lead.source, createdAt: lead.created_at,
       profileId: profile.id, locations: profile.localizacoes || [], guests: profile.hospedes,
       checkin: profile.data_checkin, checkout: profile.data_checkout, budget: profile.orcamento_max,
-      bedrooms: profile.dormitorios_min, suites: profile.suites_min, beachDistance: profile.distancia_praia_max_m,
+      budgetMin: profile.orcamento_min, bedrooms: profile.dormitorios_min, suites: profile.suites_min, beachDistance: profile.distancia_praia_max_m,
       amenities: profile.comodidades || {}, preferences: profile.observacoes,
+      whatsapp: whatsappByProfileId.get(profile.id),
+      updatedAt: profile.updated_at,
     }];
   });
 
@@ -61,16 +141,27 @@ export default async function DashboardPage() {
     .in("profile_id", profileIds).neq("status", "descartado").order("generated_at", { ascending: false }).limit(300) : { data: [] };
   const recommendations = (rawRecommendations || []) as Recommendation[];
   const propertyIds = [...new Set(recommendations.map((item) => item.property_id).filter(Boolean))];
-  const [{ data: rawProperties }, { data: rawPhotos }] = propertyIds.length ? await Promise.all([
+  const [{ data: rawProperties }, { data: rawPhotos }, { data: rawPrices }] = propertyIds.length ? await Promise.all([
     supabase.from("mare_imoveis").select("id,codigo,titulo,bairro,cidade,dormitorios,suites,capacidade,distancia_praia,piscina,churrasqueira,area_gourmet,servico_praia,url_origem").in("id", propertyIds),
     supabase.from("mare_fotos_imovel").select("imovel_id,url,capa,ordem").in("imovel_id", propertyIds).order("capa", { ascending: false }).order("ordem"),
-  ]) : [{ data: [] }, { data: [] }];
+    supabase.from("mare_precos_imovel").select("imovel_id,tipo,valor,data_inicio,data_fim").in("imovel_id", propertyIds),
+  ]) : [{ data: [] }, { data: [] }, { data: [] }];
   const propertyById = new Map(((rawProperties || []) as Property[]).map((property) => [property.id, property]));
   const photos = (rawPhotos || []) as { imovel_id: string; url: string; capa: boolean; ordem: number }[];
+  const prices = (rawPrices || []) as PriceRow[];
+  const pricesByProperty = new Map<string, PriceRow[]>();
+  prices.forEach((price) => {
+    const list = pricesByProperty.get(price.imovel_id) || [];
+    list.push(price);
+    pricesByProperty.set(price.imovel_id, list);
+  });
+  const profileById = new Map(profiles.map((profile) => [profile.id, profile]));
   const recommendationViews = recommendations.map((item) => {
     const property = propertyById.get(item.property_id);
     const cover = photos.find((photo) => photo.imovel_id === item.property_id && photo.capa)?.url || photos.find((photo) => photo.imovel_id === item.property_id)?.url || null;
-    return { ...item, property: property ? { ...property, cover } : undefined };
+    const profile = profileById.get(item.profile_id);
+    const budgetStatus = profile ? budgetStatusFor(profile, whatsappByProfileId.get(profile.id), pricesByProperty.get(item.property_id) || []) : "a_confirmar";
+    return { ...item, budgetStatus, property: property ? { ...property, cover } : undefined };
   });
 
   return (
@@ -78,7 +169,7 @@ export default async function DashboardPage() {
       <aside className="sidebar">
         <Link className="logo" href="/"><span className="logo-mark">B</span><span><b>BancoLead</b><small>LOCAÇÃO DE TEMPORADA</small></span></Link>
         <small className="kicker">ATENDIMENTO</small>
-        <nav><a className="nav active" href="#locatarios"><span>♙</span>Locatários</a></nav>
+        <nav><a className="nav active" href="#locatarios">Locatários</a></nav>
         <div className="side-bottom"><span>● Workspace privado</span><form action={signOut}><button type="submit">Sair ↗</button></form></div>
       </aside>
       <section className="main">

@@ -99,6 +99,10 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
     return NextResponse.json({ error: "A análise técnica encontrou imóveis, mas GEMINI_API_KEY ainda não está configurada nas variáveis privadas da Vercel.", technical_count: properties.length }, { status: 503 });
   }
 
+  const regras = (profile.regras && typeof profile.regras === "object" ? profile.regras : {}) as Record<string, unknown>;
+  const orcamentoTipo = typeof regras.orcamento_tipo === "string" ? regras.orcamento_tipo : null;
+  const orcamentoValor = typeof regras.orcamento_valor === "number" ? regras.orcamento_valor : null;
+
   const profileForAI = {
     modalidade: profile.modalidade,
     localizacoes: profile.localizacoes,
@@ -108,6 +112,8 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
     suites_max: profile.suites_max,
     orcamento_min: profile.orcamento_min,
     orcamento_max: profile.orcamento_max,
+    orcamento_tipo: orcamentoTipo,
+    orcamento_valor: orcamentoValor,
     distancia_praia_max_m: profile.distancia_praia_max_m,
     hospedes: profile.hospedes,
     checkin: profile.data_checkin,
@@ -124,6 +130,7 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
     "Use property_id exatamente como recebido. Não recomende IDs que não estejam na lista.",
     "Explique objetivamente por que o imóvel combina com a demanda e indique lacunas ou divergências em unmatched_criteria.",
     "Preço: considere somente preços cadastrados. Não compare diária, pacote e orçamento total como se fossem a mesma unidade. Se não houver preço comparável para o período, deixe isso explícito em unmatched_criteria e no texto. Nunca calcule um total sem base.",
+    "Orçamento: o perfil pode informar orcamento_tipo ('diaria', 'total' ou 'pacote') e orcamento_valor. Quando o tipo for 'diaria', compare apenas com preços de diária e justifique em valor por diária; quando for 'total' ou 'pacote', compare apenas com o preço total/pacote do período. Sem orcamento_tipo, orcamento_max é o teto total da estadia. Nunca trate uma diária como se fosse o total da estadia, nem um pacote como se fosse diária.",
     "Disponibilidade: o campo de disponibilidade é informativo; 'a_confirmar' não significa disponível. Recomende confirmar agenda com o proprietário.",
     "Não descarte por preço quando não houver preço cadastrado ou comparável; sinalize a pendência.",
     "Responda apenas JSON válido no formato especificado.",
@@ -185,10 +192,29 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
     const { data: saved, error: saveError } = await supabase.from("property_recommendations").insert(suggestions).select("id,profile_id,property_id,compatibility_score,reasoning,matched_criteria,unmatched_criteria,model_name,status,generated_at");
     if (saveError) throw new Error("A análise foi concluída, mas não foi possível salvar as recomendações.");
     const propertyById = new Map(ranked.map((property) => [property.id, property]));
+    // Selo de orçamento (mesma regra da página: só compara preço comparável em
+    // unidade e período; sem ele, 'a_confirmar' — nunca 'acima' sem base).
+    const budgetStatusFor = (propertyId: string): "dentro" | "acima" | "a_confirmar" => {
+      const tipo = orcamentoTipo ?? (profile.orcamento_max != null ? "total" : null);
+      const valor = orcamentoValor ?? profile.orcamento_max;
+      if (!tipo || valor == null) return "a_confirmar";
+      const comparable = priceRows.filter((price) => price.imovel_id === propertyId)
+        .filter((price) => (tipo === "diaria" ? price.tipo === "diaria" : price.tipo === "pacote" || price.tipo === "total"))
+        .filter((price) => {
+          if (!profile.data_checkin && !profile.data_checkout) return true;
+          if (!price.data_inicio || !price.data_fim) return false;
+          if (profile.data_checkin && price.data_inicio > profile.data_checkin) return false;
+          if (profile.data_checkout && price.data_fim < profile.data_checkout) return false;
+          return true;
+        });
+      if (!comparable.length) return "a_confirmar";
+      return Math.min(...comparable.map((price) => price.valor)) <= valor ? "dentro" : "acima";
+    };
     const recommendations = (saved || []).map((item) => {
       const property = propertyById.get(item.property_id);
       return {
         ...item,
+        budgetStatus: budgetStatusFor(item.property_id),
         property: property ? {
           codigo: property.codigo,
           titulo: property.titulo,
