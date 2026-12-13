@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "BancoLead | Locatários de temporada",
-  description: "Cadastro de locatários e match de imóveis para temporada.",
+  title: "BancoLead | Leads de temporada",
+  description: "Leads qualificados pelo robô no WhatsApp e imóveis recomendados do BancoImob.",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

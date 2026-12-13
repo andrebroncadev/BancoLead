@@ -4,6 +4,7 @@ import { signOut } from "@/app/actions";
 import { LeadForm } from "@/components/lead-form";
 import { TenantWorkspace } from "@/components/tenant-workspace";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { countQualifiedFields, priceLabel, sortForConsultation } from "@/lib/consulta";
 
 type Lead = { id: string; name: string; phone: string | null; email: string | null; title: string | null; notes: string | null; source: string | null; created_at: string | null };
 type WhatsappMessage = { role: string; message: string };
@@ -25,6 +26,7 @@ type Recommendation = {
   reasoning: string; matched_criteria: string[]; unmatched_criteria: string[];
   model_name: string; status: string; generated_at: string;
   budgetStatus?: BudgetStatus;
+  priceLabel?: string | null;
   property?: {
     codigo: string | null; titulo: string; bairro: string | null; cidade: string;
     dormitorios: number; suites: number; capacidade: number; distancia_praia: number | null;
@@ -88,17 +90,29 @@ function coversPeriod(price: PriceRow, checkin: string | null, checkout: string 
  * - Sem tipo (lead manual/antigo) e com orcamento_max → trata orcamento_max como total.
  * Sem preço comparável ou sem orçamento, retorna 'a_confirmar' — nunca 'acima' sem base.
  */
-function budgetStatusFor(profile: Profile, whatsapp: WhatsappInfo | undefined, prices: PriceRow[]): BudgetStatus {
+function budgetAssessmentFor(
+  profile: Profile,
+  whatsapp: WhatsappInfo | undefined,
+  prices: PriceRow[],
+): { status: BudgetStatus; price: PriceRow | null } {
   const tipo = whatsapp?.orcamentoTipo ?? (profile.orcamento_max != null ? "total" : null);
   const valor = whatsapp?.orcamentoValor ?? profile.orcamento_max;
-  if (!tipo || valor == null) return "a_confirmar";
-  const comparable = prices.filter((price) => {
-    if (tipo === "diaria") return price.tipo === "diaria";
-    return price.tipo === "pacote" || price.tipo === "total";
-  }).filter((price) => coversPeriod(price, profile.data_checkin, profile.data_checkout));
-  if (!comparable.length) return "a_confirmar";
-  const menorPreco = Math.min(...comparable.map((price) => price.valor));
-  return menorPreco <= valor ? "dentro" : "acima";
+  const comparable = tipo
+    ? prices
+        .filter((price) => (tipo === "diaria" ? price.tipo === "diaria" : price.tipo === "pacote" || price.tipo === "total"))
+        .filter((price) => coversPeriod(price, profile.data_checkin, profile.data_checkout))
+        .sort((a, b) => a.valor - b.valor)
+    : [];
+  if (comparable.length && valor != null) {
+    return { status: comparable[0].valor <= valor ? "dentro" : "acima", price: comparable[0] };
+  }
+  // Sem preço comparável ao orçamento: status fica "a confirmar", mas o card
+  // ainda mostra o preço que existe no catálogo (diária primeiro), com o tipo.
+  const fallback = [...prices].sort((a, b) => {
+    const rank = (price: PriceRow) => (price.tipo === "diaria" ? 0 : 1);
+    return rank(a) - rank(b) || a.valor - b.valor;
+  })[0] || null;
+  return { status: "a_confirmar", price: comparable[0] || fallback };
 }
 
 export default async function DashboardPage() {
@@ -120,20 +134,31 @@ export default async function DashboardPage() {
     const whatsapp = parseWhatsappRules(profile.regras);
     if (whatsapp) whatsappByProfileId.set(profile.id, whatsapp);
   });
-  const tenants = leads.flatMap((lead) => {
+  // Consulta: todo lead aparece (mesmo se o robô ainda não gerou o perfil),
+  // mais recente/qualificado primeiro — última atividade da conversa/perfil.
+  const tenants = sortForConsultation(leads.map((lead) => {
     const profile = profileByLead.get(lead.id);
-    if (!profile) return [];
-    return [{
-      id: lead.id, name: lead.name, phone: lead.phone, email: lead.email, title: lead.title, notes: lead.notes,
+    const whatsapp = profile ? whatsappByProfileId.get(profile.id) : undefined;
+    const lastActivityAt = whatsapp?.atualizadoEm || profile?.updated_at || lead.created_at;
+    return {
+      id: lead.id, name: lead.name, phone: lead.phone || whatsapp?.phone || null, email: lead.email, title: lead.title, notes: lead.notes,
       source: lead.source, createdAt: lead.created_at,
-      profileId: profile.id, locations: profile.localizacoes || [], guests: profile.hospedes,
-      checkin: profile.data_checkin, checkout: profile.data_checkout, budget: profile.orcamento_max,
-      budgetMin: profile.orcamento_min, bedrooms: profile.dormitorios_min, suites: profile.suites_min, beachDistance: profile.distancia_praia_max_m,
-      amenities: profile.comodidades || {}, preferences: profile.observacoes,
-      whatsapp: whatsappByProfileId.get(profile.id),
-      updatedAt: profile.updated_at,
-    }];
-  });
+      profileId: profile?.id || "", locations: profile?.localizacoes || [], guests: profile?.hospedes ?? null,
+      checkin: profile?.data_checkin ?? null, checkout: profile?.data_checkout ?? null, budget: profile?.orcamento_max ?? null,
+      budgetMin: profile?.orcamento_min ?? null, bedrooms: profile?.dormitorios_min ?? null, suites: profile?.suites_min ?? null,
+      beachDistance: profile?.distancia_praia_max_m ?? null,
+      amenities: profile?.comodidades || {}, preferences: profile?.observacoes ?? null,
+      whatsapp,
+      updatedAt: profile?.updated_at ?? null,
+      lastActivityAt,
+      qualifiedFields: countQualifiedFields({
+        checkin: profile?.data_checkin ?? null, checkout: profile?.data_checkout ?? null,
+        guests: profile?.hospedes ?? null,
+        budgetValor: whatsapp?.orcamentoValor ?? profile?.orcamento_max ?? null,
+        locations: profile?.localizacoes || [], bedrooms: profile?.dormitorios_min ?? null,
+      }),
+    };
+  }));
 
   const profileIds = profiles.map((profile) => profile.id);
   const { data: rawRecommendations } = profileIds.length ? await supabase.from("property_recommendations")
@@ -160,8 +185,10 @@ export default async function DashboardPage() {
     const property = propertyById.get(item.property_id);
     const cover = photos.find((photo) => photo.imovel_id === item.property_id && photo.capa)?.url || photos.find((photo) => photo.imovel_id === item.property_id)?.url || null;
     const profile = profileById.get(item.profile_id);
-    const budgetStatus = profile ? budgetStatusFor(profile, whatsappByProfileId.get(profile.id), pricesByProperty.get(item.property_id) || []) : "a_confirmar";
-    return { ...item, budgetStatus, property: property ? { ...property, cover } : undefined };
+    const assessment = profile
+      ? budgetAssessmentFor(profile, whatsappByProfileId.get(profile.id), pricesByProperty.get(item.property_id) || [])
+      : { status: "a_confirmar" as BudgetStatus, price: null };
+    return { ...item, budgetStatus: assessment.status, priceLabel: priceLabel(assessment.price), property: property ? { ...property, cover } : undefined };
   });
 
   return (
@@ -169,17 +196,16 @@ export default async function DashboardPage() {
       <aside className="sidebar">
         <Link className="logo" href="/"><span className="logo-mark">B</span><span><b>BancoLead</b><small>LOCAÇÃO DE TEMPORADA</small></span></Link>
         <small className="kicker">ATENDIMENTO</small>
-        <nav><a className="nav active" href="#locatarios">Locatários</a></nav>
+        <nav><a className="nav active" href="#leads">Leads</a></nav>
         <div className="side-bottom"><span>● Workspace privado</span><form action={signOut}><button type="submit">Sair ↗</button></form></div>
       </aside>
       <section className="main">
-        <header><div className="mobile-logo">BancoLead</div><div className="header-links"><a href="https://bancoimob-bronca.vercel.app/" target="_blank" rel="noreferrer">BancoImob ↗</a><span className="header-user">{(user.email||"U").slice(0,1).toUpperCase()}</span></div></header>
+        <header><div className="mobile-logo">BancoLead</div><div className="header-links"><LeadForm/><a href="https://bancoimob-bronca.vercel.app/" target="_blank" rel="noreferrer">BancoImob ↗</a><span className="header-user">{(user.email||"U").slice(0,1).toUpperCase()}</span></div></header>
         <div className="content">
-          <div className="heading"><div><small className="kicker">GESTÃO DE CLIENTES</small><h1>Locatários</h1><p>Cadastre a demanda e encontre imóveis de temporada compatíveis no BancoImob.</p></div><LeadForm/></div>
+          <div className="heading"><div><small className="kicker">CONSULTA</small><h1>Leads</h1><p>Cadastrados e qualificados pelo robô no WhatsApp, mais recentes primeiro. Toque num lead para ver o resumo e os imóveis recomendados.</p></div></div>
           {profilesError&&<div className="notice error">Não foi possível carregar os perfis de temporada. Verifique o acesso ao workspace.</div>}
-          <div className="metrics"><article><small>Locatários cadastrados</small><strong>{tenants.length}</strong><span>Base própria BancoLead</span></article><article><small>Imóveis no match</small><strong>{recommendations.length}</strong><span>Recomendações salvas</span></article></div>
-          <section id="locatarios"><TenantWorkspace tenants={tenants} initialRecommendations={recommendationViews}/></section>
-          <footer className="app-footer">BancoLead <span>·</span> Base independente <span>·</span> Catálogo conectado ao BancoImob</footer>
+          <section id="leads"><TenantWorkspace tenants={tenants} initialRecommendations={recommendationViews}/></section>
+          <footer className="app-footer">BancoLead <span>·</span> {tenants.length} lead{tenants.length === 1 ? "" : "s"} <span>·</span> {recommendations.length} recomendaç{recommendations.length === 1 ? "ão" : "ões"} do robô <span>·</span> Catálogo do BancoImob</footer>
         </div>
       </section>
     </main>

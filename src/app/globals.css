@@ -14,3 +14,27 @@
 @media(max-width:1050px){.sidebar{width:205px}.main{margin-left:205px}.content{padding:24px}.tenant-workspace{grid-template-columns:1fr}.tenant-list{grid-template-columns:repeat(2,minmax(0,1fr));max-height:none}.tenant-form{width:min(690px,calc(100vw - 245px))}}
 @media(max-width:700px){.sidebar{inset:auto 0 0;width:auto;height:62px;padding:5px 8px;border-top:1px solid var(--line);border-right:0;display:flex;justify-content:center}.sidebar .logo,.sidebar>.kicker,.side-bottom{display:none}.sidebar nav{display:flex;justify-content:center;width:100%}.nav{width:100%;justify-content:center;padding:8px;flex-direction:row;gap:8px}.main{margin:0;padding-bottom:62px}header{height:56px;padding:0 15px;justify-content:space-between}.mobile-logo{display:block;font:800 17px Manrope;color:var(--navy)}.content{padding:21px 13px}.heading{align-items:flex-start;flex-wrap:wrap}.heading>div:first-child{flex:1 1 100%}.heading .new-tenant-wrap{width:100%}.new-tenant-trigger{width:100%}.tenant-form{position:fixed;inset:65px 10px 72px;width:auto;max-height:none;overflow:auto;display:block;padding:17px}.tenant-form-section:nth-child(2){border:0;border-top:1px solid var(--line);padding:16px 0 0;margin-top:10px}.tenant-form-footer{position:sticky;bottom:-17px;background:var(--surface);padding:12px 0 0}.tenant-list-panel,.tenant-detail-panel{padding:14px}.tenant-list{grid-template-columns:1fr;max-height:360px}.tenant-detail-head{flex-direction:column}.match-main{width:100%}.criteria-summary{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.match-card{grid-template-columns:105px minmax(0,1fr);gap:9px;padding:8px}.match-cover{height:112px}.match-card-title{flex-direction:column;gap:4px}.match-card-title a{align-self:flex-start}.match-card-body>p{font-size:9px}.match-facts span{font-size:7px}.metrics{gap:8px}.metrics article{padding:13px}.metrics strong{font-size:24px}}
 @media(max-width:380px){.match-card{grid-template-columns:1fr}.match-cover{height:150px}.criteria-summary{grid-template-columns:1fr 1fr}}
+
+/* Consulta (robô cadastra, Andre só olha): WhatsApp em destaque, cadastro manual discreto */
+.manual-trigger{border:0;background:transparent;padding:6px 2px;font-size:11px;font-weight:600;color:#9aa69e;white-space:nowrap}
+.manual-trigger:hover{color:var(--navy)}
+.new-tenant-wrap{position:relative}
+.header-links .tenant-form{width:min(690px,calc(100vw - 24px))}
+.wa-btn{flex:0 0 auto;border:1px solid #bcd8c2;border-radius:999px;background:#eef6f0;color:#1f6b3a;padding:8px 12px;font-size:11px;font-weight:800;white-space:nowrap}
+.wa-btn:active{background:#dcefe1}
+.detail-actions{display:flex;flex-direction:column;align-items:stretch;gap:8px;flex:0 0 auto}
+.btn.wa-main{background:#1f6b3a;color:#fff;min-height:44px;font-size:13px}
+.btn.wa-main:hover{background:#185731}
+.btn.ghost{background:transparent;border:1px solid var(--line);color:#8b9890;font-weight:600;padding:8px 12px}
+.match-price{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:6px 0 2px}
+.match-price strong{font:800 15px Manrope;color:var(--navy)}
+.match-price .budget-badge{margin:0}
+.tenant-summary strong{font-size:12px}
+.tenant-summary small{font-size:11px;line-height:1.45;white-space:normal}
+.tenant-item{padding:10px 8px}
+@media(max-width:700px){
+  .detail-actions{width:100%}
+  .tenant-list{max-height:none}
+  .header-links{gap:12px}
+  .match-price strong{font-size:14px}
+}

@@ -19,7 +19,7 @@ export function LeadForm() {
     setBusy(false);
     if (result.success) {
       form.reset();
-      setMessage("Locatário cadastrado. Já pode fazer o match.");
+      setMessage("Lead cadastrado.");
       setOpen(false);
       router.refresh();
     } else {
@@ -27,7 +27,7 @@ export function LeadForm() {
     }
   }
 
-  return <section className="new-tenant-wrap"><button className="btn primary new-tenant-trigger" type="button" onClick={()=>setOpen(v=>!v)}>{open?"Fechar cadastro":"＋ Novo locatário"}</button>{open&&<form className="tenant-form" onSubmit={submit}>
+  return <section className="new-tenant-wrap"><button className="manual-trigger" type="button" onClick={()=>setOpen(v=>!v)}>{open?"Fechar":"Cadastro manual"}</button>{open&&<form className="tenant-form" onSubmit={submit}>
     <div className="tenant-form-section">
       <div className="form-section-title"><span>01</span><div><strong>Dados do locatário</strong><small>Quem está procurando o imóvel?</small></div></div>
       <label className="field"><span>Nome completo *</span><input name="name" required placeholder="Nome do cliente"/></label>
