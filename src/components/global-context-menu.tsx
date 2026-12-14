@@ -40,7 +40,7 @@ export function GlobalContextMenu() {
 
   const toggleTheme = () => {
     const next = dark ? "light" : "dark";
-    setDark(next);
+    setDark(next === "dark");
     document.documentElement.dataset.theme = next;
     try { localStorage.setItem("bancolead-theme", next); } catch {}
     setPosition(null);
