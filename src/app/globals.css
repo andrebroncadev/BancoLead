@@ -38,3 +38,17 @@
   .header-links{gap:12px}
   .match-price strong{font-size:14px}
 }
+
+
+/* Tema escuro e menu contextual global */
+html[data-theme="dark"]{color-scheme:dark;--bg:#1d2025;--surface:#292d33;--surface2:#343941;--text:#f0f2f5;--muted:#aeb6c0;--line:#424a55;--navy:#d3dfef;--navy2:#b7c9df;--gold:#d2b46b;--red:#e16a75;--green:#72bd91}
+html[data-theme="dark"] body{background:var(--bg);color:var(--text)}
+html[data-theme="dark"] .sidebar,html[data-theme="dark"] header,html[data-theme="dark"] .metrics article,html[data-theme="dark"] .tenant-list-panel,html[data-theme="dark"] .tenant-detail-panel,html[data-theme="dark"] .tenant-form{background:var(--surface);color:var(--text);border-color:var(--line)}
+html[data-theme="dark"] .tenant-item,html[data-theme="dark"] .match-card,html[data-theme="dark"] .criteria-summary,html[data-theme="dark"] .profile-card,html[data-theme="dark"] .panel{background:#252a30;color:var(--text);border-color:var(--line)}
+html[data-theme="dark"] .tenant-item.active{background:#343c46;border-color:#62758c}
+html[data-theme="dark"] .field input,html[data-theme="dark"] .field select,html[data-theme="dark"] .field textarea,html[data-theme="dark"] .toolbar input,html[data-theme="dark"] .tenant-search input{background:#1d2228;color:var(--text);border-color:#4b5663}
+html[data-theme="dark"] .tenant-summary strong,html[data-theme="dark"] .section-title h2,html[data-theme="dark"] .heading h1,html[data-theme="dark"] .metrics strong,html[data-theme="dark"] .match-price strong{color:var(--text)}
+html[data-theme="dark"] .nav,html[data-theme="dark"] .nav:hover,html[data-theme="dark"] .nav.active{color:var(--text)}
+.global-context-menu{position:fixed;z-index:99999;width:220px;padding:6px;background:var(--surface,#fff);color:var(--text,#252a31);border:1px solid var(--line,#e8e1d3);border-radius:12px;box-shadow:0 14px 38px #0003;display:grid;gap:3px}
+.global-context-menu button{width:100%;border:0;border-radius:8px;background:transparent;color:inherit;text-align:left;padding:10px 12px;font-size:12px;font-weight:700}
+.global-context-menu button:hover{background:var(--surface2,#f3ecdc)}

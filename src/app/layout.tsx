@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import { GlobalContextMenu } from "@/components/global-context-menu";
 
 export const metadata: Metadata = {
   title: "BancoLead | Leads de temporada",
@@ -9,7 +10,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="pt-BR">
-      <body>{children}</body>
+      <body><GlobalContextMenu />{children}</body>
     </html>
   );
 }
