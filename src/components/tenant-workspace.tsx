@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { getBotActive, setBotActive, setLeadFinished, updateLead, updateLeadCharacteristics } from "@/app/actions";
+import { getBotActive, getBotStates, setBotActive, setLeadFinished, updateLead, updateLeadCharacteristics } from "@/app/actions";
 import { anuncioUrl, budgetLabel, formatDateBR, formatPeriodBR, relativeActivity, stripAnnouncementLink, whatsappUrl } from "@/lib/consulta";
 
 type WhatsappMessage = { role: string; message: string };
@@ -119,6 +119,29 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
     return ()=>{cancelled=true;};
   },[selectedPhone, selectedIdForBot]);
 
+  // Identificador visual: estado do bot de todos os leads da lista.
+  const tenantPhonesKey = tenants.map(t=>t.phone||t.whatsapp?.phone||"").join(",");
+  useEffect(()=>{
+    const phones=tenantPhonesKey.split(",").filter(Boolean);
+    if(!phones.length)return;
+    let cancelled=false;
+    getBotStates(phones).then(states=>{
+      if(cancelled)return;
+      setBotState(prev=>{
+        const next={...prev};
+        tenants.forEach(t=>{
+          let phone=String(t.phone||t.whatsapp?.phone||"").replace(/\D/g,"");
+          if(phone.length===10||phone.length===11)phone="55"+phone;
+          if(phone in states)next[t.id]=!!states[phone];
+          else if(next[t.id]===undefined)next[t.id]=false;
+        });
+        return next;
+      });
+    }).catch(()=>undefined);
+    return ()=>{cancelled=true;};
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[tenantPhonesKey]);
+
   const messages = fullMessages ?? whatsapp?.ultimasMensagens ?? [];
 
   const qualification = useMemo(()=>{
@@ -235,7 +258,7 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
           return <article className={selectedId===tenant.id?"tenant-item active":"tenant-item"} key={tenant.id}>
           <button className="tenant-select" type="button" onClick={()=>selectTenant(tenant.id)}>
             <span className="tenant-avatar">{tenant.name.trim().slice(0,1).toUpperCase()}</span>
-            <span className="tenant-summary"><strong>{tenant.name}{tenant.whatsapp && tenant.whatsapp.nomeConfirmado === false ? " · nome não confirmado" : ""}{activity?` · ${activity}`:""}</strong><small>{tenantSummaryLine(tenant)}</small></span>
+            <span className="tenant-summary"><strong>{tenant.name}{tenant.whatsapp && tenant.whatsapp.nomeConfirmado === false ? " · nome não confirmado" : ""}{activity?` · ${activity}`:""}</strong><small>{tenantSummaryLine(tenant)}</small><span className={botState[tenant.id]?"bot-badge active":"bot-badge inactive"}>{botState[tenant.id]?"● Bot ativo":"○ Bot inativo"}</span></span>
           </button>
           <span className="tenant-menu-wrap">
             <button className="tenant-menu-btn" type="button" aria-label={`Opções de ${tenant.name}`} aria-expanded={menuId===tenant.id} onClick={()=>openMenu(tenant)}>⋯</button>
@@ -261,6 +284,7 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
             <p className="detail-badges">
               {isWhatsapp&&<span className="badge whatsapp">Veio do WhatsApp</span>}
               {isWhatsapp&&whatsapp?.nomeConfirmado===false&&<span className="badge warn">Nome não confirmado</span>}
+              <span className={botState[selected.id]?"bot-badge active":"bot-badge inactive"}>{botState[selected.id]?"● Bot ativo":"○ Bot inativo"}</span>
             </p>
           </div>
           <div className="detail-actions">

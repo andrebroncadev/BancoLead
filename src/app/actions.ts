@@ -125,6 +125,19 @@ export async function getBotActive(phoneRaw: string): Promise<{ active: boolean 
   }
 }
 
+/** Estado do bot de vários leads de uma vez (identificador visual na lista). */
+export async function getBotStates(phonesRaw: string[]): Promise<Record<string, boolean>> {
+  const phones = [...new Set((phonesRaw || []).map(botPhone).filter(Boolean))].slice(0, 200);
+  if (!phones.length) return {};
+  try {
+    const { status, data } = await botControl("?action=states&telefones=" + phones.join(","));
+    if (status !== 200 || !data.states || typeof data.states !== "object") return {};
+    return data.states as Record<string, boolean>;
+  } catch {
+    return {};
+  }
+}
+
 /** Ativa/pausa a IA no WhatsApp para este lead. Só quem o Andre ativar
  * aqui recebe resposta automática; conversa pessoal fica fora. */
 export async function setBotActive(phoneRaw: string, active: boolean): Promise<{ success?: boolean; error?: string }> {

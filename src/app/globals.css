@@ -70,3 +70,7 @@
   .lead-form-grid{grid-template-columns:1fr}
   .tenant-menu{min-width:205px}
 }
+.bot-badge{display:inline-flex;align-items:center;gap:4px;margin-top:5px;padding:3px 8px;border-radius:999px;font-size:10px;font-weight:800;letter-spacing:.2px}
+.bot-badge.active{background:#dff2e3;color:#17663a;border:1px solid #a9d8b6}
+.bot-badge.inactive{background:#f0f0ec;color:#8b9890;border:1px solid #dededa}
+.detail-badges .bot-badge{margin-top:0}
