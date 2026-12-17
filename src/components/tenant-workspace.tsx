@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { setBotActive } from "@/app/actions";
+import { getBotActive, renameLead, setBotActive } from "@/app/actions";
 import { anuncioUrl, budgetLabel, formatDateBR, formatPeriodBR, relativeActivity, stripAnnouncementLink, whatsappUrl } from "@/lib/consulta";
 
 type WhatsappMessage = { role: string; message: string };
@@ -107,6 +107,18 @@ export function TenantWorkspace({ tenants, initialRecommendations }: { tenants: 
     return ()=>{cancelled=true;};
   },[conversationKey, selectedProfileId]);
 
+  // Botão Ativar/Pausar IA já abre no estado real gravado no banco.
+  const selectedPhone = selected?.phone || whatsapp?.phone || "";
+  const selectedIdForBot = selected?.id || "";
+  useEffect(()=>{
+    if(!selectedPhone || !selectedIdForBot) return;
+    let cancelled=false;
+    getBotActive(selectedPhone)
+      .then((r)=>{ if(!cancelled) setBotState(prev=>({...prev,[selectedIdForBot]:r.active})); })
+      .catch(()=>{ /* sem estado: botão fica em Ativar */ });
+    return ()=>{cancelled=true;};
+  },[selectedPhone, selectedIdForBot]);
+
   const messages = fullMessages ?? whatsapp?.ultimasMensagens ?? [];
 
   const qualification = useMemo(()=>{
@@ -177,6 +189,15 @@ export function TenantWorkspace({ tenants, initialRecommendations }: { tenants: 
             </p>
           </div>
           <div className="detail-actions">
+            <button className="btn ghost" type="button" disabled={busy} onClick={async()=>{
+              const name=window.prompt("Nome do lead",selected.name)?.trim();
+              if(!name||name===selected.name)return;
+              setBusy(true);setError("");
+              const r=await renameLead(selected.id,name);
+              setBusy(false);
+              if(r.error){setError(r.error);return;}
+              window.location.reload();
+            }}>Editar nome</button>
             {whatsappUrl(selected.phone||whatsapp?.phone)&&<a className="btn wa-main" href={whatsappUrl(selected.phone||whatsapp?.phone)||"#"} target="_blank" rel="noreferrer">Conversar no WhatsApp</a>}
             {selected.profileId&&<button className="btn ghost" type="button" disabled={busy} onClick={()=>match(selected.profileId)}>{busy?"Atualizando…":"Atualizar recomendações"}</button>}
             {(selected.phone||whatsapp?.phone)&&<button className="btn ghost" type="button" disabled={busy} onClick={async()=>{

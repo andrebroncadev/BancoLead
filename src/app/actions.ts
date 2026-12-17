@@ -84,20 +84,85 @@ export async function signOut() {
   redirect("/login");
 }
 
+/** whatsapp_leads tem RLS sem policy para usuário logado (só service_role
+ * toca a tabela) e o BancoLead não tem a chave de serviço. Quem tem é o
+ * BancoImob, que já expõe /api/whatsapp-control só para o admin. Então a
+ * ativação vai por essa ponte, com o token da sessão do próprio Andre —
+ * sem copiar segredo para outro projeto. */
+const WHATSAPP_CONTROL_URL = "https://bancoimob-bronca.vercel.app/api/whatsapp-control";
+
+function botPhone(phoneRaw: string): string {
+  let phone = String(phoneRaw || "").replace(/\D/g, "");
+  if (phone.length === 10 || phone.length === 11) phone = "55" + phone;
+  return phone.length >= 12 && phone.length <= 15 ? phone : "";
+}
+
+async function botControl(path: string, init?: { method?: string; body?: unknown }) {
+  const supabase = await createSupabaseServerClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return { status: 401, data: { error: "Sua sessão expirou. Entre novamente." } as Record<string, unknown> };
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session?.access_token) return { status: 401, data: { error: "Sua sessão expirou. Entre novamente." } as Record<string, unknown> };
+  const response = await fetch(WHATSAPP_CONTROL_URL + path, {
+    method: init?.method || "GET",
+    headers: { Authorization: "Bearer " + session.access_token, "Content-Type": "application/json" },
+    ...(init?.body === undefined ? {} : { body: JSON.stringify(init.body) }),
+    cache: "no-store",
+  });
+  const data = (await response.json().catch(() => ({}))) as Record<string, unknown>;
+  return { status: response.status, data };
+}
+
+/** Estado atual da IA para este lead (para o botão já abrir certo). */
+export async function getBotActive(phoneRaw: string): Promise<{ active: boolean }> {
+  const phone = botPhone(phoneRaw);
+  if (!phone) return { active: false };
+  try {
+    const { status, data } = await botControl("?action=get&telefone=" + phone);
+    return { active: status === 200 && data.active === true };
+  } catch {
+    return { active: false };
+  }
+}
+
 /** Ativa/pausa a IA no WhatsApp para este lead. Só quem o Andre ativar
  * aqui recebe resposta automática; conversa pessoal fica fora. */
 export async function setBotActive(phoneRaw: string, active: boolean): Promise<{ success?: boolean; error?: string }> {
+  const phone = botPhone(phoneRaw);
+  if (!phone) return { error: "Este lead não tem um telefone de WhatsApp válido cadastrado." };
+  try {
+    const { status, data } = await botControl("", {
+      method: "POST",
+      body: { action: "set", telefone: phone, bot_pausado: !active },
+    });
+    if (status !== 200) {
+      return { error: typeof data.error === "string" ? data.error : "Não foi possível salvar a ativação." };
+    }
+  } catch {
+    return { error: "Não consegui falar com o BancoImob para salvar a ativação. Tente de novo." };
+  }
+  revalidatePath("/");
+  return { success: true };
+}
+
+/** Renomeia um lead do workspace do usuário (ex.: deixar só "Renata"). */
+export async function renameLead(leadId: string, nameRaw: string): Promise<{ success?: boolean; error?: string }> {
   const supabase = await createSupabaseServerClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return { error: "Sua sessão expirou. Entre novamente." };
-  let phone = String(phoneRaw || "").replace(/\D/g, "");
-  if (phone.length === 10 || phone.length === 11) phone = "55" + phone;
-  if (phone.length < 12 || phone.length > 15) return { error: "Este lead não tem um telefone de WhatsApp válido cadastrado." };
-  const { error } = await supabase.from("whatsapp_leads").upsert(
-    { telefone: phone, bot_pausado: !active, updated_at: new Date().toISOString() },
-    { onConflict: "telefone" },
-  );
-  if (error) return { error: "Não foi possível salvar a ativação. Verifique as permissões." };
+  const name = String(nameRaw || "").trim().slice(0, 80);
+  if (!leadId || !name) return { error: "Informe o novo nome do lead." };
+  const { data: membership } = await supabase
+    .from("crm_workspace_members").select("workspace_id").eq("user_id", user.id).limit(1).single();
+  if (!membership) return { error: "Não encontrei um workspace autorizado para sua conta." };
+  const { data, error } = await supabase
+    .from("bancolead_leads")
+    .update({ name })
+    .eq("id", leadId)
+    .eq("workspace_id", membership.workspace_id)
+    .select("id,name")
+    .single();
+  if (error || !data) return { error: "Não foi possível renomear o lead. Verifique as permissões." };
   revalidatePath("/");
   return { success: true };
 }
