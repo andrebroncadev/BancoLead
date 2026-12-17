@@ -17,6 +17,7 @@ type WhatsappInfo = {
   orcamentoValor: number | null; adultos: number | null; criancas: number | null;
   pet: boolean | null; acessibilidade: boolean | null; ultimasMensagens: WhatsappMessage[];
 };
+type AvisoQualificado = { texto: string; imovel: string | null; em: string | null };
 type Profile = {
   id: string; lead_id: string; modalidade: string; localizacoes: string[]; status: string;
   hospedes: number | null; data_checkin: string | null; data_checkout: string | null;
@@ -50,6 +51,17 @@ const asNumber = (value: unknown) => typeof value === "number" && Number.isFinit
 const asBoolean = (value: unknown) => typeof value === "boolean" ? value : null;
 
 /** Extrai a qualificação do WhatsApp de `lead_search_profiles.regras`. Tolerante a regras null/{} ou em formato inesperado. */
+/** Aviso do bot quando o cliente qualifica para um imóvel (regras.aviso_qualificado). */
+function parseAviso(regras: unknown): AvisoQualificado | undefined {
+  if (!regras || typeof regras !== "object") return undefined;
+  const aviso = (regras as Record<string, unknown>).aviso_qualificado;
+  if (!aviso || typeof aviso !== "object") return undefined;
+  const a = aviso as Record<string, unknown>;
+  const texto = asString(a.texto);
+  if (!texto) return undefined;
+  return { texto, imovel: asString(a.imovel), em: asString(a.em) };
+}
+
 function parseWhatsappRules(regras: unknown): WhatsappInfo | undefined {
   if (!regras || typeof regras !== "object") return undefined;
   const r = regras as Record<string, unknown>;
@@ -198,6 +210,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       beachDistance: profile?.distancia_praia_max_m ?? null,
       amenities: profile?.comodidades || {}, preferences: profile?.observacoes ?? null,
       whatsapp,
+      aviso: parseAviso(profile?.regras),
       updatedAt: profile?.updated_at ?? null,
       lastActivityAt,
       finished: profile?.status === "finalizado",

@@ -19,7 +19,9 @@ type Tenant = {
   locations: string[]; guests: number | null; checkin: string | null;
   checkout: string | null; budget: number | null; budgetMin: number | null; bedrooms: number | null;
   suites: number | null; beachDistance: number | null; amenities: Record<string, boolean>;
-  preferences: string | null; whatsapp?: WhatsappInfo; updatedAt: string | null;
+  preferences: string | null; whatsapp?: WhatsappInfo;
+  aviso?: { texto: string; imovel: string | null; em: string | null };
+  updatedAt: string | null;
   lastActivityAt: string | null; qualifiedFields: number; finished: boolean;
   ownerLabel?: string | null;
 };
@@ -259,7 +261,7 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
           return <article className={selectedId===tenant.id?"tenant-item active":"tenant-item"} key={tenant.id}>
           <button className="tenant-select" type="button" onClick={()=>selectTenant(tenant.id)}>
             <span className="tenant-avatar">{tenant.name.trim().slice(0,1).toUpperCase()}</span>
-            <span className="tenant-summary"><strong>{tenant.name}{tenant.whatsapp && tenant.whatsapp.nomeConfirmado === false ? " · nome não confirmado" : ""}{activity?` · ${activity}`:""}</strong><small>{tenantSummaryLine(tenant)}</small><span className="tenant-badges">{tenant.ownerLabel&&<span className="owner-badge">Cliente de {tenant.ownerLabel}</span>}<span className={botState[tenant.id]?"bot-badge active":"bot-badge inactive"}>{botState[tenant.id]?"● Bot ativo":"○ Bot inativo"}</span></span></span>
+            <span className="tenant-summary"><strong>{tenant.name}{tenant.whatsapp && tenant.whatsapp.nomeConfirmado === false ? " · nome não confirmado" : ""}{activity?` · ${activity}`:""}</strong><small>{tenantSummaryLine(tenant)}</small><span className="tenant-badges">{tenant.ownerLabel&&<span className="owner-badge">Cliente de {tenant.ownerLabel}</span>}<span className={botState[tenant.id]?"bot-badge active":"bot-badge inactive"}>{botState[tenant.id]?"● Bot ativo":"○ Bot inativo"}</span>{tenant.aviso&&<span className="aviso-badge">⚑ Qualificado{tenant.aviso.imovel?` · ${tenant.aviso.imovel}`:""}</span>}</span></span>
           </button>
           <span className="tenant-menu-wrap">
             <button className="tenant-menu-btn" type="button" aria-label={`Opções de ${tenant.name}`} aria-expanded={menuId===tenant.id} onClick={()=>openMenu(tenant)}>⋯</button>
@@ -296,6 +298,7 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
             {(selected.phone||whatsapp?.phone)&&<button className="btn ghost" type="button" disabled={busy} onClick={()=>toggleBot(selected)}>{botState[selected.id]?"Pausar IA no WhatsApp":"Ativar IA no WhatsApp"}</button>}
           </div>
         </div>
+        {selected.aviso&&<div className="notice aviso-qualificado" role="status">⚑ <strong>Cliente qualificado.</strong> {selected.aviso.texto}</div>}
         {isWhatsapp&&<>
           <div className="qual-panel">
             <small>QUALIFICAÇÃO — WHATSAPP</small>

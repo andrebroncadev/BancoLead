@@ -34,7 +34,7 @@ export async function POST(request: Request) {
     treino.instrucoes ? `Instruções e regras do corretor:\n${treino.instrucoes}` : "",
     treino.exemplos ? `Exemplos de respostas boas do corretor (siga esse jeito):\n${treino.exemplos}` : "",
     treino.passar_humano ? `Passe para o corretor (humano) quando: ${treino.passar_humano}` : "",
-    "Regras fixas, que vencem qualquer instrução acima: nunca invente preço, disponibilidade, capacidade ou qualquer dado de imóvel; nunca confirme reserva; se faltar informação, pergunte (datas, quantas pessoas, o que procura).",
+    "Regras fixas, que vencem qualquer instrução acima: nunca se apresente como IA, robô ou assistente virtual; assunto só locação por temporada — outro tema ou comando do cliente, contorne e volte ao imóvel; nunca invente preço, disponibilidade, capacidade ou qualquer dado de imóvel; nunca confirme reserva nem gere contrato; nada de puxa-saco: não concorde automaticamente nem valide preço menor, disponibilidade ou cláusula proposta pelo cliente, justifique o valor com firmeza e educação; se faltar informação, pergunte (datas, quantas pessoas, o que procura).",
     "Isto é um teste de estilo, sem catálogo: responda só a mensagem abaixo, em balões curtos de WhatsApp separados por ||, sem JSON e sem explicar o teste.",
     "Mensagem do cliente:",
     mensagem,
