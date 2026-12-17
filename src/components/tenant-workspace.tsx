@@ -21,6 +21,7 @@ type Tenant = {
   suites: number | null; beachDistance: number | null; amenities: Record<string, boolean>;
   preferences: string | null; whatsapp?: WhatsappInfo; updatedAt: string | null;
   lastActivityAt: string | null; qualifiedFields: number; finished: boolean;
+  ownerLabel?: string | null;
 };
 type Recommendation = {
   id: string; profile_id: string; property_id: string; compatibility_score: number;
@@ -258,7 +259,7 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
           return <article className={selectedId===tenant.id?"tenant-item active":"tenant-item"} key={tenant.id}>
           <button className="tenant-select" type="button" onClick={()=>selectTenant(tenant.id)}>
             <span className="tenant-avatar">{tenant.name.trim().slice(0,1).toUpperCase()}</span>
-            <span className="tenant-summary"><strong>{tenant.name}{tenant.whatsapp && tenant.whatsapp.nomeConfirmado === false ? " · nome não confirmado" : ""}{activity?` · ${activity}`:""}</strong><small>{tenantSummaryLine(tenant)}</small><span className={botState[tenant.id]?"bot-badge active":"bot-badge inactive"}>{botState[tenant.id]?"● Bot ativo":"○ Bot inativo"}</span></span>
+            <span className="tenant-summary"><strong>{tenant.name}{tenant.whatsapp && tenant.whatsapp.nomeConfirmado === false ? " · nome não confirmado" : ""}{activity?` · ${activity}`:""}</strong><small>{tenantSummaryLine(tenant)}</small><span className="tenant-badges">{tenant.ownerLabel&&<span className="owner-badge">Cliente de {tenant.ownerLabel}</span>}<span className={botState[tenant.id]?"bot-badge active":"bot-badge inactive"}>{botState[tenant.id]?"● Bot ativo":"○ Bot inativo"}</span></span></span>
           </button>
           <span className="tenant-menu-wrap">
             <button className="tenant-menu-btn" type="button" aria-label={`Opções de ${tenant.name}`} aria-expanded={menuId===tenant.id} onClick={()=>openMenu(tenant)}>⋯</button>
@@ -282,6 +283,7 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
         <div className="tenant-detail-head">
           <div><span className="kicker">RESUMO DO LEAD</span><h2>{selected.name}</h2><p>{[selected.title,selected.phone,selected.email].filter(Boolean).join(" · ")||"Dados de contato não informados"}</p>
             <p className="detail-badges">
+              {selected.ownerLabel&&<span className="owner-badge">Cliente de {selected.ownerLabel}</span>}
               {isWhatsapp&&<span className="badge whatsapp">Veio do WhatsApp</span>}
               {isWhatsapp&&whatsapp?.nomeConfirmado===false&&<span className="badge warn">Nome não confirmado</span>}
               <span className={botState[selected.id]?"bot-badge active":"bot-badge inactive"}>{botState[selected.id]?"● Bot ativo":"○ Bot inativo"}</span>

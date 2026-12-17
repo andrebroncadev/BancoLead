@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getGeminiClient, GEMINI_MODEL } from "@/lib/gemini";
+import { isAdminEmail } from "@/lib/equipe";
+import { ensureWorkspaceId } from "@/lib/workspace";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -75,10 +77,10 @@ export async function POST(request: Request) {
   if (!user) return NextResponse.json({ error: "Sessão expirada. Entre novamente." }, { status: 401 });
   if (!process.env.GEMINI_API_KEY) return NextResponse.json({ error: "GEMINI_API_KEY ainda não está configurada na Vercel." }, { status: 503 });
 
-  const { data: membership, error: membershipError } = await supabase
-    .from("crm_workspace_members").select("workspace_id").eq("user_id", user.id).limit(1).single();
-  if (membershipError || !membership) return NextResponse.json({ error: "Sua conta não possui um workspace autorizado." }, { status: 403 });
-  const workspaceId = membership.workspace_id as string;
+  const { workspaceId, error: workspaceError } = await ensureWorkspaceId(supabase, user);
+  if (!workspaceId) return NextResponse.json({ error: workspaceError || "Sua conta não possui um workspace autorizado." }, { status: 403 });
+  // Cada corretor só lista/mexe nos próprios leads (created_by); admin, em todos.
+  const isAdmin = isAdminEmail(user.email);
 
   let body: { messages?: ChatMessage[] };
   try { body = await request.json(); } catch { return NextResponse.json({ error: "Mensagem inválida." }, { status: 400 }); }
@@ -89,9 +91,10 @@ export async function POST(request: Request) {
 
   const execute = async (name: string, args: Args): Promise<Record<string, unknown>> => {
     if (name === "list_bancolead_leads") {
-      const { data, error } = await supabase.from("bancolead_leads")
-        .select("id,name,phone,email,title,notes").eq("workspace_id", workspaceId)
-        .order("created_at", { ascending: false }).limit(50);
+      let query = supabase.from("bancolead_leads")
+        .select("id,name,phone,email,title,notes").eq("workspace_id", workspaceId);
+      if (!isAdmin) query = query.eq("created_by", user.id);
+      const { data, error } = await query.order("created_at", { ascending: false }).limit(50);
       if (error) throw new Error("Não consegui consultar os leads.");
       return { leads: data || [], count: data?.length || 0 };
     }
@@ -114,8 +117,10 @@ export async function POST(request: Request) {
       }
       if (!Object.keys(patch).length) throw new Error("Nenhum campo foi informado para atualizar.");
       if (patch.name === null) throw new Error("O nome não pode ficar vazio.");
-      const { data, error } = await supabase.from("bancolead_leads").update(patch)
-        .eq("id", leadId).eq("workspace_id", workspaceId)
+      let updateQuery = supabase.from("bancolead_leads").update(patch)
+        .eq("id", leadId).eq("workspace_id", workspaceId);
+      if (!isAdmin) updateQuery = updateQuery.eq("created_by", user.id);
+      const { data, error } = await updateQuery
         .select("id,name,phone,email,title,notes").single();
       if (error || !data) throw new Error("Lead não encontrado ou sem permissão.");
       return { success: true, action: "lead_updated", lead: data };
@@ -124,9 +129,9 @@ export async function POST(request: Request) {
       const leadId = asString(args.lead_id);
       const modalidade = asString(args.modalidade);
       if (!["temporada", "locacao", "compra"].includes(modalidade)) throw new Error("Modalidade inválida.");
-      const { data: lead } = await supabase.from("bancolead_leads").select("id")
+      const { data: lead } = await supabase.from("bancolead_leads").select("id,created_by")
         .eq("id", leadId).eq("workspace_id", workspaceId).single();
-      if (!lead) throw new Error("Lead não encontrado. Liste os leads antes de criar o perfil.");
+      if (!lead || (!isAdmin && lead.created_by !== user.id)) throw new Error("Lead não encontrado. Liste os leads antes de criar o perfil.");
       const checkin = asString(args.data_checkin) || null;
       const checkout = asString(args.data_checkout) || null;
       if (checkin && checkout && checkin >= checkout) throw new Error("Check-out precisa ser posterior ao check-in.");

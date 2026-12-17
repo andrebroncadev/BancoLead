@@ -1,12 +1,15 @@
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { signOut } from "@/app/actions";
+import { AiTraining } from "@/components/ai-training";
 import { LeadForm } from "@/components/lead-form";
 import { TenantWorkspace } from "@/components/tenant-workspace";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { countQualifiedFields, priceLabel, sortForConsultation } from "@/lib/consulta";
+import { ANDRE_CORRETOR_ID, isAdminEmail, ownerLabelFromEmail, parseIaTreino } from "@/lib/equipe";
+import { ensureWorkspaceId } from "@/lib/workspace";
 
-type Lead = { id: string; name: string; phone: string | null; email: string | null; title: string | null; notes: string | null; source: string | null; created_at: string | null };
+type Lead = { id: string; name: string; phone: string | null; email: string | null; title: string | null; notes: string | null; source: string | null; created_at: string | null; created_by: string | null };
 type WhatsappMessage = { role: string; message: string };
 type WhatsappInfo = {
   conversationKey: string | null; phone: string | null; atualizadoEm: string | null;
@@ -115,19 +118,64 @@ function budgetAssessmentFor(
   return { status: "a_confirmar", price: comparable[0] || fallback };
 }
 
+/** Mapa created_by -> {email,nome} pela ponte do BancoImob (só admin).
+ * Se a ponte falhar, a página segue com rótulos genéricos. */
+async function ownerInfoById(
+  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
+  ids: string[],
+): Promise<Map<string, { email: string | null; nome: string | null }>> {
+  const map = new Map<string, { email: string | null; nome: string | null }>();
+  const unique = [...new Set(ids.filter(Boolean))].slice(0, 50);
+  if (!unique.length) return map;
+  try {
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session?.access_token) return map;
+    const response = await fetch(
+      "https://bancoimob-bronca.vercel.app/api/whatsapp-control?action=owners&ids=" + unique.join(","),
+      { headers: { Authorization: "Bearer " + session.access_token }, cache: "no-store" },
+    );
+    if (!response.ok) return map;
+    const data = (await response.json().catch(() => ({}))) as { owners?: Record<string, { email?: unknown; nome?: unknown }> };
+    for (const [id, info] of Object.entries(data.owners || {})) {
+      map.set(id, {
+        email: typeof info?.email === "string" ? info.email : null,
+        nome: typeof info?.nome === "string" ? info.nome : null,
+      });
+    }
+  } catch { /* ponte indisponível: rótulos genéricos */ }
+  return map;
+}
+
 export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
-  const view = (await searchParams).view === "finalizados" ? "finalizados" : "leads";
+  const requestedView = (await searchParams).view;
+  const view = requestedView === "finalizados" ? "finalizados" : requestedView === "minha-ia" ? "minha-ia" : "leads";
   const supabase = await createSupabaseServerClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect("/login");
+  const isAdmin = isAdminEmail(user.email);
+  // Conta da equipe sem membership entra no workspace existente (se o RLS deixar).
+  await ensureWorkspaceId(supabase, user).catch(() => undefined);
 
   const [{ data: rawLeads }, { data: rawProfiles, error: profilesError }] = await Promise.all([
-    supabase.from("bancolead_leads").select("id,name,phone,email,title,notes,source,created_at").order("created_at", { ascending: false }).limit(300),
+    supabase.from("bancolead_leads").select("id,name,phone,email,title,notes,source,created_at,created_by").order("created_at", { ascending: false }).limit(300),
     supabase.from("lead_search_profiles").select("id,lead_id,modalidade,localizacoes,status,hospedes,data_checkin,data_checkout,orcamento_min,orcamento_max,dormitorios_min,suites_min,distancia_praia_max_m,comodidades,observacoes,regras,updated_at").eq("modalidade", "temporada").order("updated_at", { ascending: false }).limit(300),
   ]);
 
-  const leads = (rawLeads || []) as Lead[];
-  const profiles = (rawProfiles || []) as Profile[];
+  // Cada corretor vê só os próprios clientes (dono = created_by); o admin vê tudo.
+  const allLeads = (rawLeads || []) as Lead[];
+  const leads = isAdmin ? allLeads : allLeads.filter((lead) => lead.created_by === user.id);
+  const visibleLeadIds = new Set(leads.map((lead) => lead.id));
+  const profiles = ((rawProfiles || []) as Profile[]).filter((profile) => visibleLeadIds.has(profile.lead_id));
+  // Selo do dono só na visão admin (André / Érica / Admin / outro).
+  const ownerInfo = isAdmin ? await ownerInfoById(supabase, leads.map((lead) => lead.created_by || "")) : new Map();
+  const ownerLabelFor = (lead: Lead): string | null => {
+    if (!isAdmin) return null;
+    if (!lead.created_by) return "Sem dono";
+    if (lead.created_by === user.id) return "Admin";
+    if (lead.created_by === ANDRE_CORRETOR_ID) return "André";
+    const info = ownerInfo.get(lead.created_by);
+    return info ? ownerLabelFromEmail(info.email, info.nome) : "Outro";
+  };
   const profileByLead = new Map<string, Profile>();
   profiles.forEach((profile) => { if (!profileByLead.has(profile.lead_id)) profileByLead.set(profile.lead_id, profile); });
   const whatsappByProfileId = new Map<string, WhatsappInfo>();
@@ -143,7 +191,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     const lastActivityAt = whatsapp?.atualizadoEm || profile?.updated_at || lead.created_at;
     return {
       id: lead.id, name: lead.name, phone: lead.phone || whatsapp?.phone || null, email: lead.email, title: lead.title, notes: lead.notes,
-      source: lead.source, createdAt: lead.created_at,
+      source: lead.source, createdAt: lead.created_at, ownerLabel: ownerLabelFor(lead),
       profileId: profile?.id || "", locations: profile?.localizacoes || [], guests: profile?.hospedes ?? null,
       checkin: profile?.data_checkin ?? null, checkout: profile?.data_checkout ?? null, budget: profile?.orcamento_max ?? null,
       budgetMin: profile?.orcamento_min ?? null, bedrooms: profile?.dormitorios_min ?? null, suites: profile?.suites_min ?? null,
@@ -199,15 +247,21 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       <aside className="sidebar">
         <Link className="logo" href="/"><span className="logo-mark">B</span><span><b>BancoLead</b><small>LOCAÇÃO DE TEMPORADA</small></span></Link>
         <small className="kicker">ATENDIMENTO</small>
-        <nav><Link className={view === "leads" ? "nav active" : "nav"} href="/">Leads</Link><Link className={view === "finalizados" ? "nav active" : "nav"} href="/?view=finalizados">Pedidos finalizados</Link></nav>
+        <nav><Link className={view === "leads" ? "nav active" : "nav"} href="/">Leads</Link><Link className={view === "finalizados" ? "nav active" : "nav"} href="/?view=finalizados">Pedidos finalizados</Link><Link className={view === "minha-ia" ? "nav active" : "nav"} href="/?view=minha-ia">Minha IA</Link></nav>
         <div className="side-bottom"><span>● Workspace privado</span><form action={signOut}><button type="submit">Sair ↗</button></form></div>
       </aside>
       <section className="main">
         <header><div className="mobile-logo">BancoLead</div><div className="header-links"><LeadForm/><a href="https://bancoimob-bronca.vercel.app/" target="_blank" rel="noreferrer">BancoImob ↗</a><span className="header-user">{(user.email||"U").slice(0,1).toUpperCase()}</span></div></header>
         <div className="content">
-          <div className="heading"><div><small className="kicker">CONSULTA</small><h1>{view === "finalizados" ? "Pedidos finalizados" : "Leads"}</h1><p>{view === "finalizados" ? "Pedidos encerrados e arquivados. Toque num lead para ver o resumo, ou reabra pelo menu ⋯." : "Cadastrados e qualificados pelo robô no WhatsApp, mais recentes primeiro. Toque num lead para abrir o resumo em janelinha; no menu ⋯ você edita, adiciona características, ativa o bot ou finaliza o pedido."}</p></div></div>
-          {profilesError&&<div className="notice error">Não foi possível carregar os perfis de temporada. Verifique o acesso ao workspace.</div>}
-          <section id="leads"><TenantWorkspace tenants={visibleTenants} initialRecommendations={recommendationViews} view={view}/></section>
+          <div className="heading"><div><small className="kicker">{view === "minha-ia" ? "TREINO" : "CONSULTA"}</small><h1>{view === "finalizados" ? "Pedidos finalizados" : view === "minha-ia" ? "Minha IA" : "Leads"}</h1><p>{view === "finalizados" ? "Pedidos encerrados e arquivados. Toque num lead para ver o resumo, ou reabra pelo menu ⋯." : view === "minha-ia" ? "Ensine a sua IA a atender do seu jeito. Ela usa esse treino só nos seus clientes do WhatsApp." : isAdmin ? "Você está como admin: vê os clientes de todo mundo (o selo mostra de quem é cada lead). Toque num lead para abrir o resumo; no menu ⋯ você edita, adiciona características, ativa o bot ou finaliza o pedido." : "Estes são só os seus clientes. Toque num lead para abrir o resumo em janelinha; no menu ⋯ você edita, adiciona características, ativa o bot ou finaliza o pedido."}</p></div></div>
+          {view === "minha-ia" ? (
+            <section id="minha-ia"><AiTraining initial={parseIaTreino(user.user_metadata?.ia_treino)} accountLabel={user.email || "sua conta"} /></section>
+          ) : (
+            <>
+              {profilesError&&<div className="notice error">Não foi possível carregar os perfis de temporada. Verifique o acesso ao workspace.</div>}
+              <section id="leads"><TenantWorkspace tenants={visibleTenants} initialRecommendations={recommendationViews} view={view}/></section>
+            </>
+          )}
           <footer className="app-footer">BancoLead <span>·</span> {visibleTenants.length} lead{visibleTenants.length === 1 ? "" : "s"} <span>·</span> {recommendations.length} recomendaç{recommendations.length === 1 ? "ão" : "ões"} do robô <span>·</span> Catálogo do BancoImob</footer>
         </div>
       </section>

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { Type } from "@google/genai";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { GEMINI_MODEL, getGeminiClient } from "@/lib/gemini";
+import { isAdminEmail } from "@/lib/equipe";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -28,6 +29,14 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
   const { data: profile, error: profileError } = await supabase
     .from("lead_search_profiles").select("*").eq("id", id).single();
   if (profileError || !profile) return NextResponse.json({ error: "Perfil não encontrado ou sem acesso." }, { status: 404 });
+  // Só o dono do perfil ou do lead (ou o admin) roda a análise.
+  if (!isAdminEmail(user.email) && profile.created_by !== user.id) {
+    const { data: lead } = await supabase
+      .from("bancolead_leads").select("id,created_by").eq("id", profile.lead_id).maybeSingle();
+    if (!lead || lead.created_by !== user.id) {
+      return NextResponse.json({ error: "Perfil não encontrado ou sem acesso." }, { status: 404 });
+    }
+  }
 
   const { data: rawProperties, error: propertyError } = await supabase
     .from("mare_imoveis")

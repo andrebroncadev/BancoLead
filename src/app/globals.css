@@ -74,3 +74,21 @@
 .bot-badge.active{background:#dff2e3;color:#17663a;border:1px solid #a9d8b6}
 .bot-badge.inactive{background:#f0f0ec;color:#8b9890;border:1px solid #dededa}
 .detail-badges .bot-badge{margin-top:0}
+
+/* Selo do dono do lead (visão admin) + tela Minha IA */
+.tenant-badges{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:5px}
+.tenant-badges .bot-badge{margin-top:0}
+.owner-badge{display:inline-flex;align-items:center;padding:3px 8px;border-radius:999px;font-size:10px;font-weight:800;background:#eee8d9;color:var(--navy);border:1px solid #e5dac0}
+.ia-training{background:var(--surface);border:1px solid var(--line);border-radius:15px;padding:19px;max-width:760px}
+.ia-intro{font-size:13px;line-height:1.65;color:var(--muted);margin:0 0 14px}
+.ia-form label{font-size:12px}
+.ia-form input,.ia-form textarea{font-size:14px;line-height:1.55}
+.ia-fixed-rules{font-size:12px;line-height:1.6;color:#8a7a52;background:#fbf7ec;border:1px solid #eee3c8;border-radius:10px;padding:11px 13px;margin:16px 0 0}
+.ia-test{border-top:1px solid var(--line);margin-top:22px;padding-top:18px}
+.ia-test h2{font:800 16px Manrope;color:var(--navy);margin:0 0 6px}
+.ia-test p{font-size:12px;line-height:1.6;color:var(--muted);margin:0 0 12px}
+.ia-test-label{display:grid;gap:5px;font-size:12px;font-weight:700;color:#53645a}
+.ia-test-label textarea{border:1px solid var(--line);border-radius:9px;padding:10px;font-size:14px;font-weight:400;line-height:1.55;color:#24382e;background:#fff;width:100%}
+.ia-test-reply{margin-top:14px}
+.ia-test-reply li p{white-space:pre-wrap}
+@media(max-width:700px){.ia-training{padding:15px}}

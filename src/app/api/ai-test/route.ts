@@ -1,0 +1,53 @@
+import { NextResponse } from "next/server";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { getGeminiClient, GEMINI_MODEL } from "@/lib/gemini";
+import { parseIaTreino } from "@/lib/equipe";
+
+export const runtime = "nodejs";
+export const maxDuration = 60;
+
+/**
+ * POST /api/ai-test { mensagem, treino? }
+ * Teste de estilo da "Minha IA": responde uma mensagem fictícia de cliente
+ * usando só o treino do próprio usuário (o enviado no corpo, para testar
+ * antes de salvar, ou o salvo em user_metadata.ia_treino). Sem catálogo,
+ * sem preços — é só para conferir o jeito de falar.
+ */
+export async function POST(request: Request) {
+  const supabase = await createSupabaseServerClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return NextResponse.json({ error: "Sessão expirada. Entre novamente." }, { status: 401 });
+  if (!process.env.GEMINI_API_KEY) {
+    return NextResponse.json({ error: "A chave do Gemini ainda não está configurada na Vercel (GEMINI_API_KEY). Sem ela não dá para testar." }, { status: 503 });
+  }
+
+  let body: { mensagem?: unknown; treino?: unknown };
+  try { body = await request.json(); } catch { return NextResponse.json({ error: "Mensagem inválida." }, { status: 400 }); }
+  const mensagem = typeof body.mensagem === "string" ? body.mensagem.trim().slice(0, 1000) : "";
+  if (!mensagem) return NextResponse.json({ error: "Escreva uma mensagem de cliente fictícia para testar." }, { status: 400 });
+
+  const treino = parseIaTreino(body.treino ?? user.user_metadata?.ia_treino);
+  const prompt = [
+    "Você é a atendente de locação por temporada no WhatsApp, em Juquehy e São Sebastião (Litoral Norte de São Paulo). Fale em português brasileiro.",
+    treino.nome_atendente ? `Você se apresenta como: ${treino.nome_atendente}.` : "",
+    treino.tom ? `Tom e jeito de falar: ${treino.tom}` : "",
+    treino.instrucoes ? `Instruções e regras do corretor:\n${treino.instrucoes}` : "",
+    treino.exemplos ? `Exemplos de respostas boas do corretor (siga esse jeito):\n${treino.exemplos}` : "",
+    treino.passar_humano ? `Passe para o corretor (humano) quando: ${treino.passar_humano}` : "",
+    "Regras fixas, que vencem qualquer instrução acima: nunca invente preço, disponibilidade, capacidade ou qualquer dado de imóvel; nunca confirme reserva; se faltar informação, pergunte (datas, quantas pessoas, o que procura).",
+    "Isto é um teste de estilo, sem catálogo: responda só a mensagem abaixo, em balões curtos de WhatsApp separados por ||, sem JSON e sem explicar o teste.",
+    "Mensagem do cliente:",
+    mensagem,
+  ].filter(Boolean).join("\n\n");
+
+  try {
+    const ai = getGeminiClient();
+    const response = await ai.models.generateContent({ model: GEMINI_MODEL, contents: prompt });
+    const resposta = (response.text || "").trim();
+    if (!resposta) throw new Error("resposta vazia");
+    return NextResponse.json({ resposta });
+  } catch (error) {
+    console.error("BancoLead ai-test error:", error instanceof Error ? error.message : "unknown");
+    return NextResponse.json({ error: "O Gemini não conseguiu responder ao teste agora. Tente de novo em instantes." }, { status: 502 });
+  }
+}

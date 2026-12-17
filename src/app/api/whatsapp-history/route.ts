@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { isAdminEmail } from "@/lib/equipe";
 
 export const runtime = "nodejs";
 
@@ -24,9 +25,15 @@ export async function GET(request: Request) {
 
   const { data: profile } = await supabase
     .from("lead_search_profiles")
-    .select("regras")
+    .select("regras,created_by,lead_id")
     .eq("id", profileId)
     .single();
+  // Histórico só para o dono do perfil ou do lead (ou o admin).
+  if (profile && !isAdminEmail(user.email) && profile.created_by !== user.id) {
+    const { data: lead } = await supabase
+      .from("bancolead_leads").select("id,created_by").eq("id", profile.lead_id).maybeSingle();
+    if (!lead || lead.created_by !== user.id) return NextResponse.json({ available: false, messages: [] });
+  }
   const regras = (profile?.regras && typeof profile.regras === "object" ? profile.regras : {}) as Record<string, unknown>;
   const conversationKey = typeof regras.whatsapp_conversation_key === "string" ? regras.whatsapp_conversation_key : null;
   if (!conversationKey) return NextResponse.json({ available: false, messages: [] });

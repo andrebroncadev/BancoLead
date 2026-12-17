@@ -2,7 +2,10 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import type { User } from "@supabase/supabase-js";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { isAdminEmail, parseIaTreino, type IaTreino } from "@/lib/equipe";
+import { ensureWorkspaceId } from "@/lib/workspace";
 
 const numberOrNull = (value: FormDataEntryValue | null) => {
   if (typeof value !== "string" || value.trim() === "") return null;
@@ -25,11 +28,8 @@ export async function createLead(data: FormData): Promise<{ success?: boolean; e
   const guests = numberOrNull(data.get("hospedes"));
   if (guests !== null && guests < 1) return { error: "A quantidade de hóspedes precisa ser maior que zero." };
 
-  const { data: membership, error: membershipError } = await supabase
-    .from("crm_workspace_members").select("workspace_id").eq("user_id", user.id).limit(1).single();
-  if (membershipError || !membership) return { error: "Não encontrei um workspace autorizado para sua conta." };
-
-  const workspaceId = membership.workspace_id;
+  const { workspaceId, error: workspaceError } = await ensureWorkspaceId(supabase, user);
+  if (!workspaceId) return { error: workspaceError || "Não encontrei um workspace autorizado para sua conta." };
   const { data: lead, error: leadError } = await supabase.from("bancolead_leads").insert({
     workspace_id: workspaceId,
     name,
@@ -86,9 +86,10 @@ export async function signOut() {
 
 /** whatsapp_leads tem RLS sem policy para usuário logado (só service_role
  * toca a tabela) e o BancoLead não tem a chave de serviço. Quem tem é o
- * BancoImob, que já expõe /api/whatsapp-control só para o admin. Então a
- * ativação vai por essa ponte, com o token da sessão do próprio Andre —
- * sem copiar segredo para outro projeto. */
+ * BancoImob, que expõe /api/whatsapp-control: cada corretor só controla o
+ * bot dos leads dele (created_by), o admin controla todos. A ativação vai
+ * por essa ponte, com o token da sessão de quem está logado — sem copiar
+ * segredo para outro projeto. */
 const WHATSAPP_CONTROL_URL = "https://bancoimob-bronca.vercel.app/api/whatsapp-control";
 
 function botPhone(phoneRaw: string): string {
@@ -158,32 +159,56 @@ export async function setBotActive(phoneRaw: string, active: boolean): Promise<{
   return { success: true };
 }
 
-/** Renomeia um lead do workspace do usuário (ex.: deixar só "Renata"). */
+type SupabaseServer = Awaited<ReturnType<typeof createSupabaseServerClient>>;
+
+/** Dono do lead = created_by. Cada corretor só mexe nos próprios leads;
+ * o admin (andrebronca60@gmail.com) mexe em todos. */
+async function leadAccess(
+  supabase: SupabaseServer,
+  user: User,
+  leadId: string,
+): Promise<{ lead?: { id: string; created_by: string | null; workspace_id: string }; error?: string }> {
+  const { data: lead } = await supabase
+    .from("bancolead_leads").select("id,created_by,workspace_id").eq("id", leadId).maybeSingle();
+  if (!lead) return { error: "Lead não encontrado." };
+  if (!isAdminEmail(user.email) && lead.created_by !== user.id) {
+    return { error: "Esse cliente é de outro corretor. Você só pode mexer nos seus clientes." };
+  }
+  return { lead: lead as { id: string; created_by: string | null; workspace_id: string } };
+}
+
+/** Salva o treino da IA do próprio corretor em user_metadata.ia_treino
+ * (sem tabela nova). O bot do WhatsApp lê esse treino pelo dono do lead. */
+export async function saveIaTreino(treinoRaw: IaTreino): Promise<{ success?: boolean; error?: string }> {
+  const supabase = await createSupabaseServerClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return { error: "Sua sessão expirou. Entre novamente." };
+  const treino = { ...parseIaTreino(treinoRaw), atualizado_em: new Date().toISOString() };
+  const { error } = await supabase.auth.updateUser({ data: { ia_treino: treino } });
+  if (error) return { error: "Não foi possível salvar o treino da sua IA. Tente de novo." };
+  revalidatePath("/");
+  return { success: true };
+}
+
+/** Renomeia um lead do próprio corretor (ex.: deixar só "Renata"). */
 export async function renameLead(leadId: string, nameRaw: string): Promise<{ success?: boolean; error?: string }> {
   const supabase = await createSupabaseServerClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return { error: "Sua sessão expirou. Entre novamente." };
   const name = String(nameRaw || "").trim().slice(0, 80);
   if (!leadId || !name) return { error: "Informe o novo nome do lead." };
-  const { data: membership } = await supabase
-    .from("crm_workspace_members").select("workspace_id").eq("user_id", user.id).limit(1).single();
-  if (!membership) return { error: "Não encontrei um workspace autorizado para sua conta." };
+  const { lead, error: accessError } = await leadAccess(supabase, user, leadId);
+  if (!lead) return { error: accessError };
   const { data, error } = await supabase
     .from("bancolead_leads")
     .update({ name })
     .eq("id", leadId)
-    .eq("workspace_id", membership.workspace_id)
+    .eq("workspace_id", lead.workspace_id)
     .select("id,name")
     .single();
   if (error || !data) return { error: "Não foi possível renomear o lead. Verifique as permissões." };
   revalidatePath("/");
   return { success: true };
-}
-
-async function workspaceIdForUser(supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>, userId: string) {
-  const { data } = await supabase
-    .from("crm_workspace_members").select("workspace_id").eq("user_id", userId).limit(1).single();
-  return data?.workspace_id as string | undefined;
 }
 
 /** Edita dados de contato do lead (menu ⋯ → Editar o lead). */
@@ -196,8 +221,8 @@ export async function updateLead(
   if (!user) return { error: "Sua sessão expirou. Entre novamente." };
   const name = String(fields.name || "").trim().slice(0, 80);
   if (!leadId || !name) return { error: "Informe o nome do lead." };
-  const workspaceId = await workspaceIdForUser(supabase, user.id);
-  if (!workspaceId) return { error: "Não encontrei um workspace autorizado para sua conta." };
+  const { lead, error: accessError } = await leadAccess(supabase, user, leadId);
+  if (!lead) return { error: accessError };
   const { data, error } = await supabase
     .from("bancolead_leads")
     .update({
@@ -207,7 +232,7 @@ export async function updateLead(
       notes: String(fields.notes || "").trim() || null,
     })
     .eq("id", leadId)
-    .eq("workspace_id", workspaceId)
+    .eq("workspace_id", lead.workspace_id)
     .select("id")
     .single();
   if (error || !data) return { error: "Não foi possível editar o lead. Verifique as permissões." };
@@ -232,8 +257,15 @@ export async function updateLeadCharacteristics(
   if (fields.checkin && fields.checkout && fields.checkin >= fields.checkout) {
     return { error: "O check-out precisa ser posterior ao check-in." };
   }
-  const workspaceId = await workspaceIdForUser(supabase, user.id);
-  if (!workspaceId) return { error: "Não encontrei um workspace autorizado para sua conta." };
+  // Só o dono do perfil ou do lead (ou o admin) edita as características.
+  const { data: profile } = await supabase
+    .from("lead_search_profiles").select("id,lead_id,created_by,workspace_id").eq("id", profileId).maybeSingle();
+  if (!profile) return { error: "Perfil de busca não encontrado." };
+  if (!isAdminEmail(user.email) && profile.created_by !== user.id) {
+    const { lead } = await leadAccess(supabase, user, profile.lead_id as string);
+    if (!lead) return { error: "Esse cliente é de outro corretor. Você só pode mexer nos seus clientes." };
+  }
+  const workspaceId = profile.workspace_id as string;
   const num = (value: string) => {
     const parsed = Number(String(value || "").replace(/\./g, "").replace(",", "."));
     return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
@@ -277,13 +309,13 @@ export async function setLeadFinished(
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return { error: "Sua sessão expirou. Entre novamente." };
   if (!leadId) return { error: "Lead não identificado." };
-  const workspaceId = await workspaceIdForUser(supabase, user.id);
-  if (!workspaceId) return { error: "Não encontrei um workspace autorizado para sua conta." };
+  const { lead, error: accessError } = await leadAccess(supabase, user, leadId);
+  if (!lead) return { error: accessError };
   const { data, error } = await supabase
     .from("lead_search_profiles")
     .update({ status: finished ? "finalizado" : "ativo" })
     .eq("lead_id", leadId)
-    .eq("workspace_id", workspaceId)
+    .eq("workspace_id", lead.workspace_id)
     .select("id");
   if (error || !data?.length) return { error: "Não foi possível arquivar o pedido. Verifique as permissões." };
   if (finished && botPhone(phoneRaw)) {

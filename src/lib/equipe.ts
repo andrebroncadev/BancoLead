@@ -1,0 +1,61 @@
+/** Equipe do BancoLead: cada conta vê só os próprios clientes; o admin vê tudo.
+ * Dono do lead = bancolead_leads.created_by. André corretor, Érica e admin
+ * são "baldes" separados de propósito (não fundir andrebronca@ com
+ * andrebronca60@ aqui). */
+export const ADMIN_EMAIL = "andrebronca60@gmail.com";
+export const TEAM_EMAILS = ["andrebronca@gmail.com", "andrebronca60@gmail.com", "ericabronca@gmail.com"];
+
+/** Id conhecido do André corretor (para o selo do dono mesmo sem a ponte). */
+export const ANDRE_CORRETOR_ID = "fe0bbf84-542d-4b4b-85ba-e1bcb0fc52a4";
+
+export const normalizeEmail = (email: string | null | undefined) => String(email || "").trim().toLowerCase();
+export const isAdminEmail = (email: string | null | undefined) => normalizeEmail(email) === ADMIN_EMAIL;
+export const isTeamEmail = (email: string | null | undefined) => TEAM_EMAILS.includes(normalizeEmail(email));
+
+/** Rótulo curto do dono do lead a partir do e-mail (visão admin). */
+export function ownerLabelFromEmail(email: string | null | undefined, nome?: string | null): string {
+  const e = normalizeEmail(email);
+  if (e === "andrebronca@gmail.com") return "André";
+  if (e === "ericabronca@gmail.com") return "Érica";
+  if (e === ADMIN_EMAIL) return "Admin";
+  if (nome && nome.trim()) return nome.trim();
+  if (e) return e.split("@")[0];
+  return "Outro";
+}
+
+/** Treino da IA de cada corretor, guardado em user_metadata.ia_treino
+ * (sem tabela nova). O bot do WhatsApp lê daí pelo dono do lead. */
+export type IaTreino = {
+  nome_atendente: string;
+  tom: string;
+  instrucoes: string;
+  exemplos: string;
+  passar_humano: string;
+  atualizado_em?: string;
+};
+
+export const IA_TREINO_LIMITS: Record<keyof Omit<IaTreino, "atualizado_em">, number> = {
+  nome_atendente: 80,
+  tom: 300,
+  instrucoes: 4000,
+  exemplos: 4000,
+  passar_humano: 1000,
+};
+
+export function parseIaTreino(raw: unknown): IaTreino {
+  const r = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  const text = (key: keyof typeof IA_TREINO_LIMITS) =>
+    typeof r[key] === "string" ? (r[key] as string).trim().slice(0, IA_TREINO_LIMITS[key]) : "";
+  return {
+    nome_atendente: text("nome_atendente"),
+    tom: text("tom"),
+    instrucoes: text("instrucoes"),
+    exemplos: text("exemplos"),
+    passar_humano: text("passar_humano"),
+    ...(typeof r.atualizado_em === "string" ? { atualizado_em: r.atualizado_em } : {}),
+  };
+}
+
+export function iaTreinoVazio(treino: IaTreino): boolean {
+  return !treino.nome_atendente && !treino.tom && !treino.instrucoes && !treino.exemplos && !treino.passar_humano;
+}
