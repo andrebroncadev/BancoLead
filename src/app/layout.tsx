@@ -6,17 +6,10 @@ export const metadata: Metadata = {
   description: "Leads qualificados pelo robô no WhatsApp e imóveis recomendados do BancoImob.",
 };
 
-// Tema compartilhado com o BancoImob (mesma chave no navegador): aplica
-// antes da primeira pintura para não piscar claro/escuro ao trocar de app.
-const themeScript = `(function(){try{var t=localStorage.getItem('bronca-unified-theme');if(t!=='dark'&&t!=='light')t='light';document.documentElement.dataset.theme=t;var m=document.querySelector('meta[name="theme-color"]');if(!m){m=document.createElement('meta');m.name='theme-color';document.head.appendChild(m)}m.content=t==='dark'?'#222326':'#f7f5ef'}catch(e){document.documentElement.dataset.theme='light'}})();`;
-
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="pt-BR" suppressHydrationWarning>
-      <body>
-        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
-        {children}
-      </body>
+    <html lang="pt-BR">
+      <body>{children}</body>
     </html>
   );
 }
