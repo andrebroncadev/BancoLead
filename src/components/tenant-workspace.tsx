@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { getBotActive, renameLead, setBotActive } from "@/app/actions";
+import { useEffect, useMemo, useState } from "react";
+import { getBotActive, setBotActive, setLeadFinished, updateLead, updateLeadCharacteristics } from "@/app/actions";
 import { anuncioUrl, budgetLabel, formatDateBR, formatPeriodBR, relativeActivity, stripAnnouncementLink, whatsappUrl } from "@/lib/consulta";
 
 type WhatsappMessage = { role: string; message: string };
@@ -20,7 +20,7 @@ type Tenant = {
   checkout: string | null; budget: number | null; budgetMin: number | null; bedrooms: number | null;
   suites: number | null; beachDistance: number | null; amenities: Record<string, boolean>;
   preferences: string | null; whatsapp?: WhatsappInfo; updatedAt: string | null;
-  lastActivityAt: string | null; qualifiedFields: number;
+  lastActivityAt: string | null; qualifiedFields: number; finished: boolean;
 };
 type Recommendation = {
   id: string; profile_id: string; property_id: string; compatibility_score: number;
@@ -58,15 +58,15 @@ function tenantSummaryLine(tenant: Tenant): string {
   return parts.join(" · ") || "Qualificação em andamento no WhatsApp";
 }
 
-export function TenantWorkspace({ tenants, initialRecommendations }: { tenants: Tenant[]; initialRecommendations: Recommendation[] }) {
-  const [selectedId,setSelectedId]=useState(tenants[0]?.id||"");
-  const firstId=tenants[0]?.id||"";
-  useEffect(()=>{if(firstId)setSelectedId(firstId)},[firstId]);
-  const detailRef=useRef<HTMLElement|null>(null);
+export function TenantWorkspace({ tenants, initialRecommendations, view = "leads" }: { tenants: Tenant[]; initialRecommendations: Recommendation[]; view?: "leads" | "finalizados" }) {
+  const [selectedId,setSelectedId]=useState("");
+  const [detailOpen,setDetailOpen]=useState(false);
+  const [menuId,setMenuId]=useState("");
+  const [formKind,setFormKind]=useState<"edit"|"features"|null>(null);
+  const [formTenantId,setFormTenantId]=useState("");
+  const [form,setForm]=useState<Record<string,string|boolean>>({});
   const selectTenant=(id:string)=>{
-    setSelectedId(id);setError("");setNotice("");
-    // No celular a lista fica acima do detalhe: rola até o resumo do lead.
-    if(window.innerWidth<1050) requestAnimationFrame(()=>detailRef.current?.scrollIntoView({behavior:"smooth",block:"start"}));
+    setSelectedId(id);setError("");setNotice("");setMenuId("");setDetailOpen(true);
   };
   const [recommendations,setRecommendations]=useState(initialRecommendations);
   const [query,setQuery]=useState("");
@@ -144,6 +144,68 @@ export function TenantWorkspace({ tenants, initialRecommendations }: { tenants: 
     return { confirmed, missing };
   },[selected, whatsapp]);
 
+  async function toggleBot(tenant:Tenant) {
+    const phone=tenant.phone||tenant.whatsapp?.phone||"";
+    if(!phone){setError("Este lead não tem telefone de WhatsApp cadastrado.");return;}
+    const next=!(botState[tenant.id]??false);
+    setBusy(true);setError("");
+    const r=await setBotActive(phone,next);
+    setBusy(false);setMenuId("");
+    if(r.error){setError(r.error);return;}
+    setBotState(prev=>({...prev,[tenant.id]:next}));
+    setNotice(next?`Bot ativado para ${tenant.name}: as próximas mensagens dele no WhatsApp serão respondidas automaticamente.`:`Bot pausado para ${tenant.name}: você assume a conversa.`);
+  }
+
+  function openMenu(tenant:Tenant) {
+    const opening=menuId!==tenant.id;
+    setMenuId(opening?tenant.id:"");
+    const phone=tenant.phone||tenant.whatsapp?.phone||"";
+    if(opening&&phone&&botState[tenant.id]===undefined){
+      getBotActive(phone).then(r=>setBotState(prev=>({...prev,[tenant.id]:r.active}))).catch(()=>undefined);
+    }
+  }
+
+  function openForm(kind:"edit"|"features",tenant:Tenant) {
+    setMenuId("");setFormKind(kind);setFormTenantId(tenant.id);setError("");
+    setForm(kind==="edit"?{
+      name:tenant.name,phone:tenant.phone||"",email:tenant.email||"",notes:tenant.notes||"",
+    }:{
+      locations:tenant.locations.join(", "),guests:tenant.guests?.toString()||"",
+      checkin:tenant.checkin||"",checkout:tenant.checkout||"",
+      budget:tenant.budget?.toString()||"",bedrooms:tenant.bedrooms?.toString()||"",
+      suites:tenant.suites?.toString()||"",beachDistance:tenant.beachDistance?.toString()||"",
+      piscina:!!tenant.amenities?.piscina,churrasqueira:!!tenant.amenities?.churrasqueira,
+      areaGourmet:!!tenant.amenities?.area_gourmet,servicoPraia:!!tenant.amenities?.servico_praia,
+      preferences:tenant.preferences||"",
+    });
+  }
+
+  async function saveForm() {
+    const tenant=tenants.find(t=>t.id===formTenantId);
+    if(!tenant||!formKind)return;
+    setBusy(true);setError("");
+    const text=(key:string)=>String(form[key]??"");
+    const r=formKind==="edit"
+      ? await updateLead(tenant.id,{name:text("name"),phone:text("phone"),email:text("email"),notes:text("notes")})
+      : await updateLeadCharacteristics(tenant.profileId,{
+          locations:text("locations"),guests:text("guests"),checkin:text("checkin"),checkout:text("checkout"),
+          budget:text("budget"),bedrooms:text("bedrooms"),suites:text("suites"),beachDistance:text("beachDistance"),
+          piscina:!!form.piscina,churrasqueira:!!form.churrasqueira,areaGourmet:!!form.areaGourmet,
+          servicoPraia:!!form.servicoPraia,preferences:text("preferences"),
+        });
+    setBusy(false);
+    if(r.error){setError(r.error);return;}
+    window.location.reload();
+  }
+
+  async function toggleFinished(tenant:Tenant) {
+    setBusy(true);setError("");setMenuId("");
+    const r=await setLeadFinished(tenant.id,tenant.phone||tenant.whatsapp?.phone||"",!tenant.finished);
+    setBusy(false);
+    if(r.error){setError(r.error);return;}
+    window.location.reload();
+  }
+
   async function match(profileId:string) {
     if(!profileId) return;
     setBusy(true);setError("");setNotice("");
@@ -158,11 +220,13 @@ export function TenantWorkspace({ tenants, initialRecommendations }: { tenants: 
     } finally {setBusy(false);}
   }
 
-  if(!tenants.length) return <div className="empty"><strong>Nenhum lead ainda.</strong><span>Quando um cliente conversar no WhatsApp, o robô cadastra e qualifica aqui sozinho.</span></div>;
+  if(!tenants.length) return <div className="empty"><strong>{view==="finalizados"?"Nenhum pedido finalizado ainda.":"Nenhum lead ainda."}</strong><span>{view==="finalizados"?"Quando você marcar um pedido como finalizado no menu ⋯ do lead, ele vem para cá.":"Quando um cliente conversar no WhatsApp, o robô cadastra e qualifica aqui sozinho."}</span></div>;
 
   return <div className="tenant-workspace">
     <section className="tenant-list-panel">
-      <div className="section-title"><div><h2>Leads</h2><small>{tenants.length} · mais recentes primeiro</small></div></div>
+      <div className="section-title"><div><h2>{view==="finalizados"?"Pedidos finalizados":"Leads"}</h2><small>{tenants.length} · mais recentes primeiro · toque num lead para abrir o resumo</small></div></div>
+      {error&&!detailOpen&&!formKind&&<div className="notice error" role="alert">{error}</div>}
+      {notice&&!detailOpen&&<div className="notice" role="status">{notice}</div>}
       <div className="toolbar tenant-search"><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Buscar lead, telefone ou praia…"/></div>
       <div className="tenant-list">
         {visible.map(tenant=>{
@@ -173,14 +237,25 @@ export function TenantWorkspace({ tenants, initialRecommendations }: { tenants: 
             <span className="tenant-avatar">{tenant.name.trim().slice(0,1).toUpperCase()}</span>
             <span className="tenant-summary"><strong>{tenant.name}{tenant.whatsapp && tenant.whatsapp.nomeConfirmado === false ? " · nome não confirmado" : ""}{activity?` · ${activity}`:""}</strong><small>{tenantSummaryLine(tenant)}</small></span>
           </button>
+          <span className="tenant-menu-wrap">
+            <button className="tenant-menu-btn" type="button" aria-label={`Opções de ${tenant.name}`} aria-expanded={menuId===tenant.id} onClick={()=>openMenu(tenant)}>⋯</button>
+            {menuId===tenant.id&&<span className="tenant-menu" role="menu">
+              <button type="button" onClick={()=>openForm("edit",tenant)}>Editar o lead</button>
+              <button type="button" onClick={()=>openForm("features",tenant)}>Adicionar características</button>
+              <button type="button" disabled={busy} onClick={()=>toggleBot(tenant)}>{botState[tenant.id]?"Pausar bot":"Ativar bot"}</button>
+              <button type="button" disabled={busy} onClick={()=>toggleFinished(tenant)}>{tenant.finished?"Reabrir pedido":"Pedido finalizado"}</button>
+            </span>}
+          </span>
           {wa&&<a className="wa-btn" href={wa} target="_blank" rel="noreferrer" aria-label={`Conversar com ${tenant.name} no WhatsApp`}>WhatsApp</a>}
         </article>;})}
         {!visible.length&&<p className="empty compact">Nenhum lead encontrado.</p>}
       </div>
     </section>
 
-    <section className="tenant-detail-panel" ref={detailRef}>
-      {selected?<>
+    {detailOpen&&selected&&<div className="lead-modal-backdrop" onClick={()=>setDetailOpen(false)}>
+    <section className="tenant-detail-panel lead-modal" role="dialog" aria-modal="true" aria-label={`Resumo de ${selected.name}`} onClick={e=>e.stopPropagation()}>
+      <button className="lead-modal-close" type="button" aria-label="Fechar resumo" onClick={()=>setDetailOpen(false)}>×</button>
+      <>
         <div className="tenant-detail-head">
           <div><span className="kicker">RESUMO DO LEAD</span><h2>{selected.name}</h2><p>{[selected.title,selected.phone,selected.email].filter(Boolean).join(" · ")||"Dados de contato não informados"}</p>
             <p className="detail-badges">
@@ -189,27 +264,10 @@ export function TenantWorkspace({ tenants, initialRecommendations }: { tenants: 
             </p>
           </div>
           <div className="detail-actions">
-            <button className="btn ghost" type="button" disabled={busy} onClick={async()=>{
-              const name=window.prompt("Nome do lead",selected.name)?.trim();
-              if(!name||name===selected.name)return;
-              setBusy(true);setError("");
-              const r=await renameLead(selected.id,name);
-              setBusy(false);
-              if(r.error){setError(r.error);return;}
-              window.location.reload();
-            }}>Editar nome</button>
+            <button className="btn ghost" type="button" disabled={busy} onClick={()=>openForm("edit",selected)}>Editar o lead</button>
             {whatsappUrl(selected.phone||whatsapp?.phone)&&<a className="btn wa-main" href={whatsappUrl(selected.phone||whatsapp?.phone)||"#"} target="_blank" rel="noreferrer">Conversar no WhatsApp</a>}
             {selected.profileId&&<button className="btn ghost" type="button" disabled={busy} onClick={()=>match(selected.profileId)}>{busy?"Atualizando…":"Atualizar recomendações"}</button>}
-            {(selected.phone||whatsapp?.phone)&&<button className="btn ghost" type="button" disabled={busy} onClick={async()=>{
-              const phone=selected.phone||whatsapp?.phone||"";
-              const next=!(botState[selected.id]??false);
-              setBusy(true);setError("");
-              const r=await setBotActive(phone,next);
-              setBusy(false);
-              if(r.error){setError(r.error);return;}
-              setBotState(prev=>({...prev,[selected.id]:next}));
-              setNotice(next?"IA ativada para este lead: as próximas mensagens dele no WhatsApp serão respondidas automaticamente.":"IA pausada para este lead: você assume a conversa.");
-            }}>{botState[selected.id]?"Pausar IA no WhatsApp":"Ativar IA no WhatsApp"}</button>}
+            {(selected.phone||whatsapp?.phone)&&<button className="btn ghost" type="button" disabled={busy} onClick={()=>toggleBot(selected)}>{botState[selected.id]?"Pausar IA no WhatsApp":"Ativar IA no WhatsApp"}</button>}
           </div>
         </div>
         {isWhatsapp&&<>
@@ -254,7 +312,40 @@ export function TenantWorkspace({ tenants, initialRecommendations }: { tenants: 
           </article>)}
           {!current.length&&!error&&<div className="empty compact">O robô ainda não recomendou imóveis para este lead — assim que a qualificação avançar no WhatsApp, eles aparecem aqui.</div>}
         </div>
-      </>:<div className="empty">Toque num lead para ver o resumo.</div>}
+      </>
     </section>
+    </div>}
+
+    {formKind&&<div className="lead-modal-backdrop" onClick={()=>setFormKind(null)}>
+      <section className="lead-modal lead-form-modal" role="dialog" aria-modal="true" onClick={e=>e.stopPropagation()}>
+        <button className="lead-modal-close" type="button" aria-label="Fechar" onClick={()=>setFormKind(null)}>×</button>
+        <h2>{formKind==="edit"?"Editar o lead":"Adicionar características"}</h2>
+        {error&&<div className="notice error" role="alert">{error}</div>}
+        {formKind==="edit"?<div className="lead-form-grid">
+          <label>Nome<input value={String(form.name??"")} onChange={e=>setForm({...form,name:e.target.value})}/></label>
+          <label>Telefone / WhatsApp<input inputMode="tel" value={String(form.phone??"")} onChange={e=>setForm({...form,phone:e.target.value})}/></label>
+          <label>E-mail<input type="email" value={String(form.email??"")} onChange={e=>setForm({...form,email:e.target.value})}/></label>
+          <label className="wide">Observações<textarea rows={3} value={String(form.notes??"")} onChange={e=>setForm({...form,notes:e.target.value})}/></label>
+        </div>:<div className="lead-form-grid">
+          <label className="wide">Praias / localização (separadas por vírgula)<input value={String(form.locations??"")} onChange={e=>setForm({...form,locations:e.target.value})} placeholder="Juquehy, Barra do Una"/></label>
+          <label>Hóspedes<input inputMode="numeric" value={String(form.guests??"")} onChange={e=>setForm({...form,guests:e.target.value})}/></label>
+          <label>Orçamento total (R$)<input inputMode="decimal" value={String(form.budget??"")} onChange={e=>setForm({...form,budget:e.target.value})}/></label>
+          <label>Check-in<input type="date" value={String(form.checkin??"")} onChange={e=>setForm({...form,checkin:e.target.value})}/></label>
+          <label>Check-out<input type="date" value={String(form.checkout??"")} onChange={e=>setForm({...form,checkout:e.target.value})}/></label>
+          <label>Dormitórios (mín.)<input inputMode="numeric" value={String(form.bedrooms??"")} onChange={e=>setForm({...form,bedrooms:e.target.value})}/></label>
+          <label>Suítes (mín.)<input inputMode="numeric" value={String(form.suites??"")} onChange={e=>setForm({...form,suites:e.target.value})}/></label>
+          <label>Distância da praia (m)<input inputMode="numeric" value={String(form.beachDistance??"")} onChange={e=>setForm({...form,beachDistance:e.target.value})}/></label>
+          <div className="lead-form-checks wide">
+            {([["piscina","Piscina"],["churrasqueira","Churrasqueira"],["areaGourmet","Área gourmet"],["servicoPraia","Serviço de praia"]] as const).map(([key,label])=>
+              <label key={key}><input type="checkbox" checked={!!form[key]} onChange={e=>setForm({...form,[key]:e.target.checked})}/> {label}</label>)}
+          </div>
+          <label className="wide">Preferências / observações<textarea rows={3} value={String(form.preferences??"")} onChange={e=>setForm({...form,preferences:e.target.value})}/></label>
+        </div>}
+        <div className="lead-form-actions">
+          <button className="btn ghost" type="button" onClick={()=>setFormKind(null)}>Cancelar</button>
+          <button className="btn wa-main" type="button" disabled={busy} onClick={saveForm}>{busy?"Salvando…":"Salvar"}</button>
+        </div>
+      </section>
+    </div>}
   </div>;
 }

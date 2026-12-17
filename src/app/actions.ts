@@ -166,3 +166,117 @@ export async function renameLead(leadId: string, nameRaw: string): Promise<{ suc
   revalidatePath("/");
   return { success: true };
 }
+
+async function workspaceIdForUser(supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>, userId: string) {
+  const { data } = await supabase
+    .from("crm_workspace_members").select("workspace_id").eq("user_id", userId).limit(1).single();
+  return data?.workspace_id as string | undefined;
+}
+
+/** Edita dados de contato do lead (menu ⋯ → Editar o lead). */
+export async function updateLead(
+  leadId: string,
+  fields: { name: string; phone: string; email: string; notes: string },
+): Promise<{ success?: boolean; error?: string }> {
+  const supabase = await createSupabaseServerClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return { error: "Sua sessão expirou. Entre novamente." };
+  const name = String(fields.name || "").trim().slice(0, 80);
+  if (!leadId || !name) return { error: "Informe o nome do lead." };
+  const workspaceId = await workspaceIdForUser(supabase, user.id);
+  if (!workspaceId) return { error: "Não encontrei um workspace autorizado para sua conta." };
+  const { data, error } = await supabase
+    .from("bancolead_leads")
+    .update({
+      name,
+      phone: String(fields.phone || "").replace(/\D/g, "") || null,
+      email: String(fields.email || "").trim() || null,
+      notes: String(fields.notes || "").trim() || null,
+    })
+    .eq("id", leadId)
+    .eq("workspace_id", workspaceId)
+    .select("id")
+    .single();
+  if (error || !data) return { error: "Não foi possível editar o lead. Verifique as permissões." };
+  revalidatePath("/");
+  return { success: true };
+}
+
+/** Adiciona/edita características da busca (menu ⋯ → Adicionar características). */
+export async function updateLeadCharacteristics(
+  profileId: string,
+  fields: {
+    locations: string; guests: string; checkin: string; checkout: string;
+    budget: string; bedrooms: string; suites: string; beachDistance: string;
+    piscina: boolean; churrasqueira: boolean; areaGourmet: boolean; servicoPraia: boolean;
+    preferences: string;
+  },
+): Promise<{ success?: boolean; error?: string }> {
+  const supabase = await createSupabaseServerClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return { error: "Sua sessão expirou. Entre novamente." };
+  if (!profileId) return { error: "Este lead ainda não tem perfil de busca para editar." };
+  if (fields.checkin && fields.checkout && fields.checkin >= fields.checkout) {
+    return { error: "O check-out precisa ser posterior ao check-in." };
+  }
+  const workspaceId = await workspaceIdForUser(supabase, user.id);
+  if (!workspaceId) return { error: "Não encontrei um workspace autorizado para sua conta." };
+  const num = (value: string) => {
+    const parsed = Number(String(value || "").replace(/\./g, "").replace(",", "."));
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+  };
+  const { data, error } = await supabase
+    .from("lead_search_profiles")
+    .update({
+      localizacoes: String(fields.locations || "").split(",").map((value) => value.trim()).filter(Boolean),
+      hospedes: num(fields.guests),
+      data_checkin: fields.checkin || null,
+      data_checkout: fields.checkout || null,
+      orcamento_max: num(fields.budget),
+      dormitorios_min: num(fields.bedrooms),
+      suites_min: num(fields.suites),
+      distancia_praia_max_m: num(fields.beachDistance),
+      comodidades: {
+        piscina: !!fields.piscina,
+        churrasqueira: !!fields.churrasqueira,
+        area_gourmet: !!fields.areaGourmet,
+        servico_praia: !!fields.servicoPraia,
+      },
+      observacoes: String(fields.preferences || "").trim() || null,
+    })
+    .eq("id", profileId)
+    .eq("workspace_id", workspaceId)
+    .select("id")
+    .single();
+  if (error || !data) return { error: "Não foi possível salvar as características. Verifique as permissões." };
+  revalidatePath("/");
+  return { success: true };
+}
+
+/** Pedido finalizado: arquiva o lead (sai da lista principal, vai para
+ * Pedidos finalizados) e pausa o bot. Reabrir volta para a lista. */
+export async function setLeadFinished(
+  leadId: string,
+  phoneRaw: string,
+  finished: boolean,
+): Promise<{ success?: boolean; error?: string }> {
+  const supabase = await createSupabaseServerClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return { error: "Sua sessão expirou. Entre novamente." };
+  if (!leadId) return { error: "Lead não identificado." };
+  const workspaceId = await workspaceIdForUser(supabase, user.id);
+  if (!workspaceId) return { error: "Não encontrei um workspace autorizado para sua conta." };
+  const { data, error } = await supabase
+    .from("lead_search_profiles")
+    .update({ status: finished ? "finalizado" : "ativo" })
+    .eq("lead_id", leadId)
+    .eq("workspace_id", workspaceId)
+    .select("id");
+  if (error || !data?.length) return { error: "Não foi possível arquivar o pedido. Verifique as permissões." };
+  if (finished && botPhone(phoneRaw)) {
+    // Pedido encerrado não recebe resposta automática.
+    await setBotActive(phoneRaw, false).catch(() => undefined);
+  }
+  revalidatePath("/");
+  return { success: true };
+}

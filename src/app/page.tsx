@@ -115,7 +115,8 @@ function budgetAssessmentFor(
   return { status: "a_confirmar", price: comparable[0] || fallback };
 }
 
-export default async function DashboardPage() {
+export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
+  const view = (await searchParams).view === "finalizados" ? "finalizados" : "leads";
   const supabase = await createSupabaseServerClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect("/login");
@@ -151,6 +152,7 @@ export default async function DashboardPage() {
       whatsapp,
       updatedAt: profile?.updated_at ?? null,
       lastActivityAt,
+      finished: profile?.status === "finalizado",
       qualifiedFields: countQualifiedFields({
         checkin: profile?.data_checkin ?? null, checkout: profile?.data_checkout ?? null,
         guests: profile?.hospedes ?? null,
@@ -160,6 +162,7 @@ export default async function DashboardPage() {
     };
   }));
 
+  const visibleTenants = tenants.filter((tenant) => view === "finalizados" ? tenant.finished : !tenant.finished);
   const profileIds = profiles.map((profile) => profile.id);
   const { data: rawRecommendations } = profileIds.length ? await supabase.from("property_recommendations")
     .select("id,profile_id,property_id,compatibility_score,reasoning,matched_criteria,unmatched_criteria,model_name,status,generated_at")
@@ -196,16 +199,16 @@ export default async function DashboardPage() {
       <aside className="sidebar">
         <Link className="logo" href="/"><span className="logo-mark">B</span><span><b>BancoLead</b><small>LOCAÇÃO DE TEMPORADA</small></span></Link>
         <small className="kicker">ATENDIMENTO</small>
-        <nav><a className="nav active" href="#leads">Leads</a></nav>
+        <nav><Link className={view === "leads" ? "nav active" : "nav"} href="/">Leads</Link><Link className={view === "finalizados" ? "nav active" : "nav"} href="/?view=finalizados">Pedidos finalizados</Link></nav>
         <div className="side-bottom"><span>● Workspace privado</span><form action={signOut}><button type="submit">Sair ↗</button></form></div>
       </aside>
       <section className="main">
         <header><div className="mobile-logo">BancoLead</div><div className="header-links"><LeadForm/><a href="https://bancoimob-bronca.vercel.app/" target="_blank" rel="noreferrer">BancoImob ↗</a><span className="header-user">{(user.email||"U").slice(0,1).toUpperCase()}</span></div></header>
         <div className="content">
-          <div className="heading"><div><small className="kicker">CONSULTA</small><h1>Leads</h1><p>Cadastrados e qualificados pelo robô no WhatsApp, mais recentes primeiro. Toque num lead para ver o resumo e os imóveis recomendados.</p></div></div>
+          <div className="heading"><div><small className="kicker">CONSULTA</small><h1>{view === "finalizados" ? "Pedidos finalizados" : "Leads"}</h1><p>{view === "finalizados" ? "Pedidos encerrados e arquivados. Toque num lead para ver o resumo, ou reabra pelo menu ⋯." : "Cadastrados e qualificados pelo robô no WhatsApp, mais recentes primeiro. Toque num lead para abrir o resumo em janelinha; no menu ⋯ você edita, adiciona características, ativa o bot ou finaliza o pedido."}</p></div></div>
           {profilesError&&<div className="notice error">Não foi possível carregar os perfis de temporada. Verifique o acesso ao workspace.</div>}
-          <section id="leads"><TenantWorkspace tenants={tenants} initialRecommendations={recommendationViews}/></section>
-          <footer className="app-footer">BancoLead <span>·</span> {tenants.length} lead{tenants.length === 1 ? "" : "s"} <span>·</span> {recommendations.length} recomendaç{recommendations.length === 1 ? "ão" : "ões"} do robô <span>·</span> Catálogo do BancoImob</footer>
+          <section id="leads"><TenantWorkspace tenants={visibleTenants} initialRecommendations={recommendationViews} view={view}/></section>
+          <footer className="app-footer">BancoLead <span>·</span> {visibleTenants.length} lead{visibleTenants.length === 1 ? "" : "s"} <span>·</span> {recommendations.length} recomendaç{recommendations.length === 1 ? "ão" : "ões"} do robô <span>·</span> Catálogo do BancoImob</footer>
         </div>
       </section>
     </main>

@@ -38,3 +38,35 @@
   .header-links{gap:12px}
   .match-price strong{font-size:14px}
 }
+
+/* Resumo do lead em janelinha (popup) + menu ⋯ ao lado do WhatsApp */
+.tenant-workspace{grid-template-columns:minmax(0,1fr)}
+.tenant-list{max-height:none}
+.tenant-item{position:relative}
+.tenant-menu-wrap{position:relative;flex:0 0 auto}
+.tenant-menu-btn{width:38px;height:38px;border:1px solid var(--line);border-radius:999px;background:#fff;color:#53645a;font-size:18px;font-weight:800;line-height:1;cursor:pointer}
+.tenant-menu-btn:active{background:#f2eee4}
+.tenant-menu{position:absolute;right:0;top:calc(100% + 6px);z-index:40;display:grid;min-width:220px;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 14px 34px rgba(20,40,30,.18);padding:6px}
+.tenant-menu button{border:0;background:transparent;text-align:left;padding:11px 12px;border-radius:8px;font-size:13px;font-weight:600;color:#304c40;cursor:pointer}
+.tenant-menu button:hover,.tenant-menu button:active{background:#f2eee4}
+.tenant-menu button:disabled{opacity:.55}
+.lead-modal-backdrop{position:fixed;inset:0;z-index:80;background:rgba(18,32,25,.52);display:flex;align-items:flex-end;justify-content:center;padding:0}
+.lead-modal{position:relative;width:min(760px,100vw);max-height:92dvh;overflow:auto;border-radius:18px 18px 0 0;background:var(--surface);padding:20px}
+.lead-modal-close{position:sticky;top:0;float:right;z-index:2;width:38px;height:38px;border:1px solid var(--line);border-radius:999px;background:#fff;color:#304c40;font-size:20px;line-height:1;cursor:pointer}
+.lead-form-modal h2{font:800 18px Manrope;color:var(--navy);margin:2px 0 14px}
+.lead-form-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.lead-form-grid label{display:grid;gap:5px;font-size:11px;font-weight:700;color:#53645a}
+.lead-form-grid .wide{grid-column:1/-1}
+.lead-form-grid input,.lead-form-grid textarea{border:1px solid var(--line);border-radius:9px;padding:10px;font-size:14px;font-weight:400;color:#24382e;background:#fff;width:100%}
+.lead-form-checks{display:flex;flex-wrap:wrap;gap:14px}
+.lead-form-checks label{display:flex;align-items:center;gap:6px;font-size:12px}
+.lead-form-checks input{width:auto}
+.lead-form-actions{display:flex;justify-content:flex-end;gap:9px;margin-top:16px}
+@media(min-width:701px){
+  .lead-modal-backdrop{align-items:center;padding:22px}
+  .lead-modal{border-radius:18px}
+}
+@media(max-width:700px){
+  .lead-form-grid{grid-template-columns:1fr}
+  .tenant-menu{min-width:205px}
+}
