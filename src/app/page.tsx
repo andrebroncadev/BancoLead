@@ -1,9 +1,9 @@
 import { redirect } from "next/navigation";
 import Link from "next/link";
-import { signOut } from "@/app/actions";
 import { AiTraining } from "@/components/ai-training";
 import { LeadForm } from "@/components/lead-form";
 import { TenantWorkspace } from "@/components/tenant-workspace";
+import { BottomNav } from "@/components/bottom-nav";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { countQualifiedFields, priceLabel, sortForConsultation } from "@/lib/consulta";
 import { ANDRE_CORRETOR_ID, isAdminEmail, ownerLabelFromEmail, parseIaTreino } from "@/lib/equipe";
@@ -257,15 +257,12 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
 
   return (
     <main className="layout">
-      <aside className="sidebar">
-        <Link className="logo" href="/"><span className="logo-mark">B</span><span><b>BancoLead</b><small>LOCAÇÃO DE TEMPORADA</small></span></Link>
-        <small className="kicker">ATENDIMENTO</small>
-        <nav><Link className={view === "leads" ? "nav active" : "nav"} href="/">Leads</Link><Link className={view === "finalizados" ? "nav active" : "nav"} href="/?view=finalizados">Pedidos finalizados</Link><Link className={view === "minha-ia" ? "nav active" : "nav"} href="/?view=minha-ia">Minha IA</Link></nav>
-        <div className="side-bottom"><span>● Workspace privado</span><form action={signOut}><button type="submit">Sair ↗</button></form></div>
-      </aside>
       <section className="main">
-        <header><div className="mobile-logo">BancoLead</div><div className="header-links"><LeadForm/><a href="https://bancoimob-bronca.vercel.app/" target="_blank" rel="noreferrer">BancoImob ↗</a><span className="header-user">{(user.email||"U").slice(0,1).toUpperCase()}</span></div></header>
         <div className="content">
+          <div className="topbar">
+            <Link className="logo" href="/"><span className="logo-mark" aria-hidden="true">≈</span><span><b>BancoLead</b><small>LOCAÇÃO DE TEMPORADA</small></span></Link>
+            <div className="topbar-actions"><LeadForm/><a className="bancoimob-link" href="https://bancoimob-bronca.vercel.app/" target="_blank" rel="noreferrer">BancoImob ↗</a></div>
+          </div>
           <div className="heading"><div><small className="kicker">{view === "minha-ia" ? "TREINO" : "CONSULTA"}</small><h1>{view === "finalizados" ? "Pedidos finalizados" : view === "minha-ia" ? "Minha IA" : "Leads"}</h1><p>{view === "finalizados" ? "Pedidos encerrados e arquivados. Toque num lead para ver o resumo, ou reabra pelo menu ⋯." : view === "minha-ia" ? "Você se apresenta ao cliente; depois a IA continua o atendimento como você, do seu jeito. O treino vale só para os seus clientes do WhatsApp." : isAdmin ? "Você está como admin: vê os clientes de todo mundo (o selo mostra de quem é cada lead). Toque num lead para abrir o resumo; no menu ⋯ você edita, adiciona características, ativa o bot ou finaliza o pedido." : "Estes são só os seus clientes. Toque num lead para abrir o resumo em janelinha; no menu ⋯ você edita, adiciona características, ativa o bot ou finaliza o pedido."}</p></div></div>
           {view === "minha-ia" ? (
             <section id="minha-ia"><AiTraining initial={parseIaTreino(user.user_metadata?.ia_treino)} accountLabel={user.email || "sua conta"} /></section>
@@ -278,6 +275,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           <footer className="app-footer">BancoLead <span>·</span> {visibleTenants.length} lead{visibleTenants.length === 1 ? "" : "s"} <span>·</span> {recommendations.length} recomendaç{recommendations.length === 1 ? "ão" : "ões"} do robô <span>·</span> Catálogo do BancoImob</footer>
         </div>
       </section>
+      <BottomNav view={view} userEmail={user.email || ""} />
     </main>
   );
 }

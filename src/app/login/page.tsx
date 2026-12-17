@@ -29,17 +29,17 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center p-6">
-      <form onSubmit={handleSubmit} className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-8 shadow-sm">
-        <p className="text-sm font-semibold uppercase tracking-[.2em] text-blue-700">BancoLead</p>
-        <h1 className="mt-3 text-2xl font-bold text-slate-900">Acesse o BancoLead</h1>
-        <p className="mt-2 text-sm text-slate-500">Entre com seu acesso da equipe.</p>
-        <label className="mt-6 block text-sm font-medium">E-mail</label>
-        <input className="mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 outline-none focus:border-blue-500" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
-        <label className="mt-4 block text-sm font-medium">Senha</label>
-        <input className="mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 outline-none focus:border-blue-500" type="password" required value={password} onChange={(e) => setPassword(e.target.value)} />
-        {error && <p className="mt-4 text-sm text-red-600">{error}</p>}
-        <button disabled={loading} className="mt-6 w-full rounded-xl bg-slate-900 px-4 py-3 font-semibold text-white disabled:opacity-60">
+    <main className="login-shell">
+      <form onSubmit={handleSubmit} className="login-card">
+        <div className="logo login-logo"><span className="logo-mark" aria-hidden="true">≈</span><span><b>BancoLead</b><small>LOCAÇÃO DE TEMPORADA</small></span></div>
+        <h1 className="login-title">Acesse o BancoLead</h1>
+        <p className="login-sub">Entre com seu acesso da equipe.</p>
+        <label className="login-label">E-mail</label>
+        <input className="login-input" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+        <label className="login-label">Senha</label>
+        <input className="login-input" type="password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+        {error && <p className="login-error">{error}</p>}
+        <button disabled={loading} className="btn primary login-btn">
           {loading ? "Entrando..." : "Entrar"}
         </button>
       </form>

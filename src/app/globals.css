@@ -95,3 +95,112 @@
 
 .aviso-badge{display:inline-flex;align-items:center;gap:4px;margin:5px 0 0 6px;padding:3px 8px;border-radius:999px;font-size:10px;font-weight:800;background:#fff3d6;color:#7a5410;border:1px solid #ecd9a8;max-width:100%}
 .aviso-qualificado{background:#fff8e6;border-color:#ecd9a8;color:#6b4d0e}
+
+/* ===== Cara do BancoImob: navy/dourado/creme, barra inferior, modo escuro
+ * com as variáveis --theme-* do BI e a mesma chave 'bronca-unified-theme'. */
+:root{color-scheme:light;--theme-bg:#f7f5ef;--theme-surface:#fffefa;--theme-surface-2:#f3ecdc;--theme-surface-3:#e8dcc0;--theme-text:#252a31;--theme-muted:#77756f;--theme-line:#e8e1d3;--theme-navy:#17345b;--theme-navy-2:#244a76;--theme-gold:#b49350;--theme-red:#b52332;--theme-green:#26744b;
+--bg:var(--theme-bg);--surface:var(--theme-surface);--surface2:var(--theme-surface-2);--text:var(--theme-text);--muted:var(--theme-muted);--line:var(--theme-line);--navy:var(--theme-navy);--navy2:var(--theme-navy-2);--gold:var(--theme-gold);--red:var(--theme-red);--green:var(--theme-green)}
+html[data-theme="dark"]{color-scheme:dark;--theme-bg:#222326;--theme-surface:#2d2f33;--theme-surface-2:#383a3f;--theme-surface-3:#484a4f;--theme-text:#f4f1e8;--theme-muted:#b8b5ad;--theme-line:#4b4c50;--theme-navy:#294b6d;--theme-navy-2:#35597e;--theme-gold:#d2b46b;--theme-red:#d94a57;--theme-green:#3b9a68}
+body{background:var(--theme-bg);color:var(--theme-text)}
+.main{margin-left:0;padding-bottom:96px}
+.content{max-width:1100px;padding:22px 18px 10px}
+.topbar{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:20px}
+.topbar .logo{margin:0;color:var(--theme-navy)}
+html[data-theme="dark"] .topbar .logo{color:var(--theme-text)}
+.logo-mark{background:var(--theme-surface-3);color:var(--theme-navy)}
+html[data-theme="dark"] .logo-mark{background:var(--theme-surface-2);color:var(--theme-gold)}
+.logo small{color:var(--theme-muted)}
+.topbar-actions{display:flex;align-items:center;gap:16px;position:relative}
+.bancoimob-link{font-size:12px;font-weight:800;color:var(--theme-navy);white-space:nowrap}
+html[data-theme="dark"] .bancoimob-link{color:var(--theme-gold)}
+.manual-trigger{color:var(--theme-muted)}
+.manual-trigger:hover{color:var(--theme-navy)}
+html[data-theme="dark"] .manual-trigger:hover{color:var(--theme-text)}
+.heading h1{color:var(--theme-navy)}
+html[data-theme="dark"] .heading h1{color:var(--theme-text)}
+.kicker{color:var(--theme-gold)}
+.bottom-nav{position:fixed;left:0;right:0;bottom:0;z-index:40;display:flex;align-items:stretch;justify-content:space-around;gap:2px;height:calc(64px + env(safe-area-inset-bottom,0px));padding-bottom:env(safe-area-inset-bottom,0px);background:var(--theme-surface);border-top:1px solid var(--theme-line)}
+.bottom-nav .nav{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-width:0;padding:6px 2px;border:0;background:transparent;color:var(--theme-muted);font-size:11px;font-weight:700;border-radius:0;text-decoration:none}
+.bottom-nav .nav span{font-size:20px;line-height:1;width:auto;text-align:center}
+.bottom-nav .nav.active{color:var(--theme-navy)}
+html[data-theme="dark"] .bottom-nav .nav.active{color:var(--theme-gold)}
+.user-mini{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:var(--theme-surface-3);color:var(--theme-navy);font:800 11px Manrope}
+html[data-theme="dark"] .user-mini{background:var(--theme-surface-2);color:var(--theme-text)}
+.profile-menu{position:fixed;right:12px;bottom:calc(72px + env(safe-area-inset-bottom,0px));z-index:45;display:grid;min-width:230px;padding:6px;background:var(--theme-surface);border:1px solid var(--theme-line);border-radius:12px;box-shadow:0 14px 34px rgba(20,30,45,.22)}
+.profile-menu-email{padding:10px 12px 6px;font-size:11px;color:var(--theme-muted);border-bottom:1px solid var(--theme-line);margin-bottom:4px;overflow-wrap:anywhere}
+.profile-menu a,.profile-menu button{display:block;width:100%;border:0;background:transparent;padding:11px 12px;text-align:left;font-size:13px;font-weight:600;color:var(--theme-text);cursor:pointer;border-radius:8px;text-decoration:none}
+.profile-menu a:hover,.profile-menu button:hover{background:var(--theme-surface-2)}
+.profile-menu .danger-text{color:var(--theme-red)}
+/* Botões no padrão do BI: primary navy, secondary creme com borda dourada suave */
+.btn{border-radius:10px}
+.btn.primary,.primary-button,.btn.wa-main{background:var(--theme-navy);color:#fff}
+.btn.primary:hover,.primary-button:hover,.btn.wa-main:hover{background:var(--theme-navy-2)}
+.btn.ghost{background:var(--theme-surface);border:1px solid #e5dac0;color:var(--theme-navy);font-weight:700}
+html[data-theme="dark"] .btn.ghost{background:var(--theme-surface-2);border-color:var(--theme-line);color:var(--theme-text)}
+.wa-btn{background:var(--theme-surface);border:1px solid #e5dac0;color:var(--theme-navy)}
+html[data-theme="dark"] .wa-btn{background:var(--theme-surface-2);border-color:var(--theme-line);color:var(--theme-text)}
+/* Superfícies e textos seguindo o tema (claro e escuro) */
+.tenant-list-panel,.tenant-detail-panel,.ia-training,.tenant-form,.lead-modal{background:var(--theme-surface);border-color:var(--theme-line);color:var(--theme-text)}
+.section-title h2,.tenant-detail-head h2,.lead-form-modal h2,.ia-test h2,.match-price strong{color:var(--theme-navy)}
+html[data-theme="dark"] .section-title h2,html[data-theme="dark"] .tenant-detail-head h2,html[data-theme="dark"] .lead-form-modal h2,html[data-theme="dark"] .ia-test h2,html[data-theme="dark"] .match-price strong{color:var(--theme-text)}
+.tenant-item{background:transparent}
+.tenant-item.active{background:var(--theme-surface-2);border-color:var(--theme-line)}
+.tenant-summary strong{color:var(--theme-text)}
+.tenant-summary small,.section-title small,.tenant-detail-head p,.ia-intro,.ia-test p,.app-footer{color:var(--theme-muted)}
+.tenant-avatar{background:var(--theme-surface-3);color:var(--theme-navy)}
+html[data-theme="dark"] .tenant-avatar{background:var(--theme-surface-2);color:var(--theme-gold)}
+.tenant-menu-btn,.lead-modal-close{background:var(--theme-surface);border-color:var(--theme-line);color:var(--theme-text)}
+.tenant-menu{background:var(--theme-surface);border-color:var(--theme-line)}
+.tenant-menu button{color:var(--theme-text)}
+.tenant-menu button:hover,.tenant-menu button:active{background:var(--theme-surface-2)}
+.lead-modal-backdrop{z-index:80}
+.field>span,.amenities-field>span,.lead-form-grid label,.ia-test-label,.amenities-grid label{color:var(--theme-muted)}
+.field input,.field select,.field textarea,.toolbar input,.lead-form-grid input,.lead-form-grid textarea,.ia-test-label textarea{background:var(--theme-surface);color:var(--theme-text);border-color:var(--theme-line)}
+html[data-theme="dark"] .field input,html[data-theme="dark"] .field select,html[data-theme="dark"] .field textarea,html[data-theme="dark"] .toolbar input,html[data-theme="dark"] .lead-form-grid input,html[data-theme="dark"] .lead-form-grid textarea,html[data-theme="dark"] .ia-test-label textarea{background:#25272a}
+.field input:focus,.field textarea:focus,.toolbar input:focus,.lead-form-grid input:focus,.lead-form-grid textarea:focus,.ia-test-label textarea:focus{border-color:var(--theme-gold);box-shadow:0 0 0 3px rgba(180,147,80,.18);outline:none}
+.form-section-title>span{background:var(--theme-surface-2);color:var(--theme-gold)}
+.form-section-title strong{color:var(--theme-navy)}
+html[data-theme="dark"] .form-section-title strong{color:var(--theme-text)}
+.tenant-form-footer{background:var(--theme-surface)}
+.qual-panel{background:var(--theme-surface-2);border-color:var(--theme-line)}
+.qual-confirmed li,.criteria-summary strong,.tenant-notes p{color:var(--theme-text)}
+.qual-missing{color:var(--theme-gold)}
+.msg-client{background:var(--theme-surface-2);color:var(--theme-text)}
+.msg-agent{background:var(--theme-surface-2);color:var(--theme-text);border:1px solid var(--theme-line)}
+.msg-client span,.msg-agent span{color:var(--theme-gold)}
+.match-card{background:var(--theme-surface);border-color:var(--theme-line)}
+.match-card-title h3{color:var(--theme-text)}
+.match-card-body>p{color:var(--theme-muted)}
+.match-facts span{background:var(--theme-surface-2);color:var(--theme-muted)}
+.empty{background:var(--theme-surface);border-color:var(--theme-line);color:var(--theme-muted)}
+.empty strong{color:var(--theme-text)}
+.notice{background:var(--theme-surface-2);border-color:var(--theme-line);color:var(--theme-text)}
+.notice.error{background:var(--theme-surface-2);border-color:var(--theme-red);color:var(--theme-red)}
+.owner-badge{background:var(--theme-surface-2);color:var(--theme-navy);border-color:var(--theme-line)}
+html[data-theme="dark"] .owner-badge{color:var(--theme-gold)}
+.bot-badge.inactive{background:var(--theme-surface-2);color:var(--theme-muted);border-color:var(--theme-line)}
+.ia-fixed-rules{background:var(--theme-surface-2);border-color:var(--theme-line);color:var(--theme-muted)}
+.aviso-badge{background:var(--theme-surface-2);color:var(--theme-gold);border-color:var(--theme-gold)}
+.aviso-qualificado{background:var(--theme-surface-2);border-color:var(--theme-gold);color:var(--theme-text)}
+/* Login com a cara do BI */
+.login-shell{min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:22px;background:var(--theme-bg)}
+.login-card{width:min(100%,430px);background:var(--theme-surface);border:1px solid var(--theme-line);border-radius:18px;padding:30px 26px;box-shadow:0 18px 50px rgba(23,52,91,.10)}
+.login-logo{margin:0 0 20px;color:var(--theme-navy)}
+html[data-theme="dark"] .login-logo{color:var(--theme-text)}
+.login-title{font:800 24px Manrope;letter-spacing:-.8px;color:var(--theme-navy);margin:0}
+html[data-theme="dark"] .login-title{color:var(--theme-text)}
+.login-sub{font-size:13px;color:var(--theme-muted);margin:7px 0 20px}
+.login-label{display:block;font-size:12px;font-weight:700;color:var(--theme-muted);margin:14px 0 6px}
+.login-input{width:100%;border:1px solid var(--theme-line);border-radius:10px;padding:12px;font-size:15px;background:var(--theme-surface);color:var(--theme-text);outline:none}
+html[data-theme="dark"] .login-input{background:#25272a}
+.login-input:focus{border-color:var(--theme-gold);box-shadow:0 0 0 3px rgba(180,147,80,.18)}
+.login-error{font-size:13px;color:var(--theme-red);margin:14px 0 0}
+.login-btn{width:100%;margin-top:22px;min-height:47px;font-size:14px}
+@media(max-width:700px){
+  .content{padding:16px 13px 8px}
+  .topbar{margin-bottom:14px}
+  .logo b{font-size:20px}
+  .logo-mark{width:38px;height:38px;font-size:24px;border-radius:12px}
+  .topbar-actions{gap:12px}
+  .tenant-form{position:fixed;inset:70px 10px calc(76px + env(safe-area-inset-bottom,0px));width:auto;max-height:none;overflow:auto;display:block;padding:17px;z-index:60}
+}
