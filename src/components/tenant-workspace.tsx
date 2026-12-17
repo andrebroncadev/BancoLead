@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { setBotActive } from "@/app/actions";
 import { anuncioUrl, budgetLabel, formatDateBR, formatPeriodBR, relativeActivity, stripAnnouncementLink, whatsappUrl } from "@/lib/consulta";
 
 type WhatsappMessage = { role: string; message: string };
@@ -73,6 +74,7 @@ export function TenantWorkspace({ tenants, initialRecommendations }: { tenants: 
   const [error,setError]=useState("");
   const [notice,setNotice]=useState("");
   const [fullMessages,setFullMessages]=useState<WhatsappMessage[] | null>(null);
+  const [botState,setBotState]=useState<Record<string,boolean>>({});
   const selected=tenants.find(t=>t.id===selectedId);
   const selectedProfileId=selected?.profileId||"";
   const current=useMemo(()=>recommendations
@@ -177,6 +179,16 @@ export function TenantWorkspace({ tenants, initialRecommendations }: { tenants: 
           <div className="detail-actions">
             {whatsappUrl(selected.phone||whatsapp?.phone)&&<a className="btn wa-main" href={whatsappUrl(selected.phone||whatsapp?.phone)||"#"} target="_blank" rel="noreferrer">Conversar no WhatsApp</a>}
             {selected.profileId&&<button className="btn ghost" type="button" disabled={busy} onClick={()=>match(selected.profileId)}>{busy?"Atualizando…":"Atualizar recomendações"}</button>}
+            {(selected.phone||whatsapp?.phone)&&<button className="btn ghost" type="button" disabled={busy} onClick={async()=>{
+              const phone=selected.phone||whatsapp?.phone||"";
+              const next=!(botState[selected.id]??false);
+              setBusy(true);setError("");
+              const r=await setBotActive(phone,next);
+              setBusy(false);
+              if(r.error){setError(r.error);return;}
+              setBotState(prev=>({...prev,[selected.id]:next}));
+              setNotice(next?"IA ativada para este lead: as próximas mensagens dele no WhatsApp serão respondidas automaticamente.":"IA pausada para este lead: você assume a conversa.");
+            }}>{botState[selected.id]?"Pausar IA no WhatsApp":"Ativar IA no WhatsApp"}</button>}
           </div>
         </div>
         {isWhatsapp&&<>

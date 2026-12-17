@@ -83,3 +83,21 @@ export async function signOut() {
   await supabase.auth.signOut();
   redirect("/login");
 }
+
+/** Ativa/pausa a IA no WhatsApp para este lead. Só quem o Andre ativar
+ * aqui recebe resposta automática; conversa pessoal fica fora. */
+export async function setBotActive(phoneRaw: string, active: boolean): Promise<{ success?: boolean; error?: string }> {
+  const supabase = await createSupabaseServerClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return { error: "Sua sessão expirou. Entre novamente." };
+  let phone = String(phoneRaw || "").replace(/\D/g, "");
+  if (phone.length === 10 || phone.length === 11) phone = "55" + phone;
+  if (phone.length < 12 || phone.length > 15) return { error: "Este lead não tem um telefone de WhatsApp válido cadastrado." };
+  const { error } = await supabase.from("whatsapp_leads").upsert(
+    { telefone: phone, bot_pausado: !active, updated_at: new Date().toISOString() },
+    { onConflict: "telefone" },
+  );
+  if (error) return { error: "Não foi possível salvar a ativação. Verifique as permissões." };
+  revalidatePath("/");
+  return { success: true };
+}
