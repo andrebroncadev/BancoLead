@@ -28,7 +28,7 @@ export function AiTraining({ initial, accountLabel }: { initial: IaTreino; accou
     const result = await saveIaTreino(form);
     setBusy(false);
     if (result.error) { setError(result.error); return; }
-    setNotice("Treino salvo. A partir de agora, o bot responde os seus leads do WhatsApp seguindo esse treino.");
+    setNotice("Treino salvo. A partir de agora, a IA atende os seus leads do WhatsApp como você, seguindo esse treino.");
   }
 
   async function test() {
@@ -54,27 +54,26 @@ export function AiTraining({ initial, accountLabel }: { initial: IaTreino; accou
   return (
     <div className="ia-training">
       <p className="ia-intro">
-        Este treino é só da sua conta ({accountLabel}). Quando o bot responder no WhatsApp um cliente
-        cadastrado por você, ele fala do seu jeito, seguindo o que você escrever aqui. O treino dos
-        outros corretores não se mistura com o seu.
+        Quem se apresenta ao cliente é você. Depois da sua primeira mensagem, a IA continua o
+        atendimento no WhatsApp <strong>usando a sua identidade</strong>, falando como você, em
+        primeira pessoa — ela não se apresenta. Este treino ({accountLabel}) é só o seu jeito de
+        falar, suas regras e exemplos, e vale só para os seus clientes. O treino dos outros
+        corretores não se mistura com o seu.
       </p>
       {error && <div className="notice error" role="alert">{error}</div>}
       {notice && <div className="notice" role="status">{notice}</div>}
 
       <div className="lead-form-grid ia-form">
-        <label className="wide">Como a IA se apresenta (nome)
-          <input value={form.nome_atendente} onChange={set("nome_atendente")} placeholder="Ex.: Érica, da E. Bronca Corretora" maxLength={80} />
-        </label>
         <label className="wide">Tom / jeito de falar
           <input value={form.tom} onChange={set("tom")} placeholder="Ex.: acolhedor e direto, mensagens curtas, sem emoji" maxLength={300} />
         </label>
         <label className="wide">Instruções e regras do seu atendimento
           <textarea rows={6} value={form.instrucoes} onChange={set("instrucoes")} maxLength={4000}
-            placeholder={"Ex.: sempre pergunte as datas e quantas pessoas antes de mostrar imóveis.\nSe o cliente pedir desconto, diga que vai verificar e não prometa nada.\nNunca passe meu telefone pessoal."} />
+            placeholder={"Ex.: sempre pergunto as datas e quantas pessoas antes de mostrar imóveis.\nSe o cliente pedir desconto, digo que vou verificar e não prometo nada.\nNunca passo meu telefone pessoal."} />
         </label>
         <label className="wide">Exemplos de respostas boas (do seu jeito)
           <textarea rows={6} value={form.exemplos} onChange={set("exemplos")} maxLength={4000}
-            placeholder={"Ex.:\nCliente: tem casa pra janeiro?\nVocê: Oi! Tenho sim. Me conta: quais as datas certinhas e quantas pessoas vêm? Aí já te mostro as opções livres."} />
+            placeholder={"Ex.:\nCliente: tem casa pra janeiro?\nEu: Tenho sim! Me conta as datas certinhas e quantas pessoas vêm, que já te mostro as opções livres pra você."} />
         </label>
         <label className="wide">Quando passar para você (humano)
           <textarea rows={3} value={form.passar_humano} onChange={set("passar_humano")} maxLength={1000}
@@ -83,8 +82,9 @@ export function AiTraining({ initial, accountLabel }: { initial: IaTreino; accou
       </div>
 
       <p className="ia-fixed-rules">
-        Regras que o treino não muda: a IA nunca inventa preço nem disponibilidade, nunca confirma
-        reserva e só responde quem você ativar no BancoLead. Conversa pessoal continua fora.
+        Regras que o treino não muda: a IA atende como você, sem se apresentar; nunca inventa preço
+        nem disponibilidade, nunca confirma reserva e só responde quem você ativar no BancoLead.
+        Conversa pessoal continua fora.
       </p>
 
       <div className="lead-form-actions">
@@ -108,7 +108,7 @@ export function AiTraining({ initial, accountLabel }: { initial: IaTreino; accou
         {testReply && (
           <div className="wa-messages ia-test-reply">
             <small>RESPOSTA DA SUA IA</small>
-            <ul><li className="msg-agent"><span>{form.nome_atendente.trim() || "Sua IA"}</span><p>{testReply}</p></li></ul>
+            <ul><li className="msg-agent"><span>Você</span><p>{testReply}</p></li></ul>
           </div>
         )}
       </section>

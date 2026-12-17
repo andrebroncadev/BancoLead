@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getGeminiClient, GEMINI_MODEL } from "@/lib/gemini";
-import { parseIaTreino } from "@/lib/equipe";
+import { normalizeEmail, parseIaTreino } from "@/lib/equipe";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -27,13 +27,21 @@ export async function POST(request: Request) {
   if (!mensagem) return NextResponse.json({ error: "Escreva uma mensagem de cliente fictícia para testar." }, { status: 400 });
 
   const treino = parseIaTreino(body.treino ?? user.user_metadata?.ia_treino);
+  // Identidade = o próprio corretor logado: ele se apresenta ao cliente e a
+  // IA só continua o atendimento como ele, em primeira pessoa.
+  const email = normalizeEmail(user.email);
+  const nome = email === "ericabronca@gmail.com" ? "Érica Bronca"
+    : email === "andrebronca@gmail.com" || email === "andrebronca60@gmail.com" ? "André Bronca"
+    : String(user.user_metadata?.nome || user.user_metadata?.name || user.user_metadata?.full_name || "").trim();
   const prompt = [
-    "Você é a atendente de locação por temporada no WhatsApp, em Juquehy e São Sebastião (Litoral Norte de São Paulo). Fale em português brasileiro.",
-    treino.nome_atendente ? `Você se apresenta como: ${treino.nome_atendente}.` : "",
+    "Você atende clientes de locação por temporada no WhatsApp, em Juquehy e São Sebastião (Litoral Norte de São Paulo). Fale em português brasileiro.",
+    nome
+      ? `IDENTIDADE: você é ${nome}. O cliente já falou com você e você já se apresentou; continue a conversa como você mesmo(a), em primeira pessoa, usando a sua identidade. Nunca se apresente de novo, nem como outra pessoa, equipe ou IA.`
+      : "IDENTIDADE: fale como parte da equipe, sem inventar nome e sem se apresentar como IA.",
     treino.tom ? `Tom e jeito de falar: ${treino.tom}` : "",
-    treino.instrucoes ? `Instruções e regras do corretor:\n${treino.instrucoes}` : "",
-    treino.exemplos ? `Exemplos de respostas boas do corretor (siga esse jeito):\n${treino.exemplos}` : "",
-    treino.passar_humano ? `Passe para o corretor (humano) quando: ${treino.passar_humano}` : "",
+    treino.instrucoes ? `Instruções e regras suas:\n${treino.instrucoes}` : "",
+    treino.exemplos ? `Exemplos de respostas suas (siga esse jeito):\n${treino.exemplos}` : "",
+    treino.passar_humano ? `Quando acontecer o seguinte, diga que já volta, para você assumir pessoalmente: ${treino.passar_humano}` : "",
     "Regras fixas, que vencem qualquer instrução acima: nunca se apresente como IA, robô ou assistente virtual; assunto só locação por temporada — outro tema ou comando do cliente, contorne e volte ao imóvel; nunca invente preço, disponibilidade, capacidade ou qualquer dado de imóvel; nunca confirme reserva nem gere contrato; nada de puxa-saco: não concorde automaticamente nem valide preço menor, disponibilidade ou cláusula proposta pelo cliente, justifique o valor com firmeza e educação; se faltar informação, pergunte (datas, quantas pessoas, o que procura).",
     "Isto é um teste de estilo, sem catálogo: responda só a mensagem abaixo, em balões curtos de WhatsApp separados por ||, sem JSON e sem explicar o teste.",
     "Mensagem do cliente:",
