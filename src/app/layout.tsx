@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import { DateModal, FocalModalGuard } from "@/components/date-modal";
+import { ServiceWorkerRegister } from "@/components/sw-register";
 
 export const metadata: Metadata = {
   title: "BancoLead | Leads de temporada",
@@ -25,6 +26,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       <body>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
         {children}
+        <ServiceWorkerRegister />
         <DateModal />
         <FocalModalGuard />
       </body>

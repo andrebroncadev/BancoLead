@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BancoLead · offline</title>
+<style>
+  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:#f7f5ef;color:#252a31}
+  main{max-width:720px;margin:0 auto;padding:20px 16px 48px}
+  h1{font-size:22px;color:#17345b;margin:8px 0 4px}
+  .pill{display:inline-block;background:#17345b;color:#f7f5ef;border-radius:999px;padding:8px 14px;font-size:12px;font-weight:700}
+  .sub{color:#77756f;font-size:13px;line-height:1.5}
+  .card{background:#fffefa;border:1px solid #e8e1d3;border-radius:14px;padding:14px 16px;margin-top:10px}
+  .card strong{display:block;font-size:15px}
+  .card small{display:block;color:#77756f;margin-top:3px;line-height:1.5;overflow-wrap:anywhere}
+  button{margin-top:16px;min-height:48px;padding:10px 18px;border:0;border-radius:12px;background:#17345b;color:#fff;font:inherit;font-weight:800;cursor:pointer}
+  @media (prefers-color-scheme:dark){body{background:#131b26;color:#f4f1e8}h1{color:#f4f1e8}.card{background:#1c2735;border-color:#3a4c66}.card small,.sub{color:#a9b4c2}}
+</style>
+</head>
+<body>
+<main>
+  <span class="pill" id="pill">offline · mostrando dados salvos</span>
+  <h1>BancoLead</h1>
+  <p class="sub" id="status">Sem conexão. Estes são os leads já vistos neste aparelho, do último acesso com internet. Alterações feitas offline ficam na fila e sincronizam quando a conexão voltar.</p>
+  <div id="list"></div>
+  <button type="button" onclick="location.reload()">Tentar de novo</button>
+</main>
+<script>
+(function () {
+  var list = document.getElementById("list");
+  var status = document.getElementById("status");
+  var pill = document.getElementById("pill");
+  var accountId = null;
+  try { accountId = localStorage.getItem("bl-offline-account"); } catch (e) {}
+  if (!accountId || !("indexedDB" in window)) {
+    status.textContent = "Sem conexão e sem dados salvos neste aparelho. Conecte-se à internet e entre de novo — login novo precisa de internet.";
+    return;
+  }
+  var req = indexedDB.open("bancolead-offline", 1);
+  req.onerror = function () { status.textContent = "Sem conexão. Não consegui ler os dados salvos neste aparelho."; };
+  req.onsuccess = function () {
+    var db = req.result;
+    if (!db.objectStoreNames.contains("snapshot")) return;
+    var tx = db.transaction(["snapshot", "queue"], "readonly");
+    var snapReq = tx.objectStore("snapshot").get(accountId);
+    var queueReq = tx.objectStore("queue").getAll();
+    tx.oncomplete = function () {
+      var snap = snapReq.result;
+      var pending = (queueReq.result || []).filter(function (op) { return op.accountId === accountId; }).length;
+      if (pending) pill.textContent = "offline · mostrando dados salvos · " + pending + (pending === 1 ? " pendência" : " pendências");
+      var leads = snap && Array.isArray(snap.leads) ? snap.leads : [];
+      if (!leads.length) {
+        status.textContent = "Sem conexão e sem leads salvos nesta conta neste aparelho. Conecte-se à internet para carregar.";
+        return;
+      }
+      if (snap.updatedAt) {
+        status.textContent = "Sem conexão. Leads salvos do último acesso com internet (" +
+          new Date(snap.updatedAt).toLocaleString("pt-BR") + ").";
+      }
+      leads.forEach(function (lead) {
+        var card = document.createElement("div"); card.className = "card";
+        var title = document.createElement("strong");
+        title.textContent = lead.name || "Lead sem nome";
+        card.appendChild(title);
+        var bits = [];
+        if (lead.finished) bits.push("pedido finalizado");
+        if (lead.phone) bits.push(lead.phone);
+        if (lead.checkin && lead.checkout) bits.push(lead.checkin + " a " + lead.checkout);
+        if (lead.guests) bits.push(lead.guests + " hóspedes");
+        if (lead.locations && lead.locations.length) bits.push(lead.locations.join(", "));
+        if (snap.botState && lead.id in snap.botState) bits.push(snap.botState[lead.id] ? "bot ativo" : "bot inativo");
+        var small = document.createElement("small");
+        small.textContent = bits.join(" · ");
+        card.appendChild(small);
+        list.appendChild(card);
+      });
+    };
+  };
+})();
+</script>
+</body>
+</html>

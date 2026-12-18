@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { signOut } from "@/app/actions";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import { OFFLINE_ACCOUNT_KEY, clearOfflinePageCache, clearOfflineSnapshot, listOfflineOps } from "@/lib/offline";
 
 /**
  * Navegação inferior "ilha" flutuante, igual à do BancoImob: Leads,
@@ -55,10 +56,31 @@ function hapticBall() { try { navigator.vibrate?.(8); } catch { /* sem haptic */
 /* useLayoutEffect no cliente (mede antes de pintar), useEffect no SSR. */
 const useIsoLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
-export function BottomNav({ view, userEmail, userPhoto }: { view: "leads" | "finalizados" | "minha-ia"; userEmail: string; userPhoto?: string | null }) {
+export function BottomNav({ view, userEmail, userPhoto, accountId = "" }: { view: "leads" | "finalizados" | "minha-ia"; userEmail: string; userPhoto?: string | null; accountId?: string }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuClosing, setMenuClosing] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  const logoutCleanedRef = useRef(false);
+  /* Logout limpa o snapshot e o cache de páginas desta conta neste
+   * aparelho. Pendência offline pede confirmação e fica dormente na
+   * fila da conta (sincroniza quando ela entrar de novo aqui). */
+  async function handleLogoutSubmit(event: React.FormEvent<HTMLFormElement>) {
+    if (logoutCleanedRef.current) return; // já limpou: deixa o signOut seguir
+    event.preventDefault();
+    if (signingOut) return;
+    const form = event.currentTarget;
+    const pending = accountId ? await listOfflineOps(accountId).catch(() => []) : [];
+    if (pending.length && !window.confirm(
+      `Você tem ${pending.length} pendência${pending.length === 1 ? "" : "s"} offline nesta conta. Sair mesmo assim? Elas ficam guardadas neste aparelho e sincronizam quando você entrar de novo.`,
+    )) return;
+    setSigningOut(true);
+    if (accountId) await clearOfflineSnapshot(accountId);
+    await clearOfflinePageCache();
+    try { localStorage.removeItem(OFFLINE_ACCOUNT_KEY); } catch { /* segue */ }
+    if (!navigator.onLine) { window.location.href = "/login"; return; }
+    logoutCleanedRef.current = true;
+    form.requestSubmit();
+  }
   const [infoOpen, setInfoOpen] = useState(false);
   const menuTimerRef = useRef<number | undefined>(undefined);
   const closeProfile = () => {
@@ -282,7 +304,7 @@ export function BottomNav({ view, userEmail, userPhoto }: { view: "leads" | "fin
               <div><small className="kicker">SOBRE O BANCOLEAD</small><h2>Info</h2></div>
               <div className="modal-head-actions">
                 <button type="button" className="logout-btn theme-btn" onClick={e => toggleTheme(e.currentTarget)}><span className="icon-swap" key={theme} aria-hidden="true">{theme === "dark" ? "☀" : "☾"}</span>{theme === "dark" ? " Modo claro" : " Modo escuro"}</button>
-                <form action={signOut} onSubmit={() => setSigningOut(true)}><button type="submit" className="logout-btn" disabled={signingOut} aria-busy={signingOut || undefined}>{signingOut ? <><span className="btn-spinner" aria-hidden="true" />Saindo…</> : "Logout ↗"}</button></form>
+                <form action={signOut} onSubmit={handleLogoutSubmit}><button type="submit" className="logout-btn" disabled={signingOut} aria-busy={signingOut || undefined}>{signingOut ? <><span className="btn-spinner" aria-hidden="true" />Saindo…</> : "Logout ↗"}</button></form>
                 <button type="button" className="info-close" aria-label="Fechar" onClick={() => setInfoOpen(false)}>×</button>
               </div>
             </div>

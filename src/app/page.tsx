@@ -33,6 +33,9 @@ const AiTraining = dynamic(
 import { LeadForm } from "@/components/lead-form";
 import { TenantWorkspace } from "@/components/tenant-workspace";
 import { BottomNav } from "@/components/bottom-nav";
+import { OfflineShell } from "@/components/offline-shell";
+import { TermsGate } from "@/components/terms-gate";
+import { termosAceitos } from "@/lib/termos";
 import { ElasticRoot } from "@/components/elastic";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { countQualifiedFields, priceLabel, sortForConsultation } from "@/lib/consulta";
@@ -204,6 +207,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) { const sso = (await searchParams).sso; redirect(sso ? "/login?sso=" + encodeURIComponent(sso) : "/login"); }
   const isAdmin = isAdminEmail(user.email);
+  const termsAccepted = termosAceitos(user.user_metadata?.termos_aceite);
   // Mesma foto de perfil do BancoImob: mare_broker_profiles.photo_url.
   let userPhoto: string | null = null;
   try {
@@ -330,14 +334,16 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           ) : (
             <>
               {profilesError&&<div className="notice error">Não foi possível carregar os perfis de temporada. Verifique o acesso ao workspace.</div>}
-              <section id="leads"><TenantWorkspace tenants={visibleTenants} initialRecommendations={recommendationViews} view={view} isAdmin={isAdmin}/></section>
+              <section id="leads"><TenantWorkspace tenants={visibleTenants} initialRecommendations={recommendationViews} view={view} isAdmin={isAdmin} accountId={user.id}/></section>
             </>
           )}
           </div>
           <footer className="app-footer">BancoLead <span>·</span> {visibleTenants.length} lead{visibleTenants.length === 1 ? "" : "s"} <span>·</span> {recommendations.length} recomendaç{recommendations.length === 1 ? "ão" : "ões"} do robô <span>·</span> Catálogo do BancoImob</footer>
         </div>
       </section>
-      <LeadForm/><ElasticRoot refreshable={view !== "minha-ia"} /><BottomNav view={view} userEmail={user.email || ""} userPhoto={userPhoto} />
+      <LeadForm/><ElasticRoot refreshable={view !== "minha-ia"} /><BottomNav view={view} userEmail={user.email || ""} userPhoto={userPhoto} accountId={user.id} />
+      <OfflineShell accountId={user.id} snapshotLeads={tenants} snapshotRecommendations={recommendationViews} termsAccepted={termsAccepted} />
+      <TermsGate accountId={user.id} accepted={termsAccepted} />
     </main>
   );
 }

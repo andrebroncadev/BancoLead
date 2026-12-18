@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import {
   ElasticGesture,
@@ -21,7 +21,8 @@ const IGNORE_SELECTOR =
   "input,textarea,select,[data-no-elastic],.bottom-nav,.fab-new,.menu-scrim";
 
 /**
- * Elástico abençoado + puxe-para-atualizar + aviso offline.
+ * Elástico abençoado + puxe-para-atualizar. (Aviso offline e
+ * sincronização vivem no OfflineShell.)
  *
  * Um único ouvinte de toque (passivo, nunca preventDefault: a rolagem
  * nativa continua dona do gesto) cobre TODAS as rolagens do app:
@@ -46,26 +47,6 @@ export function ElasticRoot({ refreshable = false }: { refreshable?: boolean }) 
   const pillRef = useRef<HTMLDivElement | null>(null);
   const pillLabelRef = useRef<HTMLSpanElement | null>(null);
   const pillIconRef = useRef<SVGSVGElement | null>(null);
-  const [offline, setOffline] = useState(false);
-  const [backOnline, setBackOnline] = useState(false);
-
-  useEffect(() => {
-    const onOffline = () => { setOffline(true); setBackOnline(false); };
-    const onOnline = () => {
-      setOffline(false);
-      setBackOnline(true);
-      routerRef.current.refresh();
-      window.setTimeout(() => setBackOnline(false), 2600);
-    };
-    setOffline(!navigator.onLine);
-    window.addEventListener("offline", onOffline);
-    window.addEventListener("online", onOnline);
-    return () => {
-      window.removeEventListener("offline", onOffline);
-      window.removeEventListener("online", onOnline);
-    };
-  }, []);
-
   useEffect(() => {
     const reduced = () =>
       window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -156,7 +137,7 @@ export function ElasticRoot({ refreshable = false }: { refreshable?: boolean }) 
       paintPill(PULL_REFRESH_HOLD, "refreshing");
       runSpring(el, from, velocity, PULL_REFRESH_HOLD);
       const started = Date.now();
-      routerRef.current.refresh();
+      if (navigator.onLine) routerRef.current.refresh(); // offline: mantém dados salvos
       // Segura o indicador um mínimo para a pessoa ver que atualizou,
       // mesmo se os dados voltarem instantâneos do cache.
       window.setTimeout(() => {
@@ -292,14 +273,6 @@ export function ElasticRoot({ refreshable = false }: { refreshable?: boolean }) 
         </svg>
         <span ref={pillLabelRef}>Puxe para atualizar</span>
       </div>
-      {(offline || backOnline) && (
-        <div className={`offline-pill${backOnline ? " ok" : ""}`} role="status">
-          <span>{backOnline ? "Conexão voltou — atualizando" : "Sem conexão · mostrando o que já carregou"}</span>
-          {offline && (
-            <button type="button" onClick={() => router.refresh()}>Tentar de novo</button>
-          )}
-        </div>
-      )}
     </>
   );
 }

@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { haptic } from "@/components/elastic";
 import { getBotActive, getBotStates, setBotActive, setBotAll, setLeadFinished, updateLead, updateLeadCharacteristics } from "@/app/actions";
 import { anuncioUrl, budgetLabel, formatDateBR, formatPeriodBR, relativeActivity, stripAnnouncementLink, whatsappUrl } from "@/lib/consulta";
+import { OFFLINE_QUEUE_EVENT, enqueueOfflineOp, getOfflineSnapshot, listOfflineOps, saveOfflineSnapshot, type OfflineOp } from "@/lib/offline";
 
 type WhatsappMessage = { role: string; message: string };
 type WhatsappInfo = {
@@ -150,8 +151,43 @@ function Highlight({ text, query }: { text: string; query: string }) {
   return <>{text.slice(0, idx)}<mark className="search-mark">{text.slice(idx, idx + q.length)}</mark>{text.slice(idx + q.length)}</>;
 }
 
-export function TenantWorkspace({ tenants, initialRecommendations, view = "leads", isAdmin = false }: { tenants: Tenant[]; initialRecommendations: Recommendation[]; view?: "leads" | "finalizados"; isAdmin?: boolean }) {
+export function TenantWorkspace({ tenants: serverTenants, initialRecommendations, view = "leads", isAdmin = false, accountId = "" }: { tenants: Tenant[]; initialRecommendations: Recommendation[]; view?: "leads" | "finalizados"; isAdmin?: boolean; accountId?: string }) {
   const router=useRouter();
+  /* Pendências offline desta conta aplicadas por cima dos dados do
+   * servidor/salvos: reabrir offline mostra a edição/chavinha/finalização
+   * já feita, com a fila aguardando sincronização. */
+  const [pendingOps,setPendingOps]=useState<OfflineOp[]>([]);
+  useEffect(()=>{
+    if(!accountId)return;
+    let cancelled=false;
+    const load=()=>{listOfflineOps(accountId).then(ops=>{if(!cancelled)setPendingOps(ops);}).catch(()=>undefined);};
+    load();
+    window.addEventListener(OFFLINE_QUEUE_EVENT,load);
+    return ()=>{cancelled=true;window.removeEventListener(OFFLINE_QUEUE_EVENT,load);};
+  },[accountId]);
+  const tenants=useMemo(()=>{
+    const numOrNull=(v:unknown)=>{const n=Number(String(v??"").replace(/\./g,"").replace(",","."));return Number.isFinite(n)&&n>0?n:null;};
+    return serverTenants.map(tenant=>{
+      let next=tenant;
+      for(const op of pendingOps.filter(o=>o.leadId===tenant.id)){
+        if(op.type==="finished")next={...next,finished:op.payload.finished===true};
+        else if(op.type==="edit"){
+          const f=op.payload.fields as Record<string,string>;
+          next={...next,name:f.name||next.name,phone:f.phone||null,email:f.email||null,notes:f.notes||null};
+        }else if(op.type==="features"){
+          const f=op.payload.fields as Record<string,unknown>;
+          next={...next,
+            locations:String(f.locations||"").split(",").map(v=>v.trim()).filter(Boolean),
+            guests:numOrNull(f.guests),checkin:String(f.checkin||"")||null,checkout:String(f.checkout||"")||null,
+            budget:numOrNull(f.budget),bedrooms:numOrNull(f.bedrooms),suites:numOrNull(f.suites),
+            beachDistance:numOrNull(f.beachDistance),
+            amenities:{piscina:!!f.piscina,churrasqueira:!!f.churrasqueira,area_gourmet:!!f.areaGourmet,servico_praia:!!f.servicoPraia},
+            preferences:String(f.preferences||"")||null};
+        }
+      }
+      return next;
+    }).filter(t=>view==="finalizados"?t.finished:!t.finished);
+  },[serverTenants,pendingOps,view]);
   const [selectedId,setSelectedId]=useState("");
   const [detailOpen,setDetailOpen]=useState(false);
   const [menuId,setMenuId]=useState("");
@@ -297,7 +333,7 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
   const rubber=(dx:number)=>{const lim=120;return Math.abs(dx)<=lim?dx:Math.sign(dx)*(lim+(Math.abs(dx)-lim)*0.32);};
   function runSwipeAction(tenant:Tenant,wa:string|null,dir:1|-1){
     setSwipeOpen(null);
-    if(dir===-1){ if(wa)window.open(wa,"_blank","noopener"); return; }
+    if(dir===-1){ if(wa&&!navigator.onLine){setError("WhatsApp precisa de internet. Sem conexão, a conversa não abre.");return;} if(wa)window.open(wa,"_blank","noopener"); return; }
     if(tenant.finished||window.confirm(`Marcar o pedido de ${tenant.name} como finalizado?`))toggleFinished(tenant);
   }
   function swipeHandlers(tenant:Tenant,wa:string|null){
@@ -370,6 +406,7 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
   const botAllOn=botStatesLoaded&&botEligible.length>0&&botOnCount===botEligible.length;
   async function toggleBotGlobal(){
     if(botGlobalBusy||!botStatesLoaded||!botEligible.length) return;
+    if(!navigator.onLine){setError("Bot (todas) precisa de internet: é uma ação em massa no servidor e não entra na fila offline. A chavinha individual de cada lead pode ser mexida offline.");return;}
     const next=!botAllOn;
     // Ligar mexe em todos de uma vez: confirma antes. Desligar é imediato.
     if(next && !window.confirm("Ligar o bot para todos os leads? Todas as chavinhas sobem de uma vez (pedidos finalizados e telefone incompleto ficam de fora).")) return;
@@ -426,7 +463,7 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
   // a UI segue usando só as últimas mensagens sincronizadas em regras.
   useEffect(()=>{
     setFullMessages(null);
-    if(!conversationKey || !selectedProfileId){setHistoryLoading(false);return;}
+    if(!conversationKey || !selectedProfileId || !navigator.onLine){setHistoryLoading(false);return;}
     let cancelled=false;setHistoryLoading(true);
     fetch(`/api/whatsapp-history?profileId=${encodeURIComponent(selectedProfileId)}`)
       .then((response)=>response.json())
@@ -445,16 +482,29 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
   const selectedPhone = selected?.phone || whatsapp?.phone || "";
   const selectedIdForBot = selected?.id || "";
   useEffect(()=>{
-    if(!selectedPhone || !selectedIdForBot || !validBotPhone(selectedPhone) || selected?.finished) return;
+    if(!selectedPhone || !selectedIdForBot || !validBotPhone(selectedPhone) || selected?.finished || !navigator.onLine) return;
+    if(pendingOps.some(o=>o.type==="bot"&&o.leadId===selectedIdForBot))return; // pendência manda na tela
     let cancelled=false;
     getBotActive(selectedPhone)
       .then((r)=>{ if(!cancelled) setBotState(prev=>({...prev,[selectedIdForBot]:r.active})); })
       .catch(()=>{ /* sem estado: botão fica em Ativar */ });
     return ()=>{cancelled=true;};
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   },[selectedPhone, selectedIdForBot]);
 
   // Chavinhas: estado do bot de todos os leads, relido do banco.
   async function refreshBotStates():Promise<Record<string,boolean>>{
+    const pendingBot:Record<string,boolean>={};
+    pendingOps.filter(o=>o.type==="bot").forEach(o=>{pendingBot[o.leadId]=o.payload.active===true;});
+    if(!navigator.onLine){
+      // Offline: estado salvo no snapshot + chavinhas já mexidas na fila.
+      const snap=accountId?await getOfflineSnapshot(accountId).catch(()=>null):null;
+      const next:Record<string,boolean>={...(snap?.botState||{}),...pendingBot};
+      tenants.forEach(t=>{if(t.finished||!validBotPhone(tenantPhone(t)))next[t.id]=false;});
+      setBotState(prev=>({...prev,...next}));
+      setBotStatesLoaded(true);
+      return next;
+    }
     const phones=tenants.map(t=>tenantPhone(t)).filter(Boolean);
     const states=phones.length?await getBotStates(phones).catch(()=>({} as Record<string,boolean>)):{};
     const next:Record<string,boolean>={};
@@ -464,9 +514,11 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
       // Telefone incompleto ou pedido finalizado nunca aparece ligado.
       next[t.id]=validBotPhone(tenantPhone(t))&&!t.finished&&phone in states?!!states[phone]:false;
     });
-    setBotState(prev=>({...prev,...next}));
+    if(accountId)void saveOfflineSnapshot(accountId,{botState:next});
+    const display={...next,...pendingBot};
+    setBotState(prev=>({...prev,...display}));
     setBotStatesLoaded(true);
-    return next;
+    return display;
   }
   const tenantPhonesKey = tenants.map(t=>tenantPhone(t)).join(",");
   useEffect(()=>{
@@ -506,11 +558,31 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
     if(!validBotPhone(phone)){setError(`Telefone de ${tenant.name} incompleto ou inválido: corrija o número no menu ⋯ → Editar o lead para poder ligar o bot.`);return;}
     const previous=botState[tenant.id]??false;
     const next=!previous;
+    const queueBot=async()=>{
+      if(!accountId)throw new Error("sem conta");
+      await enqueueOfflineOp({accountId,type:"bot",leadId:tenant.id,leadName:tenant.name,
+        payload:{phone,active:next},base:{phone,active:previous}});
+    };
     setBotBusyId(tenant.id);setError("");setNotice("");
     setBotState(prev=>({...prev,[tenant.id]:next})); // otimista; reverte se falhar
+    if(!navigator.onLine){
+      try{
+        await queueBot();haptic(8);
+        setNotice(`Sem conexão: chavinha de ${tenant.name} guardada na fila (${next?"ligar":"pausar"} o bot). Sincroniza quando a internet voltar — isso só grava o estado, não dispara mensagem.`);
+      }catch{
+        setBotState(prev=>({...prev,[tenant.id]:previous}));
+        setError("Não consegui guardar a chavinha na fila offline deste aparelho. Tente de novo.");
+      }finally{setBotBusyId("");}
+      return;
+    }
     try{
       const r=await setBotActive(phone,next);
       if(r.error){
+        if(/Não consegui falar/i.test(r.error)){
+          await queueBot().catch(()=>undefined);
+          setNotice(`Sem conexão com o servidor: chavinha de ${tenant.name} ficou na fila e sincroniza quando voltar.`);
+          return;
+        }
         setBotState(prev=>({...prev,[tenant.id]:previous}));
         setError(r.error);return;
       }
@@ -522,8 +594,14 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
         ? `Bot ativado para ${tenant.name}: as próximas mensagens dele no WhatsApp serão respondidas automaticamente.`
         : `Bot pausado para ${tenant.name}: você assume a conversa.`);
     }catch{
-      setBotState(prev=>({...prev,[tenant.id]:previous}));
-      setError("Não consegui mudar a chavinha agora. Tente de novo.");
+      // Falha de rede: mantém na fila em vez de perder a ação.
+      try{
+        await queueBot();
+        setNotice(`Sem conexão com o servidor: chavinha de ${tenant.name} ficou na fila e sincroniza quando voltar.`);
+      }catch{
+        setBotState(prev=>({...prev,[tenant.id]:previous}));
+        setError("Não consegui mudar a chavinha agora. Tente de novo.");
+      }
     }finally{setBotBusyId("");}
   }
 
@@ -535,7 +613,7 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
     setSwipeOpen(null);
     setMenuId(tenant.id);
     const phone=tenant.phone||tenant.whatsapp?.phone||"";
-    if(phone&&botState[tenant.id]===undefined){
+    if(phone&&botState[tenant.id]===undefined&&navigator.onLine){
       getBotActive(phone).then(r=>setBotState(prev=>({...prev,[tenant.id]:r.active}))).catch(()=>undefined);
     }
   }
@@ -591,21 +669,55 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
     if(busy)return; // trava duplo clique
     const tenant=tenants.find(t=>t.id===formTenantId);
     if(!tenant||!formKind)return;
-    setBusy(true);setError("");
+    const kind=formKind;
     const text=(key:string)=>String(form[key]??"");
-    const r=formKind==="edit"
-      ? await updateLead(tenant.id,{name:text("name"),phone:text("phone"),email:text("email"),notes:text("notes")})
-      : await updateLeadCharacteristics(tenant.profileId,{
-          locations:text("locations"),guests:text("guests"),checkin:text("checkin"),checkout:text("checkout"),
+    const fields=kind==="edit"
+      ? {name:text("name"),phone:text("phone"),email:text("email"),notes:text("notes")}
+      : {locations:text("locations"),guests:text("guests"),checkin:text("checkin"),checkout:text("checkout"),
           budget:text("budget"),bedrooms:text("bedrooms"),suites:text("suites"),beachDistance:text("beachDistance"),
           piscina:!!form.piscina,churrasqueira:!!form.churrasqueira,areaGourmet:!!form.areaGourmet,
-          servicoPraia:!!form.servicoPraia,preferences:text("preferences"),
-        });
-    setBusy(false);
-    if(r.error){setError(r.error);return;}
-    closeForm();haptic(8);
-    setNotice(formKind==="edit"?`Lead ${tenant.name} atualizado.`:`Características de ${tenant.name} salvas.`);
-    router.refresh();
+          servicoPraia:!!form.servicoPraia,preferences:text("preferences")};
+    if(kind==="edit"&&!text("name").trim()){setError("Informe o nome do lead.");return;}
+    if(kind==="features"&&!tenant.profileId){setError("Este lead ainda não tem perfil de busca para editar.");return;}
+    if(kind==="features"&&text("checkin")&&text("checkout")&&text("checkin")>=text("checkout")){
+      setError("O check-out precisa ser posterior ao check-in.");return;
+    }
+    const baseFields=kind==="edit"
+      ? {name:tenant.name,phone:tenant.phone||"",email:tenant.email||"",notes:tenant.notes||""}
+      : {locations:tenant.locations.join(", "),guests:tenant.guests?.toString()||"",
+          checkin:tenant.checkin||"",checkout:tenant.checkout||"",budget:tenant.budget?.toString()||"",
+          bedrooms:tenant.bedrooms?.toString()||"",suites:tenant.suites?.toString()||"",
+          beachDistance:tenant.beachDistance?.toString()||"",piscina:!!tenant.amenities?.piscina,
+          churrasqueira:!!tenant.amenities?.churrasqueira,areaGourmet:!!tenant.amenities?.area_gourmet,
+          servicoPraia:!!tenant.amenities?.servico_praia,preferences:tenant.preferences||""};
+    const queueEdit=async()=>{
+      if(!accountId)throw new Error("sem conta");
+      await enqueueOfflineOp({accountId,type:kind,leadId:tenant.id,leadName:tenant.name,
+        payload:kind==="edit"?{fields}:{profileId:tenant.profileId,fields},base:{fields:baseFields}});
+    };
+    setBusy(true);setError("");
+    if(!navigator.onLine){
+      try{
+        await queueEdit();closeForm();haptic(8);
+        setNotice(`Sem conexão: edição de ${tenant.name} guardada na fila. Sincroniza quando a internet voltar.`);
+      }catch{setError("Não consegui guardar a edição na fila offline deste aparelho. Tente de novo.");}
+      setBusy(false);return;
+    }
+    try{
+      const r=kind==="edit"
+        ? await updateLead(tenant.id,fields as {name:string;phone:string;email:string;notes:string})
+        : await updateLeadCharacteristics(tenant.profileId,fields as Parameters<typeof updateLeadCharacteristics>[1]);
+      if(r.error){setError(r.error);return;}
+      closeForm();haptic(8);
+      setNotice(kind==="edit"?`Lead ${tenant.name} atualizado.`:`Características de ${tenant.name} salvas.`);
+      router.refresh();
+    }catch{
+      // Falha de rede: edição vai para a fila, sem perder o que foi digitado.
+      try{
+        await queueEdit();closeForm();haptic(8);
+        setNotice(`Sem conexão com o servidor: edição de ${tenant.name} ficou na fila e sincroniza quando voltar.`);
+      }catch{setError("Não consegui salvar agora. Tente de novo.");}
+    }finally{setBusy(false);}
   }
 
   /* Desfazer de verdade: finalizar/reabrir grava no servidor na hora,
@@ -617,7 +729,7 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
   const undoTimerRef=useRef<number|undefined>(undefined);
   const expireUndo=()=>{
     setUndoToast(null);
-    router.refresh();
+    if(navigator.onLine)router.refresh();
     // Se o refresh não trouxer dados novos (offline), o cartão volta:
     // a lista mostra a verdade do servidor, não um sumiço local eterno.
     // Só os escondidos até aqui — finalizar outro lead depois não é afetado.
@@ -626,13 +738,32 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
       const next=new Set(prev);snapshot.forEach(id=>next.delete(id));return next;
     }),4000);
   };
+  const queueFinished=async(tenant:Tenant,toFinished:boolean)=>{
+    if(!accountId)throw new Error("sem conta");
+    await enqueueOfflineOp({accountId,type:"finished",leadId:tenant.id,leadName:tenant.name,
+      payload:{phone:tenant.phone||tenant.whatsapp?.phone||"",finished:toFinished},
+      base:{phone:tenant.phone||tenant.whatsapp?.phone||"",finished:!toFinished}});
+  };
   async function toggleFinished(tenant:Tenant) {
     if(busy||exitingId)return; // trava duplo clique (menu e swipe)
     setBusy(true);setError("");closeMenu();
     const toFinished=!tenant.finished;
-    const r=await setLeadFinished(tenant.id,tenant.phone||tenant.whatsapp?.phone||"",toFinished);
-    setBusy(false);
-    if(r.error){setError(r.error);return;}
+    if(!navigator.onLine){
+      try{await queueFinished(tenant,toFinished);}
+      catch{setBusy(false);setError("Não consegui guardar na fila offline deste aparelho. Tente de novo.");return;}
+      setBusy(false);
+      setNotice(`Sem conexão: ${toFinished?"finalizar":"reabrir"} o pedido de ${tenant.name} ficou na fila e sincroniza quando a internet voltar.`);
+    }else{
+      try{
+        const r=await setLeadFinished(tenant.id,tenant.phone||tenant.whatsapp?.phone||"",toFinished);
+        if(r.error){setBusy(false);setError(r.error);return;}
+      }catch{
+        try{await queueFinished(tenant,toFinished);}
+        catch{setBusy(false);setError("Não consegui finalizar agora. Tente de novo.");return;}
+        setNotice(`Sem conexão com o servidor: ${toFinished?"finalizar":"reabrir"} o pedido de ${tenant.name} ficou na fila.`);
+      }
+      setBusy(false);
+    }
     haptic(12);
     setExitingId(tenant.id);setSwipeOpen(null);
     window.clearTimeout(undoTimerRef.current);
@@ -648,18 +779,30 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
     const {tenant,toFinished}=undoToast;
     window.clearTimeout(undoTimerRef.current);
     setBusy(true);
-    const r=await setLeadFinished(tenant.id,tenant.phone||tenant.whatsapp?.phone||"",!toFinished);
+    if(!navigator.onLine){
+      // Desfazer offline: volta ao estado original e a pendência some da fila.
+      try{await queueFinished(tenant,!toFinished);}
+      catch{setBusy(false);setError("Não consegui desfazer na fila offline. Tente de novo.");return;}
+    }else{
+      try{
+        const r=await setLeadFinished(tenant.id,tenant.phone||tenant.whatsapp?.phone||"",!toFinished);
+        if(r.error){setBusy(false);setError(r.error);expireUndo();return;}
+      }catch{
+        try{await queueFinished(tenant,!toFinished);}
+        catch{setBusy(false);setError("Não consegui desfazer agora. Tente de novo.");return;}
+      }
+    }
     setBusy(false);
-    if(r.error){setError(r.error);expireUndo();return;}
     haptic(10);
     setUndoToast(null);
     setHiddenIds(prev=>{const next=new Set(prev);next.delete(tenant.id);return next;});
     setNotice(toFinished?`Pedido de ${tenant.name} reaberto — voltou para a lista. (O bot continua como estava; ligue na chavinha se quiser.)`:`Pedido de ${tenant.name} voltou para finalizados.`);
-    router.refresh();
+    if(navigator.onLine)router.refresh();
   }
 
   async function match(profileId:string) {
     if(!profileId||matchBusy) return;
+    if(!navigator.onLine){setError("Atualizar recomendações (IA) precisa de internet. Sem conexão, valem as recomendações já salvas.");return;}
     setBusy(true);setMatchBusy(true);setError("");setNotice("");
     try {
       const response=await fetch(`/api/profiles/${profileId}/analyze`,{method:"POST"});

@@ -118,14 +118,16 @@ async function botControl(path: string, init?: { method?: string; body?: unknown
 }
 
 /** Estado atual da IA para este lead (para o botão já abrir certo). */
-export async function getBotActive(phoneRaw: string): Promise<{ active: boolean }> {
+export async function getBotActive(phoneRaw: string): Promise<{ active: boolean; ok: boolean }> {
   const phone = botPhone(phoneRaw);
-  if (!phone) return { active: false };
+  if (!phone) return { active: false, ok: true };
   try {
     const { status, data } = await botControl("?action=get&telefone=" + phone);
-    return { active: status === 200 && data.active === true };
+    // ok=false: não deu para ler o estado real (sincronização offline
+    // mantém a pendência na fila em vez de chutar conflito).
+    return { active: status === 200 && data.active === true, ok: status === 200 };
   } catch {
-    return { active: false };
+    return { active: false, ok: false };
   }
 }
 
@@ -371,4 +373,71 @@ export async function setBotAll(active: boolean): Promise<BotAllResult> {
   } catch {
     return { error: "Não consegui falar com o BancoImob para mudar o estado do bot. Tente de novo." };
   }
+}
+
+/** Termos de uso v1: aceite gravado na própria conta, sem migration.
+ * Quem já aceitou a versão atual não vê o modal de novo. */
+export async function acceptTerms(): Promise<{ success?: boolean; error?: string }> {
+  const supabase = await createSupabaseServerClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return { error: "Sua sessão expirou. Entre novamente." };
+  const { error } = await supabase.auth.updateUser({
+    data: { termos_aceite: { versao: 1, aceito_em: new Date().toISOString() } },
+  });
+  if (error) return { error: "Não foi possível registrar o aceite agora. Tente de novo." };
+  revalidatePath("/");
+  return { success: true };
+}
+
+export type LeadSyncState = {
+  error?: string;
+  code?: "auth" | "notfound" | "access";
+  lead?: { name: string; phone: string; email: string; notes: string };
+  finished?: boolean;
+  features?: {
+    locations: string; guests: string; checkin: string; checkout: string;
+    budget: string; bedrooms: string; suites: string; beachDistance: string;
+    piscina: boolean; churrasqueira: boolean; areaGourmet: boolean; servicoPraia: boolean;
+    preferences: string;
+  };
+};
+
+/** Estado atual do lead no servidor, no mesmo formato dos formulários.
+ * A sincronização offline compara base × servidor × desejado: se o
+ * servidor mudou no meio, o servidor vence (pendência descartada). */
+export async function getLeadSyncState(leadId: string): Promise<LeadSyncState> {
+  const supabase = await createSupabaseServerClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return { error: "Sua sessão expirou. Entre novamente.", code: "auth" };
+  const { data: lead } = await supabase
+    .from("bancolead_leads").select("id,name,phone,email,notes,created_by,workspace_id")
+    .eq("id", leadId).maybeSingle();
+  if (!lead) return { error: "Lead não encontrado.", code: "notfound" };
+  if (!isAdminEmail(user.email) && lead.created_by !== user.id) {
+    return { error: "Esse cliente é de outro corretor.", code: "access" };
+  }
+  const { data: profile } = await supabase
+    .from("lead_search_profiles")
+    .select("status,localizacoes,hospedes,data_checkin,data_checkout,orcamento_max,dormitorios_min,suites_min,distancia_praia_max_m,comodidades,observacoes")
+    .eq("lead_id", leadId).eq("workspace_id", lead.workspace_id)
+    .order("updated_at", { ascending: false }).limit(1).maybeSingle();
+  const comodidades = (profile?.comodidades || {}) as Record<string, unknown>;
+  const str = (value: unknown) => (value == null ? "" : String(value));
+  return {
+    lead: {
+      name: str(lead.name), phone: str(lead.phone).replace(/\D/g, ""),
+      email: str(lead.email), notes: str(lead.notes),
+    },
+    finished: profile?.status === "finalizado",
+    features: profile ? {
+      locations: Array.isArray(profile.localizacoes) ? profile.localizacoes.join(", ") : "",
+      guests: str(profile.hospedes), checkin: str(profile.data_checkin),
+      checkout: str(profile.data_checkout), budget: str(profile.orcamento_max),
+      bedrooms: str(profile.dormitorios_min), suites: str(profile.suites_min),
+      beachDistance: str(profile.distancia_praia_max_m),
+      piscina: comodidades.piscina === true, churrasqueira: comodidades.churrasqueira === true,
+      areaGourmet: comodidades.area_gourmet === true, servicoPraia: comodidades.servico_praia === true,
+      preferences: str(profile.observacoes),
+    } : undefined,
+  };
 }

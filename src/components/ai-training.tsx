@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { saveIaTreino } from "@/app/actions";
 import type { IaTreino } from "@/lib/equipe";
 
@@ -17,6 +17,14 @@ export function AiTraining({ initial, accountLabel }: { initial: IaTreino; accou
   const [testMessage, setTestMessage] = useState("");
   const [testReply, setTestReply] = useState("");
   const [testing, setTesting] = useState(false);
+  const [online, setOnline] = useState(true);
+  useEffect(() => {
+    const update = () => setOnline(navigator.onLine);
+    update();
+    window.addEventListener("online", update);
+    window.addEventListener("offline", update);
+    return () => { window.removeEventListener("online", update); window.removeEventListener("offline", update); };
+  }, []);
 
   const set = (key: keyof IaTreino) => (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     setForm((prev) => ({ ...prev, [key]: event.target.value }));
@@ -25,8 +33,11 @@ export function AiTraining({ initial, accountLabel }: { initial: IaTreino; accou
 
   async function save() {
     if (busy || testing) return; // trava duplo clique
+    if (!navigator.onLine) { setError("Treino precisa de internet para salvar na sua conta. Sem conexão, nada foi salvo — conecte-se e salve de novo."); return; }
     setBusy(true); setError(""); setNotice("");
-    const result = await saveIaTreino(form);
+    let result: { success?: boolean; error?: string };
+    try { result = await saveIaTreino(form); }
+    catch { setBusy(false); setError("Treino precisa de internet para salvar. Sem conexão com o servidor, nada foi salvo."); return; }
     setBusy(false);
     if (result.error) { setError(result.error); return; }
     setNotice("Treino salvo. A partir de agora, a IA atende os seus leads do WhatsApp como você, seguindo esse treino.");
@@ -34,6 +45,7 @@ export function AiTraining({ initial, accountLabel }: { initial: IaTreino; accou
 
   async function test() {
     if (testing || busy) return; // trava duplo clique
+    if (!navigator.onLine) { setError("Testar a IA precisa de internet. Sem conexão, o teste não roda."); return; }
     const mensagem = testMessage.trim();
     if (!mensagem) { setError("Escreva uma mensagem de cliente fictícia para testar."); return; }
     setTesting(true); setError(""); setTestReply("");
@@ -55,6 +67,7 @@ export function AiTraining({ initial, accountLabel }: { initial: IaTreino; accou
 
   return (
     <div className="ia-training">
+      {!online && <div className="notice error" role="status">Você está offline. O Treino e o teste da IA precisam de internet — dá para ler e editar o texto, mas salvar só com conexão.</div>}
       {error && <div className="notice error" role="alert" key={error}>{error}</div>}
       {notice && <div className="notice notice-ok" role="status" key={notice}><span className="notice-check" aria-hidden="true">✓</span>{notice}</div>}
 

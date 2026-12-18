@@ -26,10 +26,13 @@ export function LeadForm() {
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return; // trava duplo clique
+    if (!navigator.onLine) { setMessage("Cadastro de lead novo precisa de internet. Sem conexão, nada foi salvo."); return; }
     const form = event.currentTarget;
     setBusy(true);
     setMessage("");
-    const result = await createLead(new FormData(form));
+    let result: Awaited<ReturnType<typeof createLead>>;
+    try { result = await createLead(new FormData(form)); }
+    catch { setBusy(false); setMessage("Cadastro de lead novo precisa de internet. Sem conexão com o servidor, nada foi salvo."); return; }
     setBusy(false);
     if (result.success) {
       form.reset();
