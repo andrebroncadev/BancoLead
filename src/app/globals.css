@@ -677,25 +677,25 @@ body{overflow-x:hidden;overflow-x:clip;overscroll-behavior-y:auto}
 .swipe-wrap{content-visibility:visible;contain-intrinsic-size:none;scroll-margin-top:14px;touch-action:pan-y}
 .lead-modal,.tenant-form{scroll-behavior:auto}
 .main{padding-bottom:calc(124px + env(safe-area-inset-bottom,0px))}
-/* Índice lateral A–Z sutil: em repouso, só uma fileirinha de letras
-   bem pequenas e translúcidas colada na borda, sem caixa/fundo/sombra,
-   sem cobrir os cards. Acorda (rolagem rápida ou toque na borda) e
-   vira a pílula legível com balão; ~1,5s parado, volta a dormir.
+/* Índice lateral A–Z (mecânica do Andre, 18/12): barrinha fina fixa
+   na lateral com um pontinho por letra que tem lead — sem letras
+   visíveis, sem crescer nem diminuir. Arrastando nela aparece só o
+   popup com a letra um pouco maior. Tocou em outra coisa, some;
+   tocou em cima dela, aparece (a área de toque na borda fica).
    Camada mais atrás de tudo (z-index 5): menu/popup/modal/ilha/toast
-   sobrepõem sempre e, com algo aberto, nem recebe toque. */
-.lead-alpha-rail{position:fixed;right:max(0px,env(safe-area-inset-right));top:50%;transform:translateY(-50%);z-index:5;display:flex;flex-direction:column;align-items:center;justify-content:center;width:12px;max-height:72dvh;padding:4px 0;border-radius:999px;background:transparent;border:1px solid transparent;box-shadow:none;touch-action:none;user-select:none;-webkit-user-select:none;opacity:.32;transition:width .28s cubic-bezier(.22,1.18,.36,1),opacity .28s ease,background .28s ease,border-color .28s ease,box-shadow .28s ease}
-.lead-alpha-rail button{border:0;background:transparent;width:12px;min-height:11px;padding:0;font:800 6px Manrope,sans-serif;color:var(--theme-navy);cursor:pointer;border-radius:999px;transition:width .28s cubic-bezier(.22,1.18,.36,1),min-height .28s ease,font-size .28s ease}
-html[data-theme="dark"] .lead-alpha-rail button{color:var(--theme-gold)}
-.lead-alpha-rail.is-awake{width:30px;opacity:1;background:color-mix(in srgb,var(--theme-surface) 88%,transparent);border-color:var(--theme-line);box-shadow:0 6px 18px rgba(20,30,45,.14);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
-.lead-alpha-rail.is-awake button{width:30px;min-height:19px;font-size:10.5px}
+   sobrepõem sempre e, com algo aberto, invisível e sem toque. */
+.lead-alpha-rail{position:fixed;right:max(0px,env(safe-area-inset-right));top:50%;transform:translateY(-50%);z-index:5;display:flex;align-items:center;justify-content:center;width:22px;height:min(56dvh,420px);touch-action:none;user-select:none;-webkit-user-select:none;opacity:1;transition:opacity .25s ease}
+.lead-alpha-rail.is-hidden{opacity:0}
 .lead-alpha-rail.is-behind{opacity:0;pointer-events:none}
-.lead-alpha-rail button.is-current{background:var(--theme-navy);color:#f7f5ef}
-html[data-theme="dark"] .lead-alpha-rail button.is-current{background:var(--theme-gold);color:#1a1a1a}
-.lead-alpha-bubble{position:fixed;right:44px;top:50%;transform:translateY(-50%) scale(.9);z-index:6;width:64px;height:64px;display:grid;place-items:center;border-radius:50%;background:var(--theme-navy);color:#f7f5ef;font:800 30px Manrope,sans-serif;box-shadow:0 12px 30px rgba(20,30,45,.3);opacity:0;pointer-events:none;transition:opacity .14s ease,transform .18s cubic-bezier(.22,1.36,.36,1)}
+.lead-alpha-track{display:flex;flex-direction:column;align-items:center;justify-content:space-between;height:100%;padding:2px 0}
+.lead-alpha-dot{width:4px;height:4px;border-radius:50%;background:var(--theme-navy);opacity:.38;flex:none;transition:opacity .15s ease,transform .15s ease}
+html[data-theme="dark"] .lead-alpha-dot{background:var(--theme-gold)}
+.lead-alpha-dot.is-current{opacity:1;transform:scale(1.9)}
+.lead-alpha-bubble{position:fixed;right:34px;top:50%;transform:translateY(-50%) scale(.92);z-index:6;width:46px;height:46px;display:grid;place-items:center;border-radius:50%;background:var(--theme-navy);color:#f7f5ef;font:800 21px Manrope,sans-serif;box-shadow:0 8px 22px rgba(20,30,45,.28);opacity:0;pointer-events:none;transition:opacity .14s ease,transform .18s cubic-bezier(.22,1.36,.36,1)}
 .lead-alpha-bubble.show{opacity:1;transform:translateY(-50%) scale(1)}
-.tenant-list-panel.has-alpha{padding-right:20px}
-@media(max-width:700px){.tenant-list-panel.has-alpha{padding-right:18px}.lead-alpha-rail.is-awake{width:28px}.lead-alpha-rail.is-awake button{width:28px;min-height:18px;font-size:10px}}
-@media (prefers-reduced-motion:reduce){.lead-alpha-rail,.lead-alpha-rail button,.lead-alpha-bubble{transition:none}}
+.tenant-list-panel.has-alpha{padding-right:14px}
+@media(max-width:700px){.tenant-list-panel.has-alpha{padding-right:12px}}
+@media (prefers-reduced-motion:reduce){.lead-alpha-rail,.lead-alpha-dot,.lead-alpha-bubble{transition:none}}
 /* Ilha pílula que vira bolinha após ~5s sem toque nela */
 .bottom-nav{transition:width .5s cubic-bezier(.22,1.36,.36,1),height .5s cubic-bezier(.22,1.36,.36,1),border-radius .5s cubic-bezier(.22,1.36,.36,1),padding .5s cubic-bezier(.22,1.36,.36,1)}
 .bottom-nav .nav{overflow:hidden;white-space:nowrap;transition:opacity .22s ease,transform .34s cubic-bezier(.22,1.36,.36,1),color .3s ease}

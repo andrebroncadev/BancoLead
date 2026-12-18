@@ -692,18 +692,20 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
   const showAlpha=visible.length>=8&&alphaLetters.length>1;
   const [alphaBubble,setAlphaBubble]=useState("");
   const alphaDragRef=useRef(false);
-  /* Índice sutil: em repouso é só uma fileirinha translúcida na borda;
-   * acorda ao rolar rápido ou tocar/arrastar nela e volta a dormir
-   * ~0,9s depois de soltar. */
-  const [alphaAwake,setAlphaAwake]=useState(false);
-  const alphaSleepRef=useRef(0);
-  const wakeAlpha=()=>{
-    setAlphaAwake(true);
-    window.clearTimeout(alphaSleepRef.current);
-    alphaSleepRef.current=window.setTimeout(()=>{if(!alphaDragRef.current)setAlphaAwake(false);},900);
-  };
-  /* Só acorda no toque/arrasto na borda — rolar a lista não acorda
-     mais (acordava fácil e parecia o índice antigo, invasivo). */
+  /* Mecânica definida pelo Andre (18/12): barrinha fixa com pontinhos,
+   * sem letras, sem crescer/diminuir. Tocou em outra coisa, ela some;
+   * tocou em cima dela, ela aparece. A área de toque na borda continua
+   * existindo mesmo com ela invisível, senão não haveria como voltar. */
+  const [alphaVisible,setAlphaVisible]=useState(true);
+  useEffect(()=>{
+    if(!showAlpha)return;
+    const onDown=(e:PointerEvent)=>{
+      const t=e.target as HTMLElement|null;
+      setAlphaVisible(!!t?.closest(".lead-alpha-rail"));
+    };
+    document.addEventListener("pointerdown",onDown,true);
+    return ()=>document.removeEventListener("pointerdown",onDown,true);
+  },[showAlpha]);
   const jumpToLetter=(letter:string,smooth:boolean)=>{
     const idx=visible.findIndex(t=>leadInitial(t.name)===letter);
     if(idx<0)return;
@@ -763,12 +765,12 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
         </article></div>;})}
         {visible.length>renderCount&&<div ref={sentinelRef} className="list-sentinel" aria-hidden="true"><div className="skeleton skeleton-row"/></div>}
         {showAlpha&&<>
-          <nav className={`lead-alpha-rail${alphaAwake?" is-awake":""}${overlayOpen?" is-behind":""}`} aria-label="Índice de leads por letra" aria-hidden={overlayOpen||undefined}
-            onPointerDown={e=>{if(overlayOpen)return;alphaDragRef.current=true;wakeAlpha();(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);const l=alphaFromPointer(e);setAlphaBubble(l);jumpToLetter(l,true);}}
-            onPointerMove={e=>{if(!alphaDragRef.current)return;wakeAlpha();const l=alphaFromPointer(e);if(l!==alphaBubble){setAlphaBubble(l);jumpToLetter(l,false);haptic(4);}}}
-            onPointerUp={()=>{alphaDragRef.current=false;wakeAlpha();window.setTimeout(()=>setAlphaBubble(""),350);}}
-            onPointerCancel={()=>{alphaDragRef.current=false;setAlphaBubble("");wakeAlpha();}}>
-            {alphaLetters.map(l=><button key={l} type="button" tabIndex={-1} aria-label={`Ir para leads com ${l}`} className={alphaBubble===l?"is-current":""} onClick={e=>{e.preventDefault();jumpToLetter(l,true);}}>{l}</button>)}
+          <nav className={`lead-alpha-rail${alphaVisible?"":" is-hidden"}${overlayOpen?" is-behind":""}`} aria-label="Índice de leads por letra" aria-hidden={overlayOpen||undefined}
+            onPointerDown={e=>{if(overlayOpen)return;alphaDragRef.current=true;setAlphaVisible(true);(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);const l=alphaFromPointer(e);setAlphaBubble(l);jumpToLetter(l,true);}}
+            onPointerMove={e=>{if(!alphaDragRef.current)return;const l=alphaFromPointer(e);if(l!==alphaBubble){setAlphaBubble(l);jumpToLetter(l,false);haptic(4);}}}
+            onPointerUp={()=>{alphaDragRef.current=false;window.setTimeout(()=>setAlphaBubble(""),300);}}
+            onPointerCancel={()=>{alphaDragRef.current=false;setAlphaBubble("");}}>
+            <span className="lead-alpha-track" aria-hidden="true">{alphaLetters.map(l=><span key={l} className={`lead-alpha-dot${alphaBubble===l?" is-current":""}`}/>)}</span>
           </nav>
           <div className={`lead-alpha-bubble${alphaBubble?" show":""}`} aria-hidden="true">{alphaBubble}</div>
         </>}
