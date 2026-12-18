@@ -94,16 +94,25 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
   const [fullMessages,setFullMessages]=useState<WhatsappMessage[] | null>(null);
   const [botState,setBotState]=useState<Record<string,boolean>>({});
   const [botGlobal,setBotGlobalState]=useState<boolean|null>(null);
-  useEffect(()=>{ if(!isAdmin) return; let c=false; getBotGlobal().then(r=>{ if(!c) setBotGlobalState(r.active); }).catch(()=>{ if(!c) setBotGlobalState(false); }); return ()=>{c=true;}; },[isAdmin]);
+  const [botGlobalBusy,setBotGlobalBusy]=useState(false);
+  useEffect(()=>{ if(!isAdmin) return; let c=false; getBotGlobal().then(r=>{ if(!c){ setBotGlobalState(r.active); if(r.error) setError(r.error); } }).catch(()=>{ if(!c){ setBotGlobalState(false); setError("Não consegui ler o estado do bot. Recarregue a página."); } }); return ()=>{c=true;}; },[isAdmin]);
   async function toggleBotGlobal(){
+    if(botGlobalBusy||botGlobal===null) return;
     const next=!botGlobal;
     if(!next && !window.confirm("Desativar o bot em TODAS as conversas? Nenhum lead recebe resposta automática até você ativar de novo aqui.")) return;
-    setBusy(true);setError("");setNotice("");
-    const r=await setBotGlobal(next);
-    setBusy(false);
-    if(r.error){setError(r.error);return;}
-    setBotGlobalState(r.active===true);
-    setNotice(r.active?"Bot ativado para as conversas liberadas.":"Bot desativado em todas as conversas.");
+    setBotGlobalBusy(true);setError("");setNotice("");
+    try{
+      const r=await setBotGlobal(next);
+      if(r.error){setError(r.error);return;}
+      // Relê do banco: o selo mostra o estado gravado, não o clique.
+      const check=await getBotGlobal();
+      if(check.error){setError(check.error);return;}
+      setBotGlobalState(check.active);
+      if(check.active!==next){setError("O estado do bot não mudou no banco. Tente de novo; se repetir, me manda esta mensagem.");return;}
+      setNotice(check.active?"Bot ativado para as conversas liberadas.":"Bot desativado em todas as conversas.");
+    }catch{
+      setError("Não consegui mudar o estado do bot agora. Recarregue a página e tente de novo.");
+    }finally{setBotGlobalBusy(false);}
   }
   const selected=tenants.find(t=>t.id===selectedId);
   const selectedProfileId=selected?.profileId||"";
@@ -277,7 +286,7 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
 
   return <div className="tenant-workspace">
     <section className="tenant-list-panel">
-      <div className="section-title"><div><h2>{view==="finalizados"?"Pedidos finalizados":"Leads"}</h2></div>{isAdmin&&view!=="finalizados"&&<button type="button" className={botGlobal?"btn bot-global-btn on":"btn bot-global-btn off"} disabled={busy||botGlobal===null} onClick={toggleBotGlobal}>{botGlobal===null?"Bot: …":botGlobal?"Desativar bot (todas)":"Ativar bot (todas)"}</button>}</div>
+      <div className="section-title"><div><h2>{view==="finalizados"?"Pedidos finalizados":"Leads"}</h2></div>{isAdmin&&view!=="finalizados"&&<button type="button" className={botGlobal?"btn bot-global-btn on":"btn bot-global-btn off"} disabled={botGlobalBusy||botGlobal===null} onClick={toggleBotGlobal}>{botGlobal===null?"Bot: …":botGlobalBusy?"Salvando…":botGlobal?"Desativar bot (todas)":"Ativar bot (todas)"}</button>}</div>
       {isAdmin&&view!=="finalizados"&&botGlobal!==null&&<p className="bot-global-state">{botGlobal?"● Bot ativo nas conversas liberadas":"○ Bot desativado em todas as conversas"}</p>}
       {error&&!detailOpen&&!formKind&&<div className="notice error" role="alert">{error}</div>}
       {notice&&!detailOpen&&<div className="notice" role="status">{notice}</div>}

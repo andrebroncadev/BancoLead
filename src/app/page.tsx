@@ -3,7 +3,7 @@ import Link from "next/link";
 import { AiTraining } from "@/components/ai-training";
 import { LeadForm } from "@/components/lead-form";
 import { TenantWorkspace } from "@/components/tenant-workspace";
-import { BottomNav, BancoImobSsoLink } from "@/components/bottom-nav";
+import { BottomNav } from "@/components/bottom-nav";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { countQualifiedFields, priceLabel, sortForConsultation } from "@/lib/consulta";
 import { ANDRE_CORRETOR_ID, isAdminEmail, ownerLabelFromEmail, parseIaTreino } from "@/lib/equipe";
@@ -269,7 +269,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         <div className="content">
           <div className="topbar">
             <Link className="logo" href="/"><span className="logo-mark" aria-hidden="true">≈</span><span><b>BancoLead</b><small>LOCAÇÃO DE TEMPORADA</small></span></Link>
-            <div className="topbar-actions"><LeadForm/><BancoImobSsoLink className="bancoimob-link">BancoImob ↗</BancoImobSsoLink></div>
+            
           </div>
           <div className="heading"><div><small className="kicker">{view === "minha-ia" ? "TREINO" : "CONSULTA"}</small><h1>{view === "finalizados" ? "Pedidos finalizados" : view === "minha-ia" ? "Treino" : "Leads"}</h1></div></div>
           {view === "minha-ia" ? (
@@ -283,7 +283,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           <footer className="app-footer">BancoLead <span>·</span> {visibleTenants.length} lead{visibleTenants.length === 1 ? "" : "s"} <span>·</span> {recommendations.length} recomendaç{recommendations.length === 1 ? "ão" : "ões"} do robô <span>·</span> Catálogo do BancoImob</footer>
         </div>
       </section>
-      <BottomNav view={view} userEmail={user.email || ""} userPhoto={userPhoto} />
+      <LeadForm/><BottomNav view={view} userEmail={user.email || ""} userPhoto={userPhoto} />
     </main>
   );
 }
