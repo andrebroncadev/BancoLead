@@ -7,3 +7,9 @@ out
 .vercel
 *.tsbuildinfo
 next-env.d.ts
+
+# favicon PNGs gerados no prebuild
+public/favicon-32.png
+public/apple-touch-icon.png
+public/icon-192.png
+public/icon-512.png

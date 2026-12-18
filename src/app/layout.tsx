@@ -5,6 +5,14 @@ import { DateModal, FocalModalGuard } from "@/components/date-modal";
 export const metadata: Metadata = {
   title: "BancoLead | Leads de temporada",
   description: "Leads qualificados pelo robô no WhatsApp e imóveis recomendados do BancoImob.",
+  manifest: "/manifest.webmanifest",
+  icons: {
+    icon: [
+      { url: "/favicon.svg", type: "image/svg+xml" },
+      { url: "/favicon-32.png", sizes: "32x32", type: "image/png" },
+    ],
+    apple: "/apple-touch-icon.png",
+  },
 };
 
 // Tema compartilhado com o BancoImob (mesma chave no navegador): aplica
