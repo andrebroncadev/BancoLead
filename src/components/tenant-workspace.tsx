@@ -75,13 +75,35 @@ function BotSwitch({ on, busy = false, disabled = false, large = false, label, o
   on: boolean; busy?: boolean; disabled?: boolean; large?: boolean;
   label: string; onToggle: () => void;
 }) {
+  /* Squash do knob ao trocar de lado: estica na direção do movimento,
+   * amassa ao assentar e volta com spring (WAAPI, interrompível — trocar
+   * de novo no meio parte do estado visual). Não roda na primeira
+   * pintura nem com prefers-reduced-motion. Vale pra individual, geral
+   * (large) e resumo: é o mesmo componente. */
+  const knobRef = useRef<HTMLSpanElement | null>(null);
+  const knobAnimRef = useRef<Animation | null>(null);
+  const firstRenderRef = useRef(true);
+  useEffect(() => {
+    if (firstRenderRef.current) { firstRenderRef.current = false; return; }
+    const knob = knobRef.current;
+    if (!knob || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    knob.style.transformOrigin = on ? "18% 50%" : "82% 50%";
+    knobAnimRef.current?.cancel();
+    knobAnimRef.current = knob.animate([
+      { transform: "translateY(-50%) scale(1,1)", easing: "cubic-bezier(.3,1.1,.4,1)" },
+      { transform: "translateY(-50%) scale(1.42,.84)", offset: 0.38, easing: "cubic-bezier(.22,1,.36,1)" },
+      { transform: "translateY(-50%) scale(.9,1.1)", offset: 0.68 },
+      { transform: "translateY(-50%) scale(1.05,.97)", offset: 0.86 },
+      { transform: "translateY(-50%) scale(1,1)" },
+    ], { duration: 470, fill: "none" });
+  }, [on]);
   return (
     <button type="button" role="switch" aria-checked={on} aria-label={label} aria-busy={busy || undefined}
       title={label} disabled={disabled || busy} onClick={onToggle}
       className={`bot-switch${on ? " on" : " off"}${busy ? " busy" : ""}${large ? " large" : ""}`}>
       <span className="bot-switch-track" aria-hidden="true">
         <span className="bot-switch-io io-on">I</span>
-        <span className="bot-switch-knob" />
+        <span className="bot-switch-knob" ref={knobRef} />
         <span className="bot-switch-io io-off">O</span>
       </span>
     </button>
@@ -113,8 +135,10 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
    * Dentro do cartão ele era cortado pelo overflow:hidden do .swipe-wrap
    * (slide options) — o z-index não salva quem está clipado pelo ancestral,
    * e o cartão debaixo pintava por cima da parte que vazava. */
-  const [menuPos,setMenuPos]=useState<{left:number,top?:number,bottom?:number,maxHeight:number,up:boolean}|null>(null);
+  const [menuPos,setMenuPos]=useState<{left:number,top?:number,bottom?:number,maxHeight:number,up:boolean,ox:number,oy:string}|null>(null);
+  const [menuClosing,setMenuClosing]=useState(false);
   const menuBtnRef=useRef<HTMLButtonElement|null>(null);
+  const menuCloseTimer=useRef<number|undefined>(undefined);
   const placeMenu=(btn:HTMLElement)=>{
     const r=btn.getBoundingClientRect();
     const vw=window.innerWidth,vh=window.innerHeight;
@@ -122,10 +146,28 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
     const left=Math.max(12,Math.min(r.right-width,vw-width-12));
     const needed=252; // até 5 itens de 44px + respiros
     const below=vh-r.bottom-6, above=r.top-6;
-    if(below>=needed||below>=above) setMenuPos({left,top:r.bottom+6,maxHeight:Math.max(140,below-12),up:false});
-    else setMenuPos({left,bottom:vh-r.top+6,maxHeight:Math.max(140,above-12),up:true});
+    /* Origem da animação = centro do botão ⋯ tocado, em coordenadas do
+     * próprio menu: ele nasce crescendo a partir do botão (pra baixo ou
+     * pra cima), não de um canto fixo. */
+    const ox=Math.round(r.left+r.width/2-left);
+    const oyOff=Math.round(r.height/2+6);
+    if(below>=needed||below>=above) setMenuPos({left,top:r.bottom+6,maxHeight:Math.max(140,below-12),up:false,ox,oy:`${-oyOff}px`});
+    else setMenuPos({left,bottom:vh-r.top+6,maxHeight:Math.max(140,above-12),up:true,ox,oy:`calc(100% + ${oyOff}px)`});
   };
-  const closeMenu=()=>{setMenuId("");setMenuPos(null);menuBtnRef.current=null;};
+  /* Fechar reverte a abertura (encolhe de volta pro botão) antes de
+   * desmontar; a ação clicada já executou, só o visual espera ~170ms.
+   * Reduced-motion fecha na hora. */
+  const closeMenu=()=>{
+    if(!menuId||menuClosing)return;
+    if(window.matchMedia("(prefers-reduced-motion: reduce)").matches){
+      setMenuId("");setMenuPos(null);menuBtnRef.current=null;return;
+    }
+    setMenuClosing(true);
+    window.clearTimeout(menuCloseTimer.current);
+    menuCloseTimer.current=window.setTimeout(()=>{
+      setMenuId("");setMenuPos(null);setMenuClosing(false);menuBtnRef.current=null;
+    },175);
+  };
   const [formKind,setFormKind]=useState<"edit"|"features"|null>(null);
   const [formTenantId,setFormTenantId]=useState("");
   const [form,setForm]=useState<Record<string,string|boolean>>({});
@@ -354,7 +396,8 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
   }
 
   function openMenu(tenant:Tenant,btn:HTMLButtonElement) {
-    if(menuId===tenant.id){closeMenu();return;}
+    if(menuId===tenant.id&&!menuClosing){closeMenu();return;}
+    window.clearTimeout(menuCloseTimer.current);setMenuClosing(false);
     menuBtnRef.current=btn;
     placeMenu(btn);
     setSwipeOpen(null);
@@ -479,9 +522,9 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
     </section>
 
     {menuId&&menuPos&&(()=>{const tenant=tenants.find(t=>t.id===menuId);if(!tenant)return null;const wa=whatsappUrl(tenant.phone||tenant.whatsapp?.phone);return <>
-      <button type="button" className="menu-scrim tenant-menu-scrim" aria-label="Fechar menu" onClick={closeMenu}/>
-      <span className={`tenant-menu tenant-menu-fixed${menuPos.up?" up":""}`} role="menu" aria-label={`Opções de ${tenant.name}`}
-        style={{left:menuPos.left,top:menuPos.top,bottom:menuPos.bottom,maxHeight:menuPos.maxHeight}}>
+      <button type="button" className={`menu-scrim tenant-menu-scrim${menuClosing?" closing":""}`} aria-label="Fechar menu" onClick={closeMenu}/>
+      <span className={`tenant-menu tenant-menu-fixed${menuPos.up?" up":""}${menuClosing?" closing":""}`} role="menu" aria-label={`Opções de ${tenant.name}`}
+        style={{left:menuPos.left,top:menuPos.top,bottom:menuPos.bottom,maxHeight:menuPos.maxHeight,transformOrigin:`${menuPos.ox}px ${menuPos.oy}`}}>
         <button type="button" onClick={()=>openForm("edit",tenant)}><IconPencil/>Editar o lead</button>
         {wa&&<a href={wa} target="_blank" rel="noreferrer" role="menuitem" onClick={closeMenu}><IconWhatsApp/>Conversar no WhatsApp</a>}
         {tenant.profileId&&<button type="button" disabled={busy} onClick={()=>{closeMenu();match(tenant.profileId);}}><IconSparkles/>Atualizar recomendações</button>}

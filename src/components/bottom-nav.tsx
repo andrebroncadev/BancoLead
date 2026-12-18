@@ -60,6 +60,12 @@ export function BottomNav({ view, userEmail, userPhoto }: { view: "leads" | "fin
    * o índice anterior guardado na sessão é o ponto de partida. */
   const navRef = useRef<HTMLElement | null>(null);
   const itemRefs = useRef<(HTMLElement | null)[]>([]);
+  const pillRef = useRef<HTMLSpanElement | null>(null);
+  /* Posição visual da pílula no instante da troca (pode estar no meio de
+   * um deslize): é daí que o próximo glide parte — interrompível de
+   * verdade, sem salto de volta ao item anterior. */
+  const pillFromRef = useRef<{ x: number; w: number } | null>(null);
+  const pillAnimRef = useRef<Animation | null>(null);
   const [pill, setPill] = useState<{ x: number; w: number; animate: boolean } | null>(null);
   const [pendingIndex, setPendingIndex] = useState<number | null>(null);
   const viewIndex = view === "finalizados" ? 1 : view === "minha-ia" ? 2 : 0;
@@ -72,6 +78,12 @@ export function BottomNav({ view, userEmail, userPhoto }: { view: "leads" | "fin
   useIsoLayoutEffect(() => {
     const target = measurePill(pillIndex);
     if (!target) return;
+    if (pillRef.current) {
+      const cs = getComputedStyle(pillRef.current);
+      const m = /matrix\(([^)]+)\)/.exec(cs.transform);
+      const x = m ? Number(m[1].split(",")[4]) : NaN;
+      if (Number.isFinite(x)) pillFromRef.current = { x, w: parseFloat(cs.width) || target.w };
+    }
     setPill((prev) => {
       if (!prev) {
         // Primeira pintura: parte do item anterior (se houve troca de página).
@@ -82,7 +94,7 @@ export function BottomNav({ view, userEmail, userPhoto }: { view: "leads" | "fin
         if (start) {
           requestAnimationFrame(() => requestAnimationFrame(() => {
             const t = measurePill(pillIndex);
-            if (t) setPill({ ...t, animate: true });
+            if (t) { pillFromRef.current = start; setPill({ ...t, animate: true }); }
           }));
           return { ...start, animate: false };
         }
@@ -98,6 +110,30 @@ export function BottomNav({ view, userEmail, userPhoto }: { view: "leads" | "fin
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
   }, [pillIndex]);
+
+  /* Glide da pílula (WAAPI): desliza até o item, esticando no caminho
+   * (largura maior no meio, leve squash vertical) e assentando com
+   * spring. Tocar em outro item no meio cancela e parte da posição
+   * visual atual (pillFromRef). Reduced-motion: pula direto.
+   * Layout effect: a animação começa antes da pintura, sem flash da
+   * pílula já no destino. */
+  useIsoLayoutEffect(() => {
+    if (!pill?.animate || !pillRef.current) return;
+    const from = pillFromRef.current;
+    pillFromRef.current = null;
+    if (!from || (Math.abs(from.x - pill.x) < 1 && Math.abs(from.w - pill.w) < 1)) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const dist = Math.abs(pill.x - from.x);
+    const midW = (from.w + pill.w) / 2 + Math.min(28, dist * 0.18);
+    const centerFrom = from.x + from.w / 2, centerTo = pill.x + pill.w / 2;
+    const midX = centerFrom + (centerTo - centerFrom) * 0.58 - midW / 2;
+    pillAnimRef.current?.cancel();
+    pillAnimRef.current = pillRef.current.animate([
+      { transform: `translateX(${from.x}px) scaleY(1)`, width: `${from.w}px`, easing: "cubic-bezier(.3,1.18,.4,1)" },
+      { transform: `translateX(${midX}px) scaleY(.93)`, width: `${midW}px`, offset: 0.52, easing: "cubic-bezier(.22,1,.36,1)" },
+      { transform: `translateX(${pill.x}px) scaleY(1)`, width: `${pill.w}px` },
+    ], { duration: Math.min(640, Math.max(400, 380 + dist * 0.5)), fill: "none" });
+  }, [pill]);
 
   useEffect(() => {
     let saved: string | null = null;
@@ -133,7 +169,7 @@ export function BottomNav({ view, userEmail, userPhoto }: { view: "leads" | "fin
         </div>
       )}
       <nav className="bottom-nav" aria-label="Navegação principal" ref={navRef}>
-        {pill && <span className="nav-pill" aria-hidden="true" style={{ width: pill.w, transform: `translateX(${pill.x}px)`, transition: pill.animate ? undefined : "none" }} />}
+        {pill && <span ref={pillRef} className="nav-pill" aria-hidden="true" style={{ width: pill.w, transform: `translateX(${pill.x}px)` }} />}
         {items.map((item, index) => (
           <Link key={item.id} href={item.href} className={view === item.id ? "nav active" : "nav"}
             ref={(el) => { itemRefs.current[index] = el; }}

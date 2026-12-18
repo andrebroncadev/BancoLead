@@ -388,3 +388,69 @@ html[data-theme="dark"] .swipe-bg-finish{background:#383a3f;color:var(--theme-go
 .bottom-nav .nav{position:relative;z-index:1;border-radius:16px}
 .nav-pill{position:absolute;top:5px;bottom:5px;left:0;z-index:0;border-radius:16px;background:var(--theme-surface-2);box-shadow:inset 0 0 0 1px var(--theme-line);transition:transform .48s cubic-bezier(.22,1.36,.36,1),width .48s cubic-bezier(.22,1.36,.36,1);will-change:transform;pointer-events:none}
 .profile-menu{right:max(12px,calc(50% - 278px));bottom:calc(84px + env(safe-area-inset-bottom,0px))}
+
+/* ===== Leva 23:47: pill glide, toggle squash, menu origin-aware, 60/30/10 =====
+ * 1) Pílula da ilha: o deslize+stretch é WAAPI (bottom-nav.tsx) partindo
+ * da posição visual atual; aqui só o visual. Sem transition CSS pra não
+ * brigar com a animação. Rótulo/ícone acompanham com fade/pop curto. */
+.nav-pill{transition:none;will-change:transform,width;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--theme-gold) 45%,var(--theme-line))}
+.bottom-nav .nav{transition:color .3s ease}
+.bottom-nav .nav>span{transition:transform .34s var(--ux-spring)}
+.bottom-nav .nav.active>span{transform:translateY(-1px) scale(1.07)}
+.bottom-nav .nav:active>span{transform:scale(.92)}
+/* 2) Chavinha I/O: knob desliza com spring mais assentado e o squash
+ * (WAAPI no BotSwitch) estica na direção; apertar já estica um pouco,
+ * igual iOS. Track amassa levemente no toque. */
+.bot-switch-knob{transition:left .36s var(--ux-spring),transform .16s var(--ux-out),filter .16s ease,opacity .16s ease;will-change:transform}
+.bot-switch:active:not(:disabled) .bot-switch-knob{transform:translateY(-50%) scaleX(1.2)}
+.bot-switch-track{transition:background .2s ease,border-color .2s ease,transform .16s var(--ux-out),opacity .18s ease,filter .18s ease}
+.bot-switch:active:not(:disabled) .bot-switch-track{transform:scale(.97)}
+/* 3) Menu ⋯ origin-aware: nasce crescendo a partir do centro do botão
+ * tocado (transform-origin inline calculado no clique), escala+fade com
+ * spring; fechar reverte encolhendo de volta pro botão. Itens entram em
+ * cascata curtinha. Vale abrindo pra baixo ou pra cima (.up). */
+.tenant-menu.tenant-menu-fixed{animation:ux-menu-in .27s var(--ux-spring)}
+.tenant-menu.tenant-menu-fixed.closing{animation:ux-menu-out .17s cubic-bezier(.5,0,.75,.4) forwards;pointer-events:none}
+@keyframes ux-menu-in{from{opacity:0;transform:scale(.8)}55%{opacity:1}to{opacity:1;transform:scale(1)}}
+@keyframes ux-menu-out{from{opacity:1;transform:scale(1)}to{opacity:0;transform:scale(.82)}}
+.tenant-menu.tenant-menu-fixed>*{animation:ux-menu-item .24s var(--ux-out) both}
+.tenant-menu.tenant-menu-fixed>*:nth-child(2){animation-delay:.025s}
+.tenant-menu.tenant-menu-fixed>*:nth-child(3){animation-delay:.05s}
+.tenant-menu.tenant-menu-fixed>*:nth-child(4){animation-delay:.075s}
+.tenant-menu.tenant-menu-fixed>*:nth-child(5){animation-delay:.1s}
+.tenant-menu.tenant-menu-fixed.closing>*{animation:none}
+@keyframes ux-menu-item{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+.menu-scrim.tenant-menu-scrim.closing{animation:ux-fade-out .17s ease forwards;pointer-events:none}
+@keyframes ux-fade-out{from{opacity:1}to{opacity:0}}
+/* Menu de perfil segue o mesmo espírito (origem no canto do botão Perfil) */
+.profile-menu{transform-origin:calc(100% - 34px) calc(100% + 18px);animation:ux-menu-in .27s var(--ux-spring)}
+/* 5) Regra 60/30/10 dentro da identidade navy/dourado/creme (sem trocar
+ * paleta): 60% creme/fundo (bg, superfícies, surface-2), 30% navy
+ * (títulos, CTA, texto forte, estrutura), 10% dourado só destaque
+ * (ativo, foco, kicker, selo de alerta, número-chave). Ajustes finos:
+ * - FAB era preto #1a1a1a (fora da paleta) no claro e círculo dourado
+ *   inteiro no escuro: vira navy nos dois (CTA = 30%), dourado só no
+ *   anel fino do escuro.
+ * - Ícones repetidos do menu ⋯ e rótulos de mensagem saem do dourado
+ *   (eram dourado em tudo) e vão pra navy/muted; WhatsApp segue verde
+ *   semântico, um tom mais fechado.
+ * - Avatar do lead: tan surface-3 -> creme surface-2 com navy (tan fica
+ *   só na marca/logo). Contador de resultados: verde pálido -> creme/navy.
+ * - Bordas tan avulsas (#e5dac0) de ghost/WhatsApp -> linha creme padrão.
+ * - Escuro: navy um passo mais presente nos botões/estrutura pra manter
+ *   os 30% sem clarear o fundo; ativo segue dourado (10%). */
+.fab-new{background:var(--theme-navy);color:#fff}
+html[data-theme="dark"] .fab-new{background:var(--theme-navy-2);color:#fff;box-shadow:0 6px 18px #00000040,inset 0 0 0 1px color-mix(in srgb,var(--theme-gold) 55%,transparent)}
+.menu-ico{color:var(--theme-navy)}
+html[data-theme="dark"] .menu-ico{color:var(--theme-muted)}
+.menu-ico.wa{color:#1f9d55}
+.msg-client span,.msg-agent span{color:var(--theme-muted)}
+.form-section-title>span{color:var(--theme-navy)}
+html[data-theme="dark"] .form-section-title>span{color:var(--theme-gold)}
+.tenant-avatar{background:var(--theme-surface-2);color:var(--theme-navy)}
+.result-count{background:var(--theme-surface-2);color:var(--theme-navy)}
+.btn.ghost,.wa-btn{border-color:var(--theme-line)}
+html[data-theme="dark"]{--theme-navy:#2e5379;--theme-navy-2:#3a648c}
+@media (prefers-reduced-motion:reduce){
+  .tenant-menu.tenant-menu-fixed,.tenant-menu.tenant-menu-fixed>*,.profile-menu{animation:none}
+}
