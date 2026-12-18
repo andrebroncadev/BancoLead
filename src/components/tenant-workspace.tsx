@@ -694,27 +694,16 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
   const alphaDragRef=useRef(false);
   /* Índice sutil: em repouso é só uma fileirinha translúcida na borda;
    * acorda ao rolar rápido ou tocar/arrastar nela e volta a dormir
-   * ~1,5s depois de parar. */
+   * ~0,9s depois de soltar. */
   const [alphaAwake,setAlphaAwake]=useState(false);
   const alphaSleepRef=useRef(0);
   const wakeAlpha=()=>{
     setAlphaAwake(true);
     window.clearTimeout(alphaSleepRef.current);
-    alphaSleepRef.current=window.setTimeout(()=>{if(!alphaDragRef.current)setAlphaAwake(false);},1500);
+    alphaSleepRef.current=window.setTimeout(()=>{if(!alphaDragRef.current)setAlphaAwake(false);},900);
   };
-  useEffect(()=>{
-    if(!showAlpha)return;
-    let lastY=window.scrollY,lastT=performance.now();
-    const onScroll=()=>{
-      const now=performance.now(),y=window.scrollY;
-      const v=Math.abs(y-lastY)/Math.max(1,now-lastT);
-      lastY=y;lastT=now;
-      if(v>0.55)wakeAlpha();
-    };
-    window.addEventListener("scroll",onScroll,{passive:true});
-    return ()=>window.removeEventListener("scroll",onScroll);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  },[showAlpha]);
+  /* Só acorda no toque/arrasto na borda — rolar a lista não acorda
+     mais (acordava fácil e parecia o índice antigo, invasivo). */
   const jumpToLetter=(letter:string,smooth:boolean)=>{
     const idx=visible.findIndex(t=>leadInitial(t.name)===letter);
     if(idx<0)return;
