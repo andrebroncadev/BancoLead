@@ -861,6 +861,26 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
     document.addEventListener("pointerdown",onDown,true);
     return ()=>document.removeEventListener("pointerdown",onDown,true);
   },[showAlpha]);
+  /* Dedo DENTRO da barrinha: rolagem normal e puxe-para-atualizar
+   * desligados enquanto arrasta (touch-action:none na barrinha +
+   * preventDefault só durante o arrasto + fora do elástico em
+   * elastic.tsx). Quem move a página é só o índice, pulando/marcando
+   * a letra. Dedo fora da barrinha: nada muda, descer a página
+   * recarrega normalmente. O ouvinte não-passivo só existe durante
+   * o arrasto, para não pesar a rolagem normal da lista. */
+  const alphaTouchBlockRef=useRef<((e:TouchEvent)=>void)|null>(null);
+  const startAlphaTouchBlock=()=>{
+    if(alphaTouchBlockRef.current)return;
+    const fn=(e:TouchEvent)=>{if(alphaDragRef.current)e.preventDefault();};
+    alphaTouchBlockRef.current=fn;
+    document.addEventListener("touchmove",fn,{passive:false});
+  };
+  const stopAlphaTouchBlock=()=>{
+    if(!alphaTouchBlockRef.current)return;
+    document.removeEventListener("touchmove",alphaTouchBlockRef.current);
+    alphaTouchBlockRef.current=null;
+  };
+  useEffect(()=>()=>stopAlphaTouchBlock(),[]);
   const jumpToLetter=(letter:string,smooth:boolean)=>{
     const idx=visible.findIndex(t=>leadInitial(t.name)===letter);
     if(idx<0)return;
@@ -930,11 +950,12 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
         </article></div>;})}
         {visible.length>renderCount&&<div ref={sentinelRef} className="list-sentinel swipe-wrap" aria-hidden="true"><article className="tenant-item skel-tenant-item"><span className="tenant-select"><span className="tenant-avatar skeleton skel-avatar"/><span className="tenant-summary skel-summary"><span className="skeleton skel-line skel-w-name"/><span className="skeleton skel-line skel-w-sub"/></span></span><span className="tenant-bot-control"><span className="skeleton skel-switch"/><span className="skeleton skel-line skel-w-bot-label"/></span><span className="tenant-menu-wrap"><span className="skeleton skel-menu-btn"/></span></article></div>}
         {showAlpha&&<>
-          <nav className={`lead-alpha-rail${alphaVisible?"":" is-hidden"}${overlayOpen?" is-behind":""}`} aria-label="Índice de leads por letra" aria-hidden={overlayOpen||undefined}
-            onPointerDown={e=>{if(overlayOpen)return;alphaDragRef.current=true;setAlphaVisible(true);(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);const l=alphaFromPointer(e);setAlphaBubble(l);setAlphaMark(l);jumpToLetter(l,true);}}
+          <nav className={`lead-alpha-rail${alphaVisible?"":" is-hidden"}${overlayOpen?" is-behind":""}`} aria-label="Índice de leads por letra" aria-hidden={overlayOpen||undefined} data-no-elastic
+            onPointerDown={e=>{if(overlayOpen)return;e.preventDefault();alphaDragRef.current=true;startAlphaTouchBlock();setAlphaVisible(true);(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);const l=alphaFromPointer(e);setAlphaBubble(l);setAlphaMark(l);jumpToLetter(l,true);}}
             onPointerMove={e=>{if(!alphaDragRef.current)return;const l=alphaFromPointer(e);if(l!==alphaBubble){setAlphaBubble(l);setAlphaMark(l);jumpToLetter(l,false);haptic(4);}}}
-            onPointerUp={()=>{alphaDragRef.current=false;window.setTimeout(()=>setAlphaBubble(""),300);}}
-            onPointerCancel={()=>{alphaDragRef.current=false;setAlphaBubble("");}}>
+            onPointerUp={()=>{alphaDragRef.current=false;stopAlphaTouchBlock();window.setTimeout(()=>setAlphaBubble(""),300);}}
+            onPointerCancel={()=>{alphaDragRef.current=false;stopAlphaTouchBlock();setAlphaBubble("");}}
+            onLostPointerCapture={()=>{alphaDragRef.current=false;stopAlphaTouchBlock();}}>
             <span className="lead-alpha-track" aria-hidden="true">{alphaLetters.map(l=><span key={l} className={`lead-alpha-dot${alphaBubble===l?" is-current":""}`}/>)}</span>
           </nav>
           <div className={`lead-alpha-bubble${alphaBubble?" show":""}`} aria-hidden="true">{alphaBubble}</div>

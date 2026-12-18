@@ -684,8 +684,11 @@ body{overflow-x:hidden;overflow-x:clip;overscroll-behavior-y:auto}
    visíveis, sem crescer nem diminuir. Arrastando nela aparece só o
    popup com a letra um pouco maior. Tocou em outra coisa, some;
    tocou em cima dela, aparece (a área de toque na borda fica).
-   Camada mais atrás de tudo (z-index 5): menu/popup/modal/ilha/toast
-   sobrepõem sempre e, com algo aberto, invisível e sem toque. */
+   Barrinha na camada mais atrás (z-index 5): menu/popup/modal/ilha
+   sobrepõem sempre e, com algo aberto, invisível e sem toque; só o
+   popup da letra fica na frente de tudo (z-index 300). Dedo nela:
+   sem rolagem normal nem puxe-para-atualizar (ver tenant-workspace
+   e elastic.tsx); fora dela, comportamento normal. */
 .lead-alpha-rail{position:fixed;right:max(0px,env(safe-area-inset-right));top:50%;transform:translateY(-50%);z-index:5;display:flex;align-items:center;justify-content:center;width:22px;height:min(56dvh,420px);touch-action:none;user-select:none;-webkit-user-select:none;opacity:1;transition:opacity .25s ease}
 .lead-alpha-rail.is-hidden{opacity:0}
 .lead-alpha-rail.is-behind{opacity:0;pointer-events:none}
@@ -693,7 +696,7 @@ body{overflow-x:hidden;overflow-x:clip;overscroll-behavior-y:auto}
 .lead-alpha-dot{width:4px;height:4px;border-radius:50%;background:var(--theme-navy);opacity:.38;flex:none;transition:opacity .15s ease,transform .15s ease}
 html[data-theme="dark"] .lead-alpha-dot{background:var(--theme-gold)}
 .lead-alpha-dot.is-current{opacity:1;transform:scale(1.9)}
-.lead-alpha-bubble{position:fixed;right:34px;top:50%;transform:translateY(-50%) scale(.92);z-index:6;width:46px;height:46px;display:grid;place-items:center;border-radius:50%;background:var(--theme-navy);color:#f7f5ef;font:800 21px Manrope,sans-serif;box-shadow:0 8px 22px rgba(20,30,45,.28);opacity:0;pointer-events:none;transition:opacity .14s ease,transform .18s cubic-bezier(.22,1.36,.36,1)}
+.lead-alpha-bubble{position:fixed;right:34px;top:50%;transform:translateY(-50%) scale(.92);z-index:300;width:46px;height:46px;display:grid;place-items:center;border-radius:50%;background:var(--theme-navy);color:#f7f5ef;font:800 21px Manrope,sans-serif;box-shadow:0 8px 22px rgba(20,30,45,.28);opacity:0;pointer-events:none;transition:opacity .14s ease,transform .18s cubic-bezier(.22,1.36,.36,1)}
 .lead-alpha-bubble.show{opacity:1;transform:translateY(-50%) scale(1)}
 .tenant-list-panel.has-alpha{padding-right:14px}
 @media(max-width:700px){.tenant-list-panel.has-alpha{padding-right:12px}}
@@ -921,18 +924,21 @@ html[data-theme="dark"] .skeleton{background-image:linear-gradient(100deg,var(--
 /* ===== Offline + termos (2026-12-18) =====
  * Pílula offline reaproveita .offline-pill; pendências e toast de
  * sincronização no mesmo idioma visual. Modal de termos bloqueante
- * no padrão focal (fundo escurecido/blur), texto expansível. */
+ * no padrão focal (fundo escurecido/blur), texto expansível. Pai
+ * fixo/estável: só .terms-text rola por dentro (overscroll contido,
+ * fora do elástico), checkbox/ações sempre visíveis. Versão segue v1. */
 .offline-pill.pending{background:var(--theme-navy-2)}
 .offline-pill .offline-ico{flex:none;display:block}
 .offline-toast{position:fixed;left:14px;right:14px;top:calc(56px + env(safe-area-inset-top,0px));z-index:87;padding:12px 16px;border-radius:14px;background:var(--theme-navy);color:#f7f5ef;font-size:13px;font-weight:700;line-height:1.5;box-shadow:0 14px 36px rgba(20,30,45,.32);animation:ux-notice-in .24s var(--ux-out)}
 html[data-theme="dark"] .offline-toast{background:var(--theme-navy-2)}
 @media(min-width:701px){.offline-toast{left:auto;right:22px;width:min(420px,calc(100vw - 44px))}}
-.terms-backdrop{position:fixed;inset:0;z-index:120;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(28,24,20,.5);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);animation:ux-fade .2s var(--ux-out)}
-.terms-modal{width:min(100%,520px);max-height:calc(100dvh - 36px);overflow:auto;background:var(--theme-surface);border:1px solid var(--theme-line);border-radius:18px;padding:22px;box-shadow:0 24px 60px rgba(20,30,45,.32);animation:ux-pop .22s var(--ux-spring);color:var(--theme-text)}
+.terms-backdrop{position:fixed;inset:0;z-index:120;display:flex;align-items:center;justify-content:center;padding:18px;overscroll-behavior:contain;background:rgba(28,24,20,.5);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);animation:ux-fade .2s var(--ux-out)}
+.terms-modal{width:min(100%,520px);max-height:calc(100dvh - 36px);display:flex;flex-direction:column;overflow:hidden;overscroll-behavior:contain;background:var(--theme-surface);border:1px solid var(--theme-line);border-radius:18px;padding:22px;box-shadow:0 24px 60px rgba(20,30,45,.32);animation:ux-pop .22s var(--ux-spring);color:var(--theme-text)}
 .terms-modal h2{margin:4px 0 8px;font:800 22px Manrope,sans-serif;color:var(--theme-text)}
 .terms-intro{margin:0 0 12px;line-height:1.6;color:var(--theme-muted);font-size:14px}
-.terms-expand{min-height:48px;padding:10px 14px;border:1px solid var(--theme-line);border-radius:10px;background:var(--theme-surface-2);color:var(--theme-text);font:inherit;font-weight:800;cursor:pointer}
-.terms-text{margin-top:14px;line-height:1.65;font-size:14px;color:var(--theme-text)}
+.terms-modal>*{flex:none}
+.terms-expand{align-self:flex-start;min-height:48px;padding:10px 14px;border:1px solid var(--theme-line);border-radius:10px;background:var(--theme-surface-2);color:var(--theme-text);font:inherit;font-weight:800;cursor:pointer}
+.terms-text{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y;margin-top:14px;padding-right:4px;line-height:1.65;font-size:14px;color:var(--theme-text)}
 .terms-text h3{margin:16px 0 4px;font-size:14px;color:var(--theme-navy)}
 html[data-theme="dark"] .terms-text h3{color:var(--theme-gold)}
 .terms-text p{margin:0;color:var(--theme-muted)}

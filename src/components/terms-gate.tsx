@@ -21,11 +21,28 @@ export function TermsGate({ accountId, accepted }: { accountId: string; accepted
 
   useEffect(() => { setDone(accepted); }, [accepted]);
 
-  /* Trava a rolagem do fundo enquanto o modal bloqueante está aberto. */
+  /* Trava a rolagem do fundo enquanto o modal bloqueante está aberto:
+   * html E body (só body não segura o documento no celular) e sem
+   * overscroll encadeando. Restaura o que havia ao fechar/aceitar. */
   useEffect(() => {
     if (done) return;
+    const html = document.documentElement;
+    const prev = {
+      htmlOverflow: html.style.overflow,
+      bodyOverflow: document.body.style.overflow,
+      htmlOverscroll: html.style.overscrollBehavior,
+      bodyOverscroll: document.body.style.overscrollBehavior,
+    };
+    html.style.overflow = "hidden";
     document.body.style.overflow = "hidden";
-    return () => { document.body.style.overflow = ""; };
+    html.style.overscrollBehavior = "none";
+    document.body.style.overscrollBehavior = "none";
+    return () => {
+      html.style.overflow = prev.htmlOverflow;
+      document.body.style.overflow = prev.bodyOverflow;
+      html.style.overscrollBehavior = prev.htmlOverscroll;
+      document.body.style.overscrollBehavior = prev.bodyOverscroll;
+    };
   }, [done]);
 
   if (done) return null;
@@ -62,7 +79,7 @@ export function TermsGate({ accountId, accepted }: { accountId: string; accepted
   }
 
   return (
-    <div className="terms-backdrop">
+    <div className="terms-backdrop" data-no-elastic>
       <section className="terms-modal" role="dialog" aria-modal="true" aria-labelledby="terms-title">
         <small className="kicker">ANTES DE COMEÇAR</small>
         <h2 id="terms-title">Termos de uso do BancoLead</h2>

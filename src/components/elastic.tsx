@@ -17,8 +17,12 @@ export function haptic(ms = 10) {
 
 const SCROLLER_SELECTOR =
   ".lead-modal,.tenant-form,.tenant-menu,.profile-menu,.bronca-legal-panel,[data-elastic-scroll]";
+/* Termos (modal bloqueante) e barrinha A–Z ficam FORA do elástico e do
+ * puxe-para-atualizar: nos termos só o texto rola por dentro, sem o pai
+ * dançar; na barrinha o dedo comanda o índice (a página acompanha a
+ * letra), sem tentar recarregar. Fora dos dois, tudo como antes. */
 const IGNORE_SELECTOR =
-  "input,textarea,select,[data-no-elastic],.bottom-nav,.fab-new,.menu-scrim";
+  "input,textarea,select,[data-no-elastic],.bottom-nav,.fab-new,.menu-scrim,.terms-backdrop,.lead-alpha-rail";
 
 /**
  * Elástico abençoado + puxe-para-atualizar. (Aviso offline e
@@ -177,7 +181,7 @@ export function ElasticRoot({ refreshable = false }: { refreshable?: boolean }) 
         dimension = scroller.clientHeight || window.innerHeight;
       } else {
         // Fundo de popup/menu aberto não puxa a página atrás.
-        if (target.closest(".lead-modal-backdrop,.bronca-legal-modal")) return;
+        if (target.closest(".lead-modal-backdrop,.bronca-legal-modal,.terms-backdrop,.lead-alpha-rail")) return;
         el = document.querySelector("[data-elastic-content]") as HTMLElement | null;
         if (!el) return;
         const doc = document.scrollingElement || document.documentElement;
