@@ -41,7 +41,7 @@ export function BottomNav({ view, userEmail }: { view: "leads" | "finalizados" |
   const items = [
     { id: "leads", label: "Leads", icon: "◉", href: "/" },
     { id: "finalizados", label: "Finalizados", icon: "✓", href: "/?view=finalizados" },
-    { id: "minha-ia", label: "Minha IA", icon: "✦", href: "/?view=minha-ia" },
+    { id: "minha-ia", label: "Treino", icon: "✦", href: "/?view=minha-ia" },
   ] as const;
 
   return (

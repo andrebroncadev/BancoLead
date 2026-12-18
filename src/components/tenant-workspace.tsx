@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { getBotActive, getBotStates, setBotActive, setLeadFinished, updateLead, updateLeadCharacteristics } from "@/app/actions";
+import { getBotActive, getBotGlobal, getBotStates, setBotActive, setBotGlobal, setLeadFinished, updateLead, updateLeadCharacteristics } from "@/app/actions";
 import { anuncioUrl, budgetLabel, formatDateBR, formatPeriodBR, relativeActivity, stripAnnouncementLink, whatsappUrl } from "@/lib/consulta";
 
 type WhatsappMessage = { role: string; message: string };
@@ -61,7 +61,7 @@ function tenantSummaryLine(tenant: Tenant): string {
   return parts.join(" · ") || "Qualificação em andamento no WhatsApp";
 }
 
-export function TenantWorkspace({ tenants, initialRecommendations, view = "leads" }: { tenants: Tenant[]; initialRecommendations: Recommendation[]; view?: "leads" | "finalizados" }) {
+export function TenantWorkspace({ tenants, initialRecommendations, view = "leads", isAdmin = false }: { tenants: Tenant[]; initialRecommendations: Recommendation[]; view?: "leads" | "finalizados"; isAdmin?: boolean }) {
   const [selectedId,setSelectedId]=useState("");
   const [detailOpen,setDetailOpen]=useState(false);
   const [menuId,setMenuId]=useState("");
@@ -78,6 +78,18 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
   const [notice,setNotice]=useState("");
   const [fullMessages,setFullMessages]=useState<WhatsappMessage[] | null>(null);
   const [botState,setBotState]=useState<Record<string,boolean>>({});
+  const [botGlobal,setBotGlobalState]=useState<boolean|null>(null);
+  useEffect(()=>{ if(!isAdmin) return; let c=false; getBotGlobal().then(r=>{ if(!c) setBotGlobalState(r.active); }).catch(()=>{ if(!c) setBotGlobalState(false); }); return ()=>{c=true;}; },[isAdmin]);
+  async function toggleBotGlobal(){
+    const next=!botGlobal;
+    if(!next && !window.confirm("Desativar o bot em TODAS as conversas? Nenhum lead recebe resposta automática até você ativar de novo aqui.")) return;
+    setBusy(true);setError("");setNotice("");
+    const r=await setBotGlobal(next);
+    setBusy(false);
+    if(r.error){setError(r.error);return;}
+    setBotGlobalState(r.active===true);
+    setNotice(r.active?"Bot ativado para as conversas liberadas.":"Bot desativado em todas as conversas.");
+  }
   const selected=tenants.find(t=>t.id===selectedId);
   const selectedProfileId=selected?.profileId||"";
   const current=useMemo(()=>recommendations
@@ -250,7 +262,8 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
 
   return <div className="tenant-workspace">
     <section className="tenant-list-panel">
-      <div className="section-title"><div><h2>{view==="finalizados"?"Pedidos finalizados":"Leads"}</h2><small>{tenants.length} · mais recentes primeiro · toque num lead para abrir o resumo</small></div></div>
+      <div className="section-title"><div><h2>{view==="finalizados"?"Pedidos finalizados":"Leads"}</h2></div>{isAdmin&&view!=="finalizados"&&<button type="button" className={botGlobal?"btn bot-global-btn on":"btn bot-global-btn off"} disabled={busy||botGlobal===null} onClick={toggleBotGlobal}>{botGlobal===null?"Bot: …":botGlobal?"Desativar bot (todas)":"Ativar bot (todas)"}</button>}</div>
+      {isAdmin&&view!=="finalizados"&&botGlobal!==null&&<p className="bot-global-state">{botGlobal?"● Bot ativo nas conversas liberadas":"○ Bot desativado em todas as conversas"}</p>}
       {error&&!detailOpen&&!formKind&&<div className="notice error" role="alert">{error}</div>}
       {notice&&!detailOpen&&<div className="notice" role="status">{notice}</div>}
       <div className="toolbar tenant-search"><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Buscar lead, telefone ou praia…"/></div>
@@ -267,12 +280,13 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
             <button className="tenant-menu-btn" type="button" aria-label={`Opções de ${tenant.name}`} aria-expanded={menuId===tenant.id} onClick={()=>openMenu(tenant)}>⋯</button>
             {menuId===tenant.id&&<span className="tenant-menu" role="menu">
               <button type="button" onClick={()=>openForm("edit",tenant)}>Editar o lead</button>
+              {wa&&<a href={wa} target="_blank" rel="noreferrer" role="menuitem">Conversar no WhatsApp</a>}
+              {tenant.profileId&&<button type="button" disabled={busy} onClick={()=>{setMenuId("");match(tenant.profileId);}}>Atualizar recomendações</button>}
               <button type="button" onClick={()=>openForm("features",tenant)}>Adicionar características</button>
               <button type="button" disabled={busy} onClick={()=>toggleBot(tenant)}>{botState[tenant.id]?"Pausar bot":"Ativar bot"}</button>
               <button type="button" disabled={busy} onClick={()=>toggleFinished(tenant)}>{tenant.finished?"Reabrir pedido":"Pedido finalizado"}</button>
             </span>}
           </span>
-          {wa&&<a className="wa-btn" href={wa} target="_blank" rel="noreferrer" aria-label={`Conversar com ${tenant.name} no WhatsApp`}>WhatsApp</a>}
         </article>;})}
         {!visible.length&&<p className="empty compact">Nenhum lead encontrado.</p>}
       </div>
@@ -292,9 +306,6 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
             </p>
           </div>
           <div className="detail-actions">
-            <button className="btn ghost" type="button" disabled={busy} onClick={()=>openForm("edit",selected)}>Editar o lead</button>
-            {whatsappUrl(selected.phone||whatsapp?.phone)&&<a className="btn wa-main" href={whatsappUrl(selected.phone||whatsapp?.phone)||"#"} target="_blank" rel="noreferrer">Conversar no WhatsApp</a>}
-            {selected.profileId&&<button className="btn ghost" type="button" disabled={busy} onClick={()=>match(selected.profileId)}>{busy?"Atualizando…":"Atualizar recomendações"}</button>}
             {(selected.phone||whatsapp?.phone)&&<button className="btn ghost" type="button" disabled={busy} onClick={()=>toggleBot(selected)}>{botState[selected.id]?"Pausar IA no WhatsApp":"Ativar IA no WhatsApp"}</button>}
           </div>
         </div>

@@ -53,13 +53,6 @@ export function AiTraining({ initial, accountLabel }: { initial: IaTreino; accou
 
   return (
     <div className="ia-training">
-      <p className="ia-intro">
-        Quem se apresenta ao cliente é você. Depois da sua primeira mensagem, a IA continua o
-        atendimento no WhatsApp <strong>usando a sua identidade</strong>, falando como você, em
-        primeira pessoa — ela não se apresenta. Este treino ({accountLabel}) é só o seu jeito de
-        falar, suas regras e exemplos, e vale só para os seus clientes. O treino dos outros
-        corretores não se mistura com o seu.
-      </p>
       {error && <div className="notice error" role="alert">{error}</div>}
       {notice && <div className="notice" role="status">{notice}</div>}
 

@@ -325,3 +325,26 @@ export async function setLeadFinished(
   revalidatePath("/");
   return { success: true };
 }
+
+/** Trava global do bot (todas as conversas), só admin. Estado real gravado
+ * no BancoImob (linha __bot_global__); sem linha = desativado. */
+export async function getBotGlobal(): Promise<{ active: boolean; error?: string }> {
+  try {
+    const { status, data } = await botControl("?action=global");
+    if (status !== 200) return { active: false, error: typeof data.error === "string" ? data.error : "Não foi possível ler o estado do bot." };
+    return { active: data.active === true };
+  } catch {
+    return { active: false, error: "Não consegui falar com o BancoImob para ler o estado do bot." };
+  }
+}
+
+export async function setBotGlobal(active: boolean): Promise<{ success?: boolean; active?: boolean; error?: string }> {
+  try {
+    const { status, data } = await botControl("", { method: "POST", body: { action: "set-global", active } });
+    if (status !== 200) return { error: typeof data.error === "string" ? data.error : "Não foi possível mudar o estado do bot." };
+    revalidatePath("/");
+    return { success: true, active: data.active === true };
+  } catch {
+    return { error: "Não consegui falar com o BancoImob para mudar o estado do bot. Tente de novo." };
+  }
+}

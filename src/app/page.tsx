@@ -263,13 +263,13 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             <Link className="logo" href="/"><span className="logo-mark" aria-hidden="true">≈</span><span><b>BancoLead</b><small>LOCAÇÃO DE TEMPORADA</small></span></Link>
             <div className="topbar-actions"><LeadForm/><a className="bancoimob-link" href="https://bancoimob-bronca.vercel.app/" target="_blank" rel="noreferrer">BancoImob ↗</a></div>
           </div>
-          <div className="heading"><div><small className="kicker">{view === "minha-ia" ? "TREINO" : "CONSULTA"}</small><h1>{view === "finalizados" ? "Pedidos finalizados" : view === "minha-ia" ? "Minha IA" : "Leads"}</h1><p>{view === "finalizados" ? "Pedidos encerrados e arquivados. Toque num lead para ver o resumo, ou reabra pelo menu ⋯." : view === "minha-ia" ? "Você se apresenta ao cliente; depois a IA continua o atendimento como você, do seu jeito. O treino vale só para os seus clientes do WhatsApp." : isAdmin ? "Você está como admin: vê os clientes de todo mundo (o selo mostra de quem é cada lead). Toque num lead para abrir o resumo; no menu ⋯ você edita, adiciona características, ativa o bot ou finaliza o pedido." : "Estes são só os seus clientes. Toque num lead para abrir o resumo em janelinha; no menu ⋯ você edita, adiciona características, ativa o bot ou finaliza o pedido."}</p></div></div>
+          <div className="heading"><div><small className="kicker">{view === "minha-ia" ? "TREINO" : "CONSULTA"}</small><h1>{view === "finalizados" ? "Pedidos finalizados" : view === "minha-ia" ? "Treino" : "Leads"}</h1></div></div>
           {view === "minha-ia" ? (
             <section id="minha-ia"><AiTraining initial={parseIaTreino(user.user_metadata?.ia_treino)} accountLabel={user.email || "sua conta"} /></section>
           ) : (
             <>
               {profilesError&&<div className="notice error">Não foi possível carregar os perfis de temporada. Verifique o acesso ao workspace.</div>}
-              <section id="leads"><TenantWorkspace tenants={visibleTenants} initialRecommendations={recommendationViews} view={view}/></section>
+              <section id="leads"><TenantWorkspace tenants={visibleTenants} initialRecommendations={recommendationViews} view={view} isAdmin={isAdmin}/></section>
             </>
           )}
           <footer className="app-footer">BancoLead <span>·</span> {visibleTenants.length} lead{visibleTenants.length === 1 ? "" : "s"} <span>·</span> {recommendations.length} recomendaç{recommendations.length === 1 ? "ão" : "ões"} do robô <span>·</span> Catálogo do BancoImob</footer>
