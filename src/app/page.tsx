@@ -6,9 +6,27 @@ import dynamic from "next/dynamic";
 const AiTraining = dynamic(
   () => import("@/components/ai-training").then((m) => m.AiTraining),
   { loading: () => (
+    /* Skeleton espelhado do formulário real: mesmos rótulos, alturas
+     * de campo (input, textareas de 6/6/3 linhas), regras fixas,
+     * botão e seção de teste — sem pulo quando o Treino entra. */
     <div className="ia-training" aria-busy="true" aria-label="Carregando treino">
-      <div className="skeleton skeleton-field" /><div className="skeleton skeleton-field tall" />
-      <div className="skeleton skeleton-field tall" /><div className="skeleton skeleton-field" />
+      <div className="lead-form-grid ia-form" aria-hidden="true">
+        <span className="wide skel-field-wrap"><span className="skeleton skel-line skel-w-label" /><span className="skeleton skel-input" /></span>
+        <span className="wide skel-field-wrap"><span className="skeleton skel-line skel-w-label" /><span className="skeleton skel-textarea-6" /></span>
+        <span className="wide skel-field-wrap"><span className="skeleton skel-line skel-w-label" /><span className="skeleton skel-textarea-6" /></span>
+        <span className="wide skel-field-wrap"><span className="skeleton skel-line skel-w-label" /><span className="skeleton skel-textarea-3" /></span>
+      </div>
+      <div className="ia-fixed-rules skel-fixed-rules" aria-hidden="true">
+        <span className="skeleton skel-line" /><span className="skeleton skel-line" /><span className="skeleton skel-line skel-w-sub" />
+      </div>
+      <div className="lead-form-actions" aria-hidden="true"><span className="skeleton skel-action-btn" /></div>
+      <section className="ia-test" aria-hidden="true">
+        <span className="skeleton skel-line skel-w-test-title" />
+        <span className="skeleton skel-line skel-test-p" />
+        <span className="skeleton skel-line skel-test-p skel-w-sub" />
+        <span className="skel-field-wrap skel-test-field"><span className="skeleton skel-line skel-w-label" /><span className="skeleton skel-textarea-3" /></span>
+        <div className="lead-form-actions"><span className="skeleton skel-action-btn" /></div>
+      </section>
     </div>
   ) },
 );

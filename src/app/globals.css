@@ -846,3 +846,35 @@ html[data-theme="dark"] .blcal-day.is-endpoint small{color:#1a1a1a}
   .tenant-search{max-width:560px}
 }
 @media(min-width:1024px) and (prefers-reduced-motion:reduce){.tenant-item{transition:none}.tenant-item:hover{transform:none}}
+
+/* ===== Skeleton espelhado (2026-12-18) =====
+ * Loading usa as classes reais (.tenant-list/.tenant-item/.ia-training):
+ * mesma fileira no celular e mesma grade larga no desktop, mesma
+ * altura de cartão/campo, sem pulo. Só as pecinhas internas aqui. */
+.skel-line{display:block;height:12px;border-radius:6px}
+.skel-w-name{width:min(210px,68%);height:13px}
+.skel-w-sub{width:min(260px,82%);height:11px}
+.skel-summary{display:grid;gap:7px;flex:1 1 auto;min-width:0}
+.skel-avatar{border-radius:50%}
+.skel-switch{width:54px;height:30px;border-radius:999px}
+.skel-switch-large{width:64px;height:34px;border-radius:999px}
+.skel-w-bot-label{width:44px;height:8px;margin-top:4px}
+.skel-menu-btn{width:44px;height:44px;border-radius:50%;display:block}
+.skel-search{height:42px;border-radius:8px}
+.skel-tenant-item{animation:none}
+/* Treino: rótulo + campo nas alturas reais do formulário */
+.skel-field-wrap{display:grid;gap:5px}
+.skel-w-label{width:150px;height:12px}
+.skel-input{height:44px;border-radius:9px}
+.skel-textarea-6{height:152px;border-radius:9px}
+.skel-textarea-3{height:87px;border-radius:9px}
+.skel-fixed-rules{display:grid;gap:7px}
+.skel-action-btn{width:168px;height:44px;border-radius:10px}
+.skel-w-test-title{width:132px;height:18px;margin-bottom:6px}
+.skel-test-p{height:12px;margin-bottom:7px}
+.skel-test-field{margin-top:12px}
+/* Escuro grafite quente (sem azul) também no shimmer */
+html[data-theme="dark"] .skeleton{background-image:linear-gradient(100deg,#37312a 40%,#4a4237 50%,#37312a 60%)}
+@media (prefers-reduced-motion:reduce){
+  .skeleton{animation:none}
+}

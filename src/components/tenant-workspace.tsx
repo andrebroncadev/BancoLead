@@ -763,7 +763,7 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
             <button className="tenant-menu-btn" type="button" aria-label={`Opções de ${tenant.name}`} aria-haspopup="menu" aria-expanded={menuId===tenant.id} onClick={(e)=>openMenu(tenant,e.currentTarget)}>⋯</button>
           </span>
         </article></div>;})}
-        {visible.length>renderCount&&<div ref={sentinelRef} className="list-sentinel" aria-hidden="true"><div className="skeleton skeleton-row"/></div>}
+        {visible.length>renderCount&&<div ref={sentinelRef} className="list-sentinel swipe-wrap" aria-hidden="true"><article className="tenant-item skel-tenant-item"><span className="tenant-select"><span className="tenant-avatar skeleton skel-avatar"/><span className="tenant-summary skel-summary"><span className="skeleton skel-line skel-w-name"/><span className="skeleton skel-line skel-w-sub"/></span></span><span className="tenant-bot-control"><span className="skeleton skel-switch"/><span className="skeleton skel-line skel-w-bot-label"/></span><span className="tenant-menu-wrap"><span className="skeleton skel-menu-btn"/></span></article></div>}
         {showAlpha&&<>
           <nav className={`lead-alpha-rail${alphaVisible?"":" is-hidden"}${overlayOpen?" is-behind":""}`} aria-label="Índice de leads por letra" aria-hidden={overlayOpen||undefined}
             onPointerDown={e=>{if(overlayOpen)return;alphaDragRef.current=true;setAlphaVisible(true);(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);const l=alphaFromPointer(e);setAlphaBubble(l);jumpToLetter(l,true);}}
