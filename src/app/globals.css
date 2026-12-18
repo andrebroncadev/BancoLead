@@ -702,3 +702,90 @@ html[data-theme="dark"] .nav-ball{color:var(--theme-gold)}
 @media (prefers-reduced-motion:reduce){
   .bottom-nav,.bottom-nav .nav,.nav-ball,.lead-alpha-bubble{transition:none}
 }
+
+/* ===== Campos globais + modal focal + calendário grande =====
+ * Bloco final: padroniza todo campo do app (login, cadastro manual,
+ * formulários do lead, busca, treino) sem mexer na identidade aprovada
+ * nem nos scrims/menus/spring existentes — só acrescenta o blur focal. */
+input:not([type]),input[type="text"],input[type="email"],input[type="tel"],input[type="number"],input[type="search"],input[type="date"],input[type="time"],input[type="password"],input[type="url"],select,textarea{
+  min-height:48px;width:100%;max-width:100%;box-sizing:border-box;
+  border:1px solid var(--theme-line);border-radius:10px;
+  background:var(--theme-surface);color:var(--theme-text);
+  padding:11px 13px;font-size:15px;line-height:1.35;outline:none;
+  transition:border-color .16s ease,box-shadow .16s ease;
+}
+html[data-theme="dark"] input:not([type]),html[data-theme="dark"] input[type="text"],html[data-theme="dark"] input[type="email"],html[data-theme="dark"] input[type="tel"],html[data-theme="dark"] input[type="number"],html[data-theme="dark"] input[type="search"],html[data-theme="dark"] input[type="date"],html[data-theme="dark"] input[type="time"],html[data-theme="dark"] input[type="password"],html[data-theme="dark"] input[type="url"],html[data-theme="dark"] select,html[data-theme="dark"] textarea{background:#25272a}
+input:not([type]):focus,input[type="text"]:focus,input[type="email"]:focus,input[type="tel"]:focus,input[type="number"]:focus,input[type="search"]:focus,input[type="date"]:focus,input[type="time"]:focus,input[type="password"]:focus,input[type="url"]:focus,select:focus,textarea:focus{
+  border-color:var(--theme-gold);box-shadow:0 0 0 3px rgba(180,147,80,.22);
+}
+input::placeholder,textarea::placeholder{color:var(--theme-muted);opacity:.75}
+input[type="date"],input[type="time"]{min-height:54px;cursor:pointer}
+input[type="date"]::-webkit-calendar-picker-indicator,input[type="time"]::-webkit-calendar-picker-indicator{opacity:.55;cursor:pointer}
+select{
+  appearance:none;-webkit-appearance:none;padding-right:42px;cursor:pointer;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='9' viewBox='0 0 14 9'%3E%3Cpath d='M1.5 1.5 7 7l5.5-5.5' fill='none' stroke='%23b49350' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;background-position:right 14px center;
+}
+textarea{resize:vertical}
+input[type="checkbox"],input[type="radio"],input[type="range"]{accent-color:var(--theme-navy)}
+html[data-theme="dark"] input[type="checkbox"],html[data-theme="dark"] input[type="radio"],html[data-theme="dark"] input[type="range"]{accent-color:var(--theme-gold)}
+input[type="file"]{min-height:48px;width:100%;max-width:100%;box-sizing:border-box;border:1px solid var(--theme-line);border-radius:10px;background:var(--theme-surface);color:var(--theme-text);padding:7px 10px;font-size:14px}
+html[data-theme="dark"] input[type="file"]{background:#25272a}
+input[type="file"]::file-selector-button{min-height:36px;border:1px solid #e5dac0;border-radius:8px;background:var(--theme-surface-2);color:var(--theme-navy);font-weight:700;padding:7px 13px;margin-right:10px;cursor:pointer}
+html[data-theme="dark"] input[type="file"]::file-selector-button{border-color:var(--theme-line);color:var(--theme-gold)}
+@media(max-width:700px){
+  input:not([type]),input[type="text"],input[type="email"],input[type="tel"],input[type="number"],input[type="search"],input[type="date"],input[type="time"],input[type="password"],input[type="url"],select,textarea{font-size:16px}
+}
+
+/* Modal focal: fundo navy translúcido com blur e entrada fade+scale.
+ * O fechamento (.closing) e os scrims/menus existentes seguem como
+ * estavam; aqui só entra o blur onde cabe. */
+.lead-modal-backdrop{background:rgba(16,32,55,.55);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.lead-modal{animation:bl-focal-in .2s ease-out}
+.lead-modal:focus,.lead-fab-form:focus{outline:none}
+.menu-scrim{-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+@keyframes bl-focal-in{from{opacity:0;transform:scale(.97)}to{opacity:1;transform:none}}
+
+/* Calendário grande (DateModal) */
+.blcal-backdrop{position:fixed;inset:0;z-index:200;display:flex;align-items:flex-end;justify-content:center;background:rgba(16,32,55,.55);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);animation:ux-fade .2s ease-out}
+.blcal-panel{width:min(480px,100vw);max-height:94dvh;overflow:auto;background:var(--theme-surface);color:var(--theme-text);border-radius:20px 20px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom,0px));box-shadow:0 24px 60px rgba(10,25,45,.35);animation:bl-focal-in .2s ease-out;touch-action:pan-y;outline:none}
+@media(min-width:701px){.blcal-backdrop{align-items:center;padding:22px}.blcal-panel{border-radius:20px}}
+.blcal-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}
+.blcal-head strong{font:800 18px Manrope,sans-serif;color:var(--theme-navy)}
+html[data-theme="dark"] .blcal-head strong{color:var(--theme-text)}
+.blcal-x{width:44px;height:44px;flex:0 0 44px;border:1px solid var(--theme-line);border-radius:999px;background:var(--theme-surface);color:var(--theme-text);font-size:20px;line-height:1;cursor:pointer}
+.blcal-chips{display:flex;align-items:stretch;gap:8px;margin-bottom:12px}
+.blcal-chip{flex:1;min-height:54px;display:grid;gap:2px;align-content:center;text-align:left;border:1px solid var(--theme-line);border-radius:12px;background:var(--theme-surface-2);color:var(--theme-text);padding:8px 12px;cursor:pointer}
+.blcal-chip small{font-size:10px;font-weight:800;letter-spacing:.8px;text-transform:uppercase;color:var(--theme-gold)}
+.blcal-chip span{font:800 16px Manrope,sans-serif}
+.blcal-chip.is-active{border-color:var(--theme-gold);box-shadow:0 0 0 3px rgba(180,147,80,.22);background:var(--theme-surface)}
+.blcal-arrow{align-self:center;color:var(--theme-gold);font-weight:800}
+.blcal-nav{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.blcal-month{font:800 17px Manrope,sans-serif;text-transform:capitalize;color:var(--theme-navy)}
+html[data-theme="dark"] .blcal-month{color:var(--theme-text)}
+.blcal-nav-btn{width:48px;height:48px;flex:0 0 48px;border:1px solid var(--theme-line);border-radius:999px;background:var(--theme-surface);color:var(--theme-navy);font-size:26px;line-height:1;cursor:pointer}
+html[data-theme="dark"] .blcal-nav-btn{color:var(--theme-gold)}
+.blcal-nav-btn:active,.blcal-x:active{transform:scale(.94)}
+.blcal-dow{display:grid;grid-template-columns:repeat(7,1fr);margin-top:6px}
+.blcal-dow span{text-align:center;font-size:11px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;color:var(--theme-muted);padding:6px 0}
+.blcal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:3px}
+.blcal-day{position:relative;min-height:54px;border:0;border-radius:12px;background:transparent;color:var(--theme-text);font:600 16px 'DM Sans',sans-serif;display:grid;place-content:center;gap:0;cursor:pointer;padding:4px 0}
+.blcal-day small{font-size:9px;font-weight:800;letter-spacing:.5px;color:var(--theme-gold);line-height:1.1}
+.blcal-day.is-out{opacity:.32}
+.blcal-day.is-range{background:var(--theme-surface-2);border-radius:6px}
+.blcal-day.is-today{box-shadow:inset 0 0 0 2px var(--theme-gold)}
+.blcal-day.is-endpoint{background:var(--theme-navy);color:#fff;opacity:1}
+.blcal-day.is-endpoint small{color:#e8dcc0}
+html[data-theme="dark"] .blcal-day.is-endpoint{background:var(--theme-gold);color:#1a1a1a}
+html[data-theme="dark"] .blcal-day.is-endpoint small{color:#1a1a1a}
+.blcal-day.is-cursor{outline:2px solid var(--theme-gold);outline-offset:-2px}
+.blcal-day:active{transform:scale(.95)}
+.blcal-actions{display:flex;gap:9px;margin-top:14px}
+.blcal-btn{min-height:52px;border-radius:12px;font-size:15px;font-weight:800;cursor:pointer;padding:0 18px}
+.blcal-btn.ghost{border:1px solid var(--theme-line);background:var(--theme-surface);color:var(--theme-muted)}
+.blcal-btn.primary{flex:1;border:0;background:var(--theme-navy);color:#fff}
+.blcal-btn.primary:active{background:var(--theme-navy-2)}
+@media (prefers-reduced-motion:reduce){
+  .lead-modal,.blcal-backdrop,.blcal-panel{animation:none}
+  .blcal-day:active,.blcal-nav-btn:active,.blcal-x:active{transform:none}
+}
