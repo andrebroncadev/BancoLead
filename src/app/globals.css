@@ -900,3 +900,14 @@ html[data-theme="dark"] .skeleton{background-image:linear-gradient(100deg,var(--
  .btn,.primary-button{min-height:52px}
  .bottom-nav .nav{min-height:56px}
 }
+
+/* Responsividade (2026-12-18): menu ⋯ abrindo para cima não pode herdar o top
+   da versão absoluta (top+bottom espremiam o menu fora da tela); campos em
+   2 colunas não podem estourar pela largura mínima dos inputs; cabeçalho do
+   Info quebra em telas estreitas; faixa intermediária sem 2 colunas apertadas. */
+.tenant-menu.tenant-menu-fixed{top:auto}
+.field-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.field{min-width:0}
+.field input,.field select,.field textarea{min-width:0}
+@media(max-width:430px){.info-head{flex-wrap:wrap}}
+@media(min-width:701px) and (max-width:1023px){.tenant-list{grid-template-columns:repeat(auto-fill,minmax(min(380px,100%),1fr))}}
