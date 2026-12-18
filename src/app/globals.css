@@ -454,3 +454,41 @@ html[data-theme="dark"]{--theme-navy:#2e5379;--theme-navy-2:#3a648c}
 @media (prefers-reduced-motion:reduce){
   .tenant-menu.tenant-menu-fixed,.tenant-menu.tenant-menu-fixed>*,.profile-menu{animation:none}
 }
+
+/* ===== Login Bronca (2026-12-18): arte própria Juquehy, cartão translúcido ===== */
+.bronca-login{min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:22px 16px;box-sizing:border-box;background:linear-gradient(180deg,#f6a97c 0%,#e8836b 26%,#7d9b8a 52%,#17475c 78%,#10283d 100%);background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%201440%20900%27%20preserveAspectRatio%3D%27xMidYMax%20slice%27%3E%3Ccircle%20cx%3D%271080%27%20cy%3D%27300%27%20r%3D%27120%27%20fill%3D%27%23f7c65c%27%20opacity%3D%27.55%27%2F%3E%3Ccircle%20cx%3D%271080%27%20cy%3D%27300%27%20r%3D%2778%27%20fill%3D%27%23f9d976%27%2F%3E%3Cpath%20d%3D%27M0%20560%20Q%20260%20430%20520%20540%20T%201040%20520%20T%201440%20470%20V900%20H0%20Z%27%20fill%3D%27%232e6f5e%27%20opacity%3D%27.75%27%2F%3E%3Cpath%20d%3D%27M0%20650%20Q%20320%20540%20640%20640%20T%201440%20600%20V900%20H0%20Z%27%20fill%3D%27%2317475c%27%20opacity%3D%27.88%27%2F%3E%3Cpath%20d%3D%27M0%20760%20Q%20360%20680%20720%20750%20T%201440%20720%20V900%20H0%20Z%27%20fill%3D%27%2310283d%27%2F%3E%3Cpath%20d%3D%27M120%20900%20Q%20420%20720%20700%20700%20T%201180%20560%27%20fill%3D%27none%27%20stroke%3D%27%23f3e5c3%27%20stroke-width%3D%2710%27%20stroke-linecap%3D%27round%27%20opacity%3D%27.5%27%2F%3E%3Cpath%20d%3D%27M0%20845%20Q%20240%20810%20480%20845%20T%20960%20845%20T%201440%20845%27%20fill%3D%27none%27%20stroke%3D%27%237fc4b5%27%20stroke-width%3D%276%27%20opacity%3D%27.45%27%2F%3E%3C%2Fsvg%3E"),linear-gradient(180deg,#f6a97c 0%,#e8836b 26%,#7d9b8a 52%,#17475c 78%,#10283d 100%);background-size:cover;background-position:center bottom}
+.bronca-card{width:min(100%,420px);box-sizing:border-box;padding:30px 26px 22px;border-radius:24px;background:rgba(255,252,244,.84);-webkit-backdrop-filter:blur(18px) saturate(1.2);backdrop-filter:blur(18px) saturate(1.2);border:1px solid rgba(255,255,255,.55);box-shadow:0 24px 60px rgba(16,40,61,.35),0 4px 14px rgba(16,40,61,.22);color:#17324f;animation:bronca-in .55s cubic-bezier(.22,1.36,.36,1) both}
+@keyframes bronca-in{from{opacity:0;transform:translateY(16px) scale(.98)}to{opacity:1;transform:none}}
+.bronca-brand{display:flex;align-items:center;gap:10px;justify-content:center;text-align:center}
+.bronca-brand .mark{width:42px;height:42px;display:grid;place-items:center;border-radius:13px;background:#17324f;color:#f3e5c3;font:800 23px/1 system-ui,sans-serif}
+.bronca-brand b{font:800 24px/1.1 system-ui,sans-serif;letter-spacing:-.5px}
+.bronca-brand small{display:block;margin-top:3px;font:800 9px system-ui,sans-serif;letter-spacing:1.8px;color:#8a6d2f}
+.bronca-sub{text-align:center;margin:14px 0 20px;font-size:13.5px;line-height:1.55;color:#43536b}
+.soc-btn{width:100%;min-height:54px;display:flex;align-items:center;justify-content:center;gap:10px;border-radius:14px;font:700 15px system-ui,sans-serif;cursor:pointer;margin-top:10px;transition:transform .18s cubic-bezier(.22,1.36,.36,1),box-shadow .18s}
+.soc-btn:active{transform:scale(.975)}
+.soc-btn svg{width:20px;height:20px;flex:0 0 auto}
+.soc-apple{background:#fff;color:#111;border:1px solid rgba(23,50,79,.14);box-shadow:0 6px 18px rgba(16,40,61,.16)}
+.soc-google{background:transparent;color:#17324f;border:1.5px solid rgba(23,50,79,.45)}
+.bronca-email-toggle{display:block;margin:16px auto 2px;border:0;background:transparent;color:#17324f;font:700 14px system-ui,sans-serif;cursor:pointer;padding:10px 14px;min-height:44px}
+.bronca-email-toggle:hover{text-decoration:underline}
+.bronca-form-wrap{overflow:hidden;max-height:0;opacity:0;transition:max-height .45s cubic-bezier(.22,.9,.28,1),opacity .3s}
+.bronca-form-wrap.open{max-height:460px;opacity:1}
+.bronca-legal{display:flex;gap:8px;justify-content:center;align-items:center;margin-top:18px;font-size:12px;color:#5a6a80}
+.bronca-legal button{border:0;background:transparent;color:inherit;font:600 12px system-ui,sans-serif;cursor:pointer;padding:8px 4px;min-height:36px;text-decoration:underline;text-underline-offset:3px}
+.bronca-note{text-align:center;margin:10px 0 0;font-size:11.5px;color:#5a6a80}
+.bronca-feedback{min-height:18px;margin:10px 0 0;text-align:center;font-size:12.5px;color:#43536b}
+.bronca-feedback.error{color:#b3261e}.bronca-feedback.success{color:#26734d}
+.bronca-legal-modal{position:fixed;inset:0;z-index:10000;display:flex;align-items:flex-end;justify-content:center;background:rgba(16,40,61,.55);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);padding:14px;box-sizing:border-box}
+.bronca-legal-panel{width:min(100%,560px);max-height:84dvh;overflow:auto;background:#fffefa;color:#28292d;border-radius:20px;padding:26px 24px;box-shadow:0 24px 60px rgba(0,0,0,.35);animation:bronca-in .4s cubic-bezier(.22,1.36,.36,1) both}
+.bronca-legal-panel h2{margin:0 0 4px;font:800 20px system-ui,sans-serif;color:#17324f}
+.bronca-legal-panel h3{margin:18px 0 4px;font:800 14px system-ui,sans-serif;color:#17324f}
+.bronca-legal-panel p,.bronca-legal-panel li{font-size:13.5px;line-height:1.65;color:#3d4654}
+.bronca-legal-close{width:100%;min-height:48px;margin-top:20px;border:0;border-radius:12px;background:#17324f;color:#fff;font:700 14px system-ui,sans-serif;cursor:pointer}
+html[data-theme="dark"] .bronca-card{background:rgba(16,34,52,.78);border-color:rgba(243,229,195,.28);color:#f4f1e8}
+html[data-theme="dark"] .bronca-sub,html[data-theme="dark"] .bronca-legal,html[data-theme="dark"] .bronca-note,html[data-theme="dark"] .bronca-feedback{color:#cfd6df}
+html[data-theme="dark"] .soc-google{color:#f4f1e8;border-color:rgba(244,241,232,.55)}
+html[data-theme="dark"] .bronca-email-toggle{color:#f3e5c3}
+html[data-theme="dark"] .bronca-legal-panel{background:#1d2c3f;color:#f4f1e8}
+html[data-theme="dark"] .bronca-legal-panel h2,html[data-theme="dark"] .bronca-legal-panel h3{color:#f3e5c3}
+html[data-theme="dark"] .bronca-legal-panel p,html[data-theme="dark"] .bronca-legal-panel li{color:#d8dee6}
+@media(prefers-reduced-motion:reduce){.bronca-card,.bronca-legal-panel{animation:none}.bronca-form-wrap,.soc-btn{transition:none}}
