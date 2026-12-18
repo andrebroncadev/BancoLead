@@ -878,3 +878,21 @@ html[data-theme="dark"] .skeleton{background-image:linear-gradient(100deg,#37312
 @media (prefers-reduced-motion:reduce){
   .skeleton{animation:none}
 }
+
+/* Fitts celular (Andre 18/12): área de clique grande.
+ * Barrinha A-Z: visual igual (pontinhos na borda), faixa de toque
+ * invisível de 48px — fácil de acertar com o polegar, sem sobrepor
+ * cards/menu (z-index continua atrás de tudo). */
+.lead-alpha-rail{width:48px;justify-content:flex-end;padding-right:9px}
+.lead-alpha-bubble{right:56px}
+@media (max-width:760px){
+ .tenant-menu-btn{width:52px;height:52px}
+ .wa-btn{min-height:52px;padding:12px 18px}
+ .lead-modal-close{width:52px;height:52px}
+ .bot-switch{padding:10px 8px;min-height:52px}
+ .tenant-search input[type="search"]{min-height:56px;font-size:16px}
+ .tenant-menu button{min-height:52px}
+ .profile-menu button{min-height:52px}
+ .btn,.primary-button{min-height:52px}
+ .bottom-nav .nav{min-height:56px}
+}
