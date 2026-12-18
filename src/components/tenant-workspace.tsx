@@ -691,6 +691,7 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
   },[visible.map(t=>t.id).join(",")]);
   const showAlpha=visible.length>=8&&alphaLetters.length>1;
   const [alphaBubble,setAlphaBubble]=useState("");
+  const [alphaMark,setAlphaMark]=useState("");
   const alphaDragRef=useRef(false);
   /* Mecânica definida pelo Andre (18/12): barrinha fixa com pontinhos,
    * sem letras, sem crescer/diminuir. Tocou em outra coisa, ela some;
@@ -702,7 +703,7 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
     const onDown=(e:PointerEvent)=>{
       const t=e.target as HTMLElement|null;
       setAlphaVisible(!!t?.closest(".lead-alpha-rail"));
-      if(!t?.closest(".lead-alpha-rail")&&!alphaDragRef.current)setAlphaBubble("");
+      if(!t?.closest(".lead-alpha-rail")&&!alphaDragRef.current){setAlphaBubble("");setAlphaMark("");}
     };
     document.addEventListener("pointerdown",onDown,true);
     return ()=>document.removeEventListener("pointerdown",onDown,true);
@@ -711,6 +712,16 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
     const idx=visible.findIndex(t=>leadInitial(t.name)===letter);
     if(idx<0)return;
     const tenant=visible[idx];
+    /* Sem pula-pula: se algum lead da letra já está visível na tela,
+     * só marca — não rola. Só desce/sobe se nenhum estiver aparecendo. */
+    const anyVisible=visible.some(t=>{
+      if(leadInitial(t.name)!==letter)return false;
+      const el=document.getElementById(`lead-card-${t.id}`);
+      if(!el)return false;
+      const r=el.getBoundingClientRect();
+      return r.bottom>70&&r.top<window.innerHeight-90;
+    });
+    if(anyVisible)return;
     const scroll=()=>{
       document.getElementById(`lead-card-${tenant.id}`)?.scrollIntoView({block:"start",behavior:smooth&&!reducedMotion()?"smooth":"auto"});
     };
@@ -743,7 +754,7 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
           const activity=relativeActivity(tenant.lastActivityAt);
           const dxNow=swipeDx?.id===tenant.id?swipeDx.dx:(swipeOpen?.id===tenant.id?swipeOpen.dir*92:0);
           const swipeIsOpen=swipeOpen?.id===tenant.id;
-          return <div id={`lead-card-${tenant.id}`} data-letter={leadInitial(tenant.name)} className={`swipe-wrap${dxNow>10?" show-finish":""}${dxNow<-10?" show-wa":""}${swipeIsOpen?" is-open":""}${exitingId===tenant.id?" is-exiting":""}${alphaBubble&&leadInitial(tenant.name)===alphaBubble?" is-alpha-preselected":""}`} key={tenant.id}>
+          return <div id={`lead-card-${tenant.id}`} data-letter={leadInitial(tenant.name)} className={`swipe-wrap${dxNow>10?" show-finish":""}${dxNow<-10?" show-wa":""}${swipeIsOpen?" is-open":""}${exitingId===tenant.id?" is-exiting":""}${alphaMark&&leadInitial(tenant.name)===alphaMark?" is-alpha-preselected":""}`} key={tenant.id}>
           <button type="button" className="swipe-bg swipe-bg-finish" tabIndex={swipeIsOpen&&swipeOpen.dir===1?0:-1} aria-hidden={!(swipeIsOpen&&swipeOpen.dir===1)} aria-label={tenant.finished?`Reabrir pedido de ${tenant.name}`:`Finalizar pedido de ${tenant.name}`} onClick={()=>runSwipeAction(tenant,wa,1)}>{tenant.finished?<><IconReopen/>Reabrir</>:<><IconCheck/>Finalizar</>}</button>
           <button type="button" className="swipe-bg swipe-bg-wa" tabIndex={swipeIsOpen&&swipeOpen.dir===-1?0:-1} aria-hidden={!(swipeIsOpen&&swipeOpen.dir===-1)} aria-label={`Conversar com ${tenant.name} no WhatsApp`} onClick={()=>runSwipeAction(tenant,wa,-1)}><IconWhatsApp/>WhatsApp</button>
           <article className={selectedId===tenant.id?"tenant-item active":"tenant-item"}
@@ -767,8 +778,8 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
         {visible.length>renderCount&&<div ref={sentinelRef} className="list-sentinel swipe-wrap" aria-hidden="true"><article className="tenant-item skel-tenant-item"><span className="tenant-select"><span className="tenant-avatar skeleton skel-avatar"/><span className="tenant-summary skel-summary"><span className="skeleton skel-line skel-w-name"/><span className="skeleton skel-line skel-w-sub"/></span></span><span className="tenant-bot-control"><span className="skeleton skel-switch"/><span className="skeleton skel-line skel-w-bot-label"/></span><span className="tenant-menu-wrap"><span className="skeleton skel-menu-btn"/></span></article></div>}
         {showAlpha&&<>
           <nav className={`lead-alpha-rail${alphaVisible?"":" is-hidden"}${overlayOpen?" is-behind":""}`} aria-label="Índice de leads por letra" aria-hidden={overlayOpen||undefined}
-            onPointerDown={e=>{if(overlayOpen)return;alphaDragRef.current=true;setAlphaVisible(true);(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);const l=alphaFromPointer(e);setAlphaBubble(l);jumpToLetter(l,true);}}
-            onPointerMove={e=>{if(!alphaDragRef.current)return;const l=alphaFromPointer(e);if(l!==alphaBubble){setAlphaBubble(l);jumpToLetter(l,false);haptic(4);}}}
+            onPointerDown={e=>{if(overlayOpen)return;alphaDragRef.current=true;setAlphaVisible(true);(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);const l=alphaFromPointer(e);setAlphaBubble(l);setAlphaMark(l);jumpToLetter(l,true);}}
+            onPointerMove={e=>{if(!alphaDragRef.current)return;const l=alphaFromPointer(e);if(l!==alphaBubble){setAlphaBubble(l);setAlphaMark(l);jumpToLetter(l,false);haptic(4);}}}
             onPointerUp={()=>{alphaDragRef.current=false;window.setTimeout(()=>setAlphaBubble(""),300);}}
             onPointerCancel={()=>{alphaDragRef.current=false;setAlphaBubble("");}}>
             <span className="lead-alpha-track" aria-hidden="true">{alphaLetters.map(l=><span key={l} className={`lead-alpha-dot${alphaBubble===l?" is-current":""}`}/>)}</span>
