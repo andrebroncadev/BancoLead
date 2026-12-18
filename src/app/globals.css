@@ -100,7 +100,7 @@
  * com as variáveis --theme-* do BI e a mesma chave 'bronca-unified-theme'. */
 :root{color-scheme:light;--theme-bg:#f7f5ef;--theme-surface:#fffefa;--theme-surface-2:#f3ecdc;--theme-surface-3:#e8dcc0;--theme-text:#252a31;--theme-muted:#77756f;--theme-line:#e8e1d3;--theme-navy:#17345b;--theme-navy-2:#244a76;--theme-gold:#b49350;--theme-red:#b52332;--theme-green:#26744b;
 --bg:var(--theme-bg);--surface:var(--theme-surface);--surface2:var(--theme-surface-2);--text:var(--theme-text);--muted:var(--theme-muted);--line:var(--theme-line);--navy:var(--theme-navy);--navy2:var(--theme-navy-2);--gold:var(--theme-gold);--red:var(--theme-red);--green:var(--theme-green)}
-html[data-theme="dark"]{color-scheme:dark;--theme-bg:#222326;--theme-surface:#2d2f33;--theme-surface-2:#383a3f;--theme-surface-3:#484a4f;--theme-text:#f4f1e8;--theme-muted:#b8b5ad;--theme-line:#4b4c50;--theme-navy:#294b6d;--theme-navy-2:#35597e;--theme-gold:#d2b46b;--theme-red:#d94a57;--theme-green:#3b9a68}
+html[data-theme="dark"]{color-scheme:dark;--theme-bg:#211d19;--theme-surface:#2b2620;--theme-surface-2:#37312a;--theme-surface-3:#4a4237;--theme-text:#f4f1e8;--theme-muted:#b8b5ad;--theme-line:#4e463c;--theme-navy:#54452e;--theme-navy-2:#665536;--theme-gold:#d2b46b;--theme-red:#d94a57;--theme-green:#3b9a68}
 body{background:var(--theme-bg);color:var(--theme-text)}
 .main{margin-left:0;padding-bottom:96px}
 .content{max-width:1100px;padding:22px 18px 10px}
@@ -156,7 +156,7 @@ html[data-theme="dark"] .tenant-avatar{background:var(--theme-surface-2);color:v
 .lead-modal-backdrop{z-index:80}
 .field>span,.amenities-field>span,.lead-form-grid label,.ia-test-label,.amenities-grid label{color:var(--theme-muted)}
 .field input,.field select,.field textarea,.toolbar input,.lead-form-grid input,.lead-form-grid textarea,.ia-test-label textarea{background:var(--theme-surface);color:var(--theme-text);border-color:var(--theme-line)}
-html[data-theme="dark"] .field input,html[data-theme="dark"] .field select,html[data-theme="dark"] .field textarea,html[data-theme="dark"] .toolbar input,html[data-theme="dark"] .lead-form-grid input,html[data-theme="dark"] .lead-form-grid textarea,html[data-theme="dark"] .ia-test-label textarea{background:#25272a}
+html[data-theme="dark"] .field input,html[data-theme="dark"] .field select,html[data-theme="dark"] .field textarea,html[data-theme="dark"] .toolbar input,html[data-theme="dark"] .lead-form-grid input,html[data-theme="dark"] .lead-form-grid textarea,html[data-theme="dark"] .ia-test-label textarea{background:#26221d}
 .field input:focus,.field textarea:focus,.toolbar input:focus,.lead-form-grid input:focus,.lead-form-grid textarea:focus,.ia-test-label textarea:focus{border-color:var(--theme-gold);box-shadow:0 0 0 3px rgba(180,147,80,.18);outline:none}
 .form-section-title>span{background:var(--theme-surface-2);color:var(--theme-gold)}
 .form-section-title strong{color:var(--theme-navy)}
@@ -192,7 +192,7 @@ html[data-theme="dark"] .login-title{color:var(--theme-text)}
 .login-sub{font-size:13px;color:var(--theme-muted);margin:7px 0 20px}
 .login-label{display:block;font-size:12px;font-weight:700;color:var(--theme-muted);margin:14px 0 6px}
 .login-input{width:100%;border:1px solid var(--theme-line);border-radius:10px;padding:12px;font-size:15px;background:var(--theme-surface);color:var(--theme-text);outline:none}
-html[data-theme="dark"] .login-input{background:#25272a}
+html[data-theme="dark"] .login-input{background:#26221d}
 .login-input:focus{border-color:var(--theme-gold);box-shadow:0 0 0 3px rgba(180,147,80,.18)}
 .login-error{font-size:13px;color:var(--theme-red);margin:14px 0 0}
 .login-btn{width:100%;margin-top:22px;min-height:47px;font-size:14px}
@@ -290,7 +290,7 @@ html[data-theme="dark"] .fab-new{background:var(--theme-gold,#d2b46b);color:#1a1
 :root{--ux-spring:cubic-bezier(.22,1.36,.36,1);--ux-out:cubic-bezier(.22,1,.36,1)}
 /* 4. Fundo escurece com fade quando popup/menu abre; tocar fora fecha */
 .lead-modal-backdrop{animation:ux-fade .22s var(--ux-out)}
-.menu-scrim{position:fixed;inset:0;z-index:39;border:0;padding:0;background:rgba(18,28,40,.34);cursor:pointer;animation:ux-fade .2s var(--ux-out)}
+.menu-scrim{position:fixed;inset:0;z-index:39;border:0;padding:0;background:rgba(28,24,20,.34);cursor:pointer;animation:ux-fade .2s var(--ux-out)}
 .profile-scrim{z-index:44}
 .fab-scrim{z-index:34}
 @keyframes ux-fade{from{opacity:0}to{opacity:1}}
@@ -317,7 +317,7 @@ html[data-theme="dark"] .fab-new{background:var(--theme-gold,#d2b46b);color:#1a1
 .swipe-bg-wa{left:0;justify-content:flex-start;background:#dff2e3;color:#17663a}
 .swipe-bg-finish{right:0;justify-content:flex-end;background:#f3ecdc;color:var(--theme-navy)}
 html[data-theme="dark"] .swipe-bg-wa{background:#12351f;color:#7fd39a}
-html[data-theme="dark"] .swipe-bg-finish{background:#383a3f;color:var(--theme-gold)}
+html[data-theme="dark"] .swipe-bg-finish{background:#37312a;color:var(--theme-gold)}
 .swipe-wrap.show-wa .swipe-bg-wa,.swipe-wrap.show-finish .swipe-bg-finish{opacity:1}
 .swipe-wrap .tenant-item{position:relative;z-index:1;background:var(--theme-surface);touch-action:pan-y;will-change:transform}
 .swipe-wrap .tenant-item.active{background:var(--theme-surface-2)}
@@ -484,8 +484,8 @@ html[data-theme="dark"]{--theme-navy:#2e5379;--theme-navy-2:#3a648c}
 .bronca-legal-panel h3{margin:18px 0 4px;font:800 14px system-ui,sans-serif;color:#17324f}
 .bronca-legal-panel p,.bronca-legal-panel li{font-size:13.5px;line-height:1.65;color:#3d4654}
 .bronca-legal-close{width:100%;min-height:48px;margin-top:20px;border:0;border-radius:12px;background:#17324f;color:#fff;font:700 14px system-ui,sans-serif;cursor:pointer}
-html[data-theme="dark"] .bronca-card{background:rgba(16,34,52,.78);border-color:rgba(243,229,195,.28);color:#f4f1e8}
-html[data-theme="dark"] .bronca-sub,html[data-theme="dark"] .bronca-legal,html[data-theme="dark"] .bronca-note,html[data-theme="dark"] .bronca-feedback{color:#cfd6df}
+html[data-theme="dark"] .bronca-card{background:rgba(33,29,25,.78);border-color:rgba(243,229,195,.28);color:#f4f1e8}
+html[data-theme="dark"] .bronca-sub,html[data-theme="dark"] .bronca-legal,html[data-theme="dark"] .bronca-note,html[data-theme="dark"] .bronca-feedback{color:#d8d0c2}
 html[data-theme="dark"] .soc-google{color:#f4f1e8;border-color:rgba(244,241,232,.55)}
 html[data-theme="dark"] .bronca-email-toggle{color:#f3e5c3}
 html[data-theme="dark"] .bronca-legal-panel{background:#1d2c3f;color:#f4f1e8}
@@ -722,7 +722,7 @@ input:not([type]),input[type="text"],input[type="email"],input[type="tel"],input
   padding:11px 13px;font-size:15px;line-height:1.35;outline:none;
   transition:border-color .16s ease,box-shadow .16s ease;
 }
-html[data-theme="dark"] input:not([type]),html[data-theme="dark"] input[type="text"],html[data-theme="dark"] input[type="email"],html[data-theme="dark"] input[type="tel"],html[data-theme="dark"] input[type="number"],html[data-theme="dark"] input[type="search"],html[data-theme="dark"] input[type="date"],html[data-theme="dark"] input[type="time"],html[data-theme="dark"] input[type="password"],html[data-theme="dark"] input[type="url"],html[data-theme="dark"] select,html[data-theme="dark"] textarea{background:#25272a}
+html[data-theme="dark"] input:not([type]),html[data-theme="dark"] input[type="text"],html[data-theme="dark"] input[type="email"],html[data-theme="dark"] input[type="tel"],html[data-theme="dark"] input[type="number"],html[data-theme="dark"] input[type="search"],html[data-theme="dark"] input[type="date"],html[data-theme="dark"] input[type="time"],html[data-theme="dark"] input[type="password"],html[data-theme="dark"] input[type="url"],html[data-theme="dark"] select,html[data-theme="dark"] textarea{background:#26221d}
 input:not([type]):focus,input[type="text"]:focus,input[type="email"]:focus,input[type="tel"]:focus,input[type="number"]:focus,input[type="search"]:focus,input[type="date"]:focus,input[type="time"]:focus,input[type="password"]:focus,input[type="url"]:focus,select:focus,textarea:focus{
   border-color:var(--theme-gold);box-shadow:0 0 0 3px rgba(180,147,80,.22);
 }
@@ -738,7 +738,7 @@ textarea{resize:vertical}
 input[type="checkbox"],input[type="radio"],input[type="range"]{accent-color:var(--theme-navy)}
 html[data-theme="dark"] input[type="checkbox"],html[data-theme="dark"] input[type="radio"],html[data-theme="dark"] input[type="range"]{accent-color:var(--theme-gold)}
 input[type="file"]{min-height:48px;width:100%;max-width:100%;box-sizing:border-box;border:1px solid var(--theme-line);border-radius:10px;background:var(--theme-surface);color:var(--theme-text);padding:7px 10px;font-size:14px}
-html[data-theme="dark"] input[type="file"]{background:#25272a}
+html[data-theme="dark"] input[type="file"]{background:#26221d}
 input[type="file"]::file-selector-button{min-height:36px;border:1px solid #e5dac0;border-radius:8px;background:var(--theme-surface-2);color:var(--theme-navy);font-weight:700;padding:7px 13px;margin-right:10px;cursor:pointer}
 html[data-theme="dark"] input[type="file"]::file-selector-button{border-color:var(--theme-line);color:var(--theme-gold)}
 @media(max-width:700px){
@@ -748,14 +748,14 @@ html[data-theme="dark"] input[type="file"]::file-selector-button{border-color:va
 /* Modal focal: fundo navy translúcido com blur e entrada fade+scale.
  * O fechamento (.closing) e os scrims/menus existentes seguem como
  * estavam; aqui só entra o blur onde cabe. */
-.lead-modal-backdrop{background:rgba(16,32,55,.55);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.lead-modal-backdrop{background:rgba(28,24,20,.55);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
 .lead-modal{animation:bl-focal-in .2s ease-out}
 .lead-modal:focus,.lead-fab-form:focus{outline:none}
 .menu-scrim{-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
 @keyframes bl-focal-in{from{opacity:0;transform:scale(.97)}to{opacity:1;transform:none}}
 
 /* Calendário grande (DateModal) */
-.blcal-backdrop{position:fixed;inset:0;z-index:200;display:flex;align-items:flex-end;justify-content:center;background:rgba(16,32,55,.55);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);animation:ux-fade .2s ease-out}
+.blcal-backdrop{position:fixed;inset:0;z-index:200;display:flex;align-items:flex-end;justify-content:center;background:rgba(28,24,20,.55);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);animation:ux-fade .2s ease-out}
 .blcal-panel{width:min(480px,100vw);max-height:94dvh;overflow:auto;background:var(--theme-surface);color:var(--theme-text);border-radius:20px 20px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom,0px));box-shadow:0 24px 60px rgba(10,25,45,.35);animation:bl-focal-in .2s ease-out;touch-action:pan-y;outline:none}
 @media(min-width:701px){.blcal-backdrop{align-items:center;padding:22px}.blcal-panel{border-radius:20px}}
 .blcal-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}
@@ -801,7 +801,7 @@ html[data-theme="dark"] .blcal-day.is-endpoint small{color:#1a1a1a}
 /* Toast de desfazer no topo, sem cobrir a ilha inferior */
 .undo-toast{top:calc(12px + env(safe-area-inset-top,0px));bottom:auto}
 /* Info (com Logout no canto superior), modal focal igual ao resto */
-.info-backdrop{position:fixed;inset:0;z-index:85;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(18,28,40,.42);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);animation:ux-fade .2s var(--ux-out)}
+.info-backdrop{position:fixed;inset:0;z-index:85;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(28,24,20,.42);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);animation:ux-fade .2s var(--ux-out)}
 .info-modal{width:min(100%,440px);background:var(--theme-surface);border:1px solid var(--theme-line);border-radius:18px;padding:20px;box-shadow:0 24px 60px rgba(20,30,45,.32);animation:ux-pop .22s var(--ux-spring);transform-origin:top right}
 .info-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
 .info-head h2{margin:4px 0 0;font:800 22px Manrope,sans-serif;color:var(--theme-text)}
@@ -826,3 +826,23 @@ html[data-theme="dark"] .blcal-day.is-endpoint small{color:#1a1a1a}
  * WAAPI; formulário e demais modais seguem no focal. */
 .lead-modal-flip,.lead-modal-flip.closing{animation:none;transform-origin:center;will-change:transform,opacity}
 @media (prefers-reduced-motion:reduce){.lead-modal-flip{will-change:auto}}
+
+/* ===== Desktop de verdade (2026-12-18) =====
+ * No PC o BancoLead estava em tamanho de celular: conteúdo travado em
+ * 1100px e leads numa coluna só. Em tela larga usa a largura toda,
+ * leads em grade de cartões largos e modal de resumo maior. Celular
+ * continua exatamente como estava. */
+@media(min-width:1024px){
+  .content{max-width:1560px;padding:34px 44px 24px}
+  .topbar{margin-bottom:26px}
+  .heading h1{font-size:38px}
+  .tenant-list-panel{padding:24px}
+  .tenant-list{grid-template-columns:repeat(auto-fill,minmax(440px,1fr));gap:12px}
+  .tenant-item{transition:background .18s ease,transform .22s cubic-bezier(.22,1.36,.36,1),box-shadow .22s ease}
+  .tenant-item:hover{background:var(--theme-surface-2);transform:translateY(-2px);box-shadow:0 10px 24px rgba(40,32,18,.14)}
+  html[data-theme="dark"] .tenant-item:hover{box-shadow:0 10px 24px rgba(0,0,0,.4)}
+  .lead-modal{width:min(900px,92vw);padding:26px}
+  .ia-training{max-width:920px;padding:26px}
+  .tenant-search{max-width:560px}
+}
+@media(min-width:1024px) and (prefers-reduced-motion:reduce){.tenant-item{transition:none}.tenant-item:hover{transform:none}}

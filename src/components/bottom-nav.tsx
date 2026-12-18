@@ -283,7 +283,9 @@ export function BottomNav({ view, userEmail, userPhoto }: { view: "leads" | "fin
       )}
       {pendingIndex !== null && pendingIndex !== viewIndex && <div className="nav-progress" role="progressbar" aria-label="Carregando página"><span /></div>}
       <nav className={`bottom-nav${isBall ? " is-ball" : ""}`} aria-label="Navegação principal" ref={navRef}
-        onPointerDown={() => { if (!isBall) armBallTimer(); }}>
+        onPointerDown={() => { if (!isBall) armBallTimer(); }}
+        onPointerEnter={e => { if (e.pointerType !== "mouse") return; if (isBall) wakeIsland(); else window.clearTimeout(ballTimerRef.current); }}
+        onPointerLeave={e => { if (e.pointerType === "mouse" && !isBall) armBallTimer(); }}>
         {pill && <span ref={pillRef} className="nav-pill" aria-hidden="true" style={{ width: pill.w, transform: `translateX(${pill.x}px)` }} />}
         {items.map((item, index) => (
           <Link key={item.id} href={item.href} className={view === item.id ? "nav active" : "nav"}
