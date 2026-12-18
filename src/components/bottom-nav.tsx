@@ -238,6 +238,21 @@ export function BottomNav({ view, userEmail, userPhoto }: { view: "leads" | "fin
     anim.oncancel = () => { veil.remove(); commit(); };
   }
 
+  /* Atalhos da central de ferramentas: T = tema, M = menu (Perfil).
+   * Nunca enquanto digita em campo de texto/busca. */
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
+      if (e.key === "t" || e.key === "T") toggleTheme(document.querySelector<HTMLElement>(".nav-profile"));
+      else if (e.key === "m" || e.key === "M") toggleProfile();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [theme, menuOpen, menuClosing]);
+
   const initial = (userEmail || "U").trim().slice(0, 1).toUpperCase();
   const items = [
     { id: "leads", label: "Leads", icon: "◉", href: "/" },
