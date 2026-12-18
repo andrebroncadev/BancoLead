@@ -62,6 +62,15 @@ function parseAviso(regras: unknown): AvisoQualificado | undefined {
   return { texto, imovel: asString(a.imovel), em: asString(a.em) };
 }
 
+/** Vínculo com a pessoa de Acessos do BancoImob (regras.acesso_vinculo). */
+function parseAcessoVinculo(regras: unknown): { acessos: number; imoveis: number } | undefined {
+  if (!regras || typeof regras !== "object") return undefined;
+  const vinculo = (regras as Record<string, unknown>).acesso_vinculo;
+  if (!vinculo || typeof vinculo !== "object") return undefined;
+  const v = vinculo as Record<string, unknown>;
+  return { acessos: asNumber(v.acessos) ?? 0, imoveis: asNumber(v.imoveis) ?? 0 };
+}
+
 function parseWhatsappRules(regras: unknown): WhatsappInfo | undefined {
   if (!regras || typeof regras !== "object") return undefined;
   const r = regras as Record<string, unknown>;
@@ -219,6 +228,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       amenities: profile?.comodidades || {}, preferences: profile?.observacoes ?? null,
       whatsapp,
       aviso: parseAviso(profile?.regras),
+      acessoVinculo: parseAcessoVinculo(profile?.regras),
       updatedAt: profile?.updated_at ?? null,
       lastActivityAt,
       finished: profile?.status === "finalizado",

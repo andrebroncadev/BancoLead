@@ -21,6 +21,7 @@ type Tenant = {
   suites: number | null; beachDistance: number | null; amenities: Record<string, boolean>;
   preferences: string | null; whatsapp?: WhatsappInfo;
   aviso?: { texto: string; imovel: string | null; em: string | null };
+  acessoVinculo?: { acessos: number; imoveis: number };
   updatedAt: string | null;
   lastActivityAt: string | null; qualifiedFields: number; finished: boolean;
   ownerLabel?: string | null;
@@ -334,6 +335,7 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
           </div>
         </div>
         {selected.aviso&&<div className="notice aviso-qualificado" role="status">⚑ <strong>Cliente qualificado.</strong> {selected.aviso.texto}</div>}
+        {selected.acessoVinculo&&<div className="notice" role="status">◉ <strong>Vinculado a acessos no BancoImob.</strong> {selected.acessoVinculo.acessos} {selected.acessoVinculo.acessos===1?"acesso":"acessos"} · {selected.acessoVinculo.imoveis} {selected.acessoVinculo.imoveis===1?"imóvel visto":"imóveis vistos"}.</div>}
         {isWhatsapp&&<>
           <div className="qual-panel">
             <small>QUALIFICAÇÃO — WHATSAPP</small>
