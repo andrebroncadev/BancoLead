@@ -44,10 +44,10 @@ export function LeadForm() {
   return <section className="new-tenant-wrap">{open&&<button type="button" className={`menu-scrim fab-scrim${closing?" closing":""}`} aria-label="Fechar cadastro manual" onClick={closeForm}/>}<button className={`fab-new${open?" open":""}`} type="button" aria-label={open?"Fechar cadastro manual":"Cadastro manual"} title="Cadastro manual" onClick={toggleForm}><span className="fab-ico" aria-hidden="true">+</span></button>{open&&<form className={`tenant-form lead-fab-form${closing?" closing":""}`} onSubmit={submit}>
     <div className="tenant-form-section">
       <div className="form-section-title"><span>01</span><div><strong>Dados do locatário</strong><small>Quem está procurando o imóvel?</small></div></div>
-      <label className="field"><span>Nome completo *</span><input name="name" required placeholder="Nome do cliente"/></label>
+      <label className="field"><span>Nome completo *</span><input name="name" autoComplete="name" required placeholder="Nome do cliente"/></label>
       <div className="field-grid">
-        <label className="field"><span>Telefone</span><input name="phone" type="tel" placeholder="(12) 99999-9999"/></label>
-        <label className="field"><span>E-mail</span><input name="email" type="email" placeholder="cliente@email.com"/></label>
+        <label className="field"><span>Telefone</span><input name="phone" type="tel" autoComplete="tel" inputMode="tel" placeholder="(12) 99999-9999"/></label>
+        <label className="field"><span>E-mail</span><input name="email" type="email" autoComplete="email" inputMode="email" placeholder="cliente@email.com"/></label>
       </div>
       <label className="field"><span>Profissão / perfil</span><input name="title" placeholder="Empresário, executivo, família…"/></label>
     </div>
@@ -56,13 +56,13 @@ export function LeadForm() {
       <div className="form-section-title"><span>02</span><div><strong>O que procura?</strong><small>Critérios para cruzar com os imóveis do BancoImob</small></div></div>
       <label className="field"><span>Praias / bairros de interesse</span><input name="localizacoes" placeholder="Juquehy, Barra do Sahy, Camburi"/></label>
       <div className="field-grid">
-        <label className="field"><span>Orçamento máximo (R$)</span><input name="orcamento_max" type="number" min="0" placeholder="Ex.: 25000"/></label>
-        <label className="field"><span>Quantidade de hóspedes</span><input name="hospedes" type="number" min="1" placeholder="Ex.: 8"/></label>
-        <label className="field"><span>Dormitórios mínimos</span><input name="dormitorios_min" type="number" min="0" placeholder="Qualquer"/></label>
-        <label className="field"><span>Suítes mínimas</span><input name="suites_min" type="number" min="0" placeholder="Qualquer"/></label>
+        <label className="field"><span>Orçamento máximo (R$)</span><input name="orcamento_max" type="number" inputMode="decimal" min="0" placeholder="Ex.: 25000"/></label>
+        <label className="field"><span>Quantidade de hóspedes</span><input name="hospedes" type="number" inputMode="numeric" min="1" placeholder="Ex.: 8"/></label>
+        <label className="field"><span>Dormitórios mínimos</span><input name="dormitorios_min" type="number" inputMode="numeric" min="0" placeholder="Qualquer"/></label>
+        <label className="field"><span>Suítes mínimas</span><input name="suites_min" type="number" inputMode="numeric" min="0" placeholder="Qualquer"/></label>
         <label className="field"><span>Check-in</span><input name="data_checkin" type="date"/></label>
         <label className="field"><span>Check-out</span><input name="data_checkout" type="date"/></label>
-        <label className="field"><span>Distância máxima da praia (m)</span><input name="distancia_praia_max_m" type="number" min="0" placeholder="0 = pé na areia"/></label>
+        <label className="field"><span>Distância máxima da praia (m)</span><input name="distancia_praia_max_m" type="number" inputMode="numeric" min="0" placeholder="0 = pé na areia"/></label>
       </div>
       <div className="amenities-field"><span>Preferências importantes</span><div className="amenities-grid">
         <label><input type="checkbox" name="piscina"/> Piscina</label>

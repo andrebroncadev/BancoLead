@@ -1,6 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { haptic } from "@/components/elastic";
 import { getBotActive, getBotStates, setBotActive, setBotAll, setLeadFinished, updateLead, updateLeadCharacteristics } from "@/app/actions";
 import { anuncioUrl, budgetLabel, formatDateBR, formatPeriodBR, relativeActivity, stripAnnouncementLink, whatsappUrl } from "@/lib/consulta";
 
@@ -133,7 +136,22 @@ function tenantSummaryLine(tenant: Tenant): string {
   return parts.join(" · ") || "Qualificação em andamento no WhatsApp";
 }
 
+/** Busca sem acento e sem formatação: "juquehy", "ana" e "1299999"
+ * acham "Juquehy", "Ana" e "(12) 99999-…". */
+const normalizeSearch = (value: string) =>
+  value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR");
+
+/** Destaca o trecho buscado (sem acento) no nome/resumo do cartão. */
+function Highlight({ text, query }: { text: string; query: string }) {
+  const q = normalizeSearch(query.trim());
+  if (!q) return <>{text}</>;
+  const idx = normalizeSearch(text).indexOf(q);
+  if (idx < 0) return <>{text}</>;
+  return <>{text.slice(0, idx)}<mark className="search-mark">{text.slice(idx, idx + q.length)}</mark>{text.slice(idx + q.length)}</>;
+}
+
 export function TenantWorkspace({ tenants, initialRecommendations, view = "leads", isAdmin = false }: { tenants: Tenant[]; initialRecommendations: Recommendation[]; view?: "leads" | "finalizados"; isAdmin?: boolean }) {
+  const router=useRouter();
   const [selectedId,setSelectedId]=useState("");
   const [detailOpen,setDetailOpen]=useState(false);
   const [menuId,setMenuId]=useState("");
@@ -180,12 +198,17 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
   const [formClosing,setFormClosing]=useState(false);
   const closeTimerRef=useRef<number|undefined>(undefined);
   const reducedMotion=()=>window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const finishCloseDetail=()=>{
+    setDetailOpen(false);setDetailClosing(false);
+    if(Math.abs(window.scrollY-scrollBeforeDetailRef.current)>2)window.scrollTo(0,scrollBeforeDetailRef.current);
+    returnFocusRef.current?.focus({preventScroll:true});
+  };
   const closeDetail=()=>{
     if(detailClosing)return;
-    if(reducedMotion()){setDetailOpen(false);return;}
+    if(reducedMotion()){finishCloseDetail();return;}
     setDetailClosing(true);
     window.clearTimeout(closeTimerRef.current);
-    closeTimerRef.current=window.setTimeout(()=>{setDetailOpen(false);setDetailClosing(false);},185);
+    closeTimerRef.current=window.setTimeout(finishCloseDetail,185);
   };
   const closeForm=()=>{
     if(formClosing)return;
@@ -200,8 +223,15 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
   const [modalOrigin,setModalOrigin]=useState({x:"50%",y:"100%"});
   const [pulseId,setPulseId]=useState("");
   const pulse=(id:string)=>{setPulseId(id);window.setTimeout(()=>setPulseId(cur=>cur===id?"":cur),420);};
+  /* Ao fechar o popup: volta o foco para o cartão tocado e garante a
+   * mesma posição de rolagem da lista (travar/destravar o fundo não
+   * pode fazer a lista pular). */
+  const returnFocusRef=useRef<HTMLElement|null>(null);
+  const scrollBeforeDetailRef=useRef(0);
   const selectTenant=(id:string,el?:HTMLElement|null)=>{
-    if(el){const r=el.getBoundingClientRect();setModalOrigin({x:`${Math.round(((r.left+r.width/2)/window.innerWidth)*100)}%`,y:`${Math.round(((r.top+r.height/2)/window.innerHeight)*100)}%`});}
+    if(el){const r=el.getBoundingClientRect();setModalOrigin({x:`${Math.round(((r.left+r.width/2)/window.innerWidth)*100)}%`,y:`${Math.round(((r.top+r.height/2)/window.innerHeight)*100)}%`});
+      returnFocusRef.current=el.querySelector<HTMLElement>(".tenant-select");}
+    scrollBeforeDetailRef.current=window.scrollY;
     window.clearTimeout(closeTimerRef.current);setDetailClosing(false);
     setSelectedId(id);setError("");setNotice("");closeMenu();setSwipeOpen(null);setDetailOpen(true);
   };
@@ -327,7 +357,20 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
       const rank=(r:Recommendation)=>r.budgetStatus==="dentro"?0:r.budgetStatus==="acima"?2:1;
       return rank(a)-rank(b) || b.compatibility_score-a.compatibility_score;
     }),[recommendations,selectedProfileId]);
-  const visible=tenants.filter(t=>[t.name,t.phone,t.email,t.title,...t.locations].join(" ").toLocaleLowerCase("pt-BR").includes(query.toLocaleLowerCase("pt-BR")));
+  const [hiddenIds,setHiddenIds]=useState<ReadonlySet<string>>(new Set());
+  /* Depois do refresh do servidor a lista já reflete a verdade: os
+   * cartões escondidos pelo desfazer pendente voltam a ser governados
+   * pelos dados, não pelo estado local. */
+  useEffect(()=>{setHiddenIds(new Set());},[tenants]);
+  const normalizedQuery=normalizeSearch(query.trim());
+  const queryDigits=query.replace(/\D/g,"");
+  const visible=tenants.filter(t=>{
+    if(hiddenIds.has(t.id))return false;
+    if(!normalizedQuery)return true;
+    const haystack=normalizeSearch([t.name,t.phone,t.email,t.title,...t.locations].join(" "));
+    if(haystack.includes(normalizedQuery))return true;
+    return queryDigits.length>=3&&(t.phone||"").replace(/\D/g,"").includes(queryDigits);
+  });
   const isWhatsapp = selected?.source === "whatsapp" || selected?.whatsapp != null;
   const whatsapp = selected?.whatsapp;
   const conversationKey = whatsapp?.conversationKey || null;
@@ -428,7 +471,7 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
       // Relê do banco: a chavinha mostra o estado gravado, não o clique.
       const check=await getBotActive(phone).catch(()=>null);
       setBotState(prev=>({...prev,[tenant.id]:check?check.active:next}));
-      pulse(tenant.id);
+      pulse(tenant.id);haptic(8);
       setNotice(next
         ? `Bot ativado para ${tenant.name}: as próximas mensagens dele no WhatsApp serão respondidas automaticamente.`
         : `Bot pausado para ${tenant.name}: você assume a conversa.`);
@@ -460,6 +503,16 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
     document.body.style.overflow="hidden";
     return ()=>{document.body.style.overflow=prev;};
   },[overlayOpen]);
+  useEffect(()=>{
+    if(!detailOpen&&!formKind)return;
+    const onKey=(e:KeyboardEvent)=>{
+      if(e.key!=="Escape")return;
+      if(formKind)closeForm();else closeDetail();
+    };
+    window.addEventListener("keydown",onKey);
+    return ()=>window.removeEventListener("keydown",onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[detailOpen,formKind,detailClosing,formClosing]);
   useEffect(()=>{
     if(!menuId)return;
     const onKey=(e:KeyboardEvent)=>{if(e.key==="Escape")closeMenu();};
@@ -501,19 +554,59 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
         });
     setBusy(false);
     if(r.error){setError(r.error);return;}
-    closeForm();
-    window.setTimeout(()=>window.location.reload(),reducedMotion()?0:200);
+    closeForm();haptic(8);
+    setNotice(formKind==="edit"?`Lead ${tenant.name} atualizado.`:`Características de ${tenant.name} salvas.`);
+    router.refresh();
   }
 
+  /* Desfazer de verdade: finalizar/reabrir grava no servidor na hora,
+   * o cartão sai da lista sem recarregar a página (busca e rolagem
+   * ficam) e o toast oferece desfazer por 6s — desfazer grava o
+   * caminho inverso no servidor. Sem desfazer, um refresh sincroniza
+   * contagens/abas com o estado gravado. */
+  const [undoToast,setUndoToast]=useState<{tenant:Tenant,toFinished:boolean}|null>(null);
+  const undoTimerRef=useRef<number|undefined>(undefined);
+  const expireUndo=()=>{
+    setUndoToast(null);
+    router.refresh();
+    // Se o refresh não trouxer dados novos (offline), o cartão volta:
+    // a lista mostra a verdade do servidor, não um sumiço local eterno.
+    // Só os escondidos até aqui — finalizar outro lead depois não é afetado.
+    const snapshot=new Set(hiddenIds);
+    window.setTimeout(()=>setHiddenIds(prev=>{
+      const next=new Set(prev);snapshot.forEach(id=>next.delete(id));return next;
+    }),4000);
+  };
   async function toggleFinished(tenant:Tenant) {
     if(busy||exitingId)return; // trava duplo clique (menu e swipe)
     setBusy(true);setError("");closeMenu();
-    const r=await setLeadFinished(tenant.id,tenant.phone||tenant.whatsapp?.phone||"",!tenant.finished);
+    const toFinished=!tenant.finished;
+    const r=await setLeadFinished(tenant.id,tenant.phone||tenant.whatsapp?.phone||"",toFinished);
     setBusy(false);
     if(r.error){setError(r.error);return;}
-    /* Saída animada do cartão antes de recarregar com o estado gravado. */
+    haptic(12);
     setExitingId(tenant.id);setSwipeOpen(null);
-    window.setTimeout(()=>window.location.reload(),reducedMotion()?0:260);
+    window.clearTimeout(undoTimerRef.current);
+    window.setTimeout(()=>{
+      setHiddenIds(prev=>new Set(prev).add(tenant.id));
+      setExitingId("");
+      setUndoToast({tenant,toFinished});
+      undoTimerRef.current=window.setTimeout(expireUndo,6000);
+    },reducedMotion()?0:260);
+  }
+  async function undoFinished() {
+    if(!undoToast||busy)return;
+    const {tenant,toFinished}=undoToast;
+    window.clearTimeout(undoTimerRef.current);
+    setBusy(true);
+    const r=await setLeadFinished(tenant.id,tenant.phone||tenant.whatsapp?.phone||"",!toFinished);
+    setBusy(false);
+    if(r.error){setError(r.error);expireUndo();return;}
+    haptic(10);
+    setUndoToast(null);
+    setHiddenIds(prev=>{const next=new Set(prev);next.delete(tenant.id);return next;});
+    setNotice(toFinished?`Pedido de ${tenant.name} reaberto — voltou para a lista. (O bot continua como estava; ligue na chavinha se quiser.)`:`Pedido de ${tenant.name} voltou para finalizados.`);
+    router.refresh();
   }
 
   async function match(profileId:string) {
@@ -530,7 +623,7 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
     } finally {setBusy(false);setMatchBusy(false);}
   }
 
-  if(!tenants.length) return <div className="empty"><strong>{view==="finalizados"?"Nenhum pedido finalizado ainda.":"Nenhum lead ainda."}</strong><span>{view==="finalizados"?"Quando você marcar um pedido como finalizado no menu ⋯ do lead, ele vem para cá.":"Quando um cliente conversar no WhatsApp, o robô cadastra e qualifica aqui sozinho."}</span></div>;
+  if(!tenants.length) return <div className="empty"><strong>{view==="finalizados"?"Nenhum pedido finalizado ainda.":"Nenhum lead ainda."}</strong><span>{view==="finalizados"?"Quando você marcar um pedido como finalizado no menu ⋯ do lead, ele vem para cá.":"Quando um cliente conversar no WhatsApp, o robô cadastra e qualifica aqui sozinho. Para cadastrar na mão, toque no botão +."}</span>{view==="finalizados"&&<Link className="btn ghost empty-action" href="/">Ver leads</Link>}</div>;
 
   return <div className="tenant-workspace">
     <section className="tenant-list-panel">
@@ -538,7 +631,11 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
       {view!=="finalizados"&&<p className="bot-global-state">{!botStatesLoaded?"Lendo o estado do bot…":!botEligible.length?"○ Nenhum lead elegível para o bot":botAllOn?`● Bot ligado para todos os leads elegíveis (${botEligible.length})`:botOnCount?`● Bot ligado em ${botOnCount} de ${botEligible.length} conversas`:"○ Bot desligado em todas as conversas"}</p>}
       {error&&!detailOpen&&!formKind&&<div className="notice error" role="alert" key={error}>{error}</div>}
       {notice&&!detailOpen&&<div className="notice notice-ok" role="status" key={notice}><span className="notice-check" aria-hidden="true">✓</span>{notice}</div>}
-      <div className="toolbar tenant-search"><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Buscar lead, telefone ou praia…"/></div>
+      <div className="toolbar tenant-search">
+        <input type="search" inputMode="search" enterKeyHint="search" autoComplete="off" aria-label="Buscar lead, telefone ou praia" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Buscar lead, telefone ou praia…"/>
+        {query&&<button type="button" className="search-clear" aria-label="Limpar busca" onClick={()=>setQuery("")}>×</button>}
+      </div>
+      {query.trim()&&<p className="search-count" role="status">{visible.length===0?"Nenhum lead para essa busca":`${visible.length} de ${tenants.length-hiddenIds.size} lead${visible.length===1?"":"s"}`}</p>}
       <div className="tenant-list">
         {visible.slice(0,renderCount).map(tenant=>{
           const wa=whatsappUrl(tenant.phone||tenant.whatsapp?.phone);
@@ -553,7 +650,7 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
             {...swipeHandlers(tenant,wa)}>
           <button className="tenant-select" type="button" onClick={(e)=>{if(suppressClickRef.current)return;if(swipeOpen?.id===tenant.id){setSwipeOpen(null);return;}selectTenant(tenant.id,e.currentTarget.closest("article"));}}>
             <span className="tenant-avatar">{tenant.name.trim().slice(0,1).toUpperCase()}</span>
-            <span className="tenant-summary"><strong>{tenant.name}{tenant.whatsapp && tenant.whatsapp.nomeConfirmado === false ? " · nome não confirmado" : ""}{activity?` · ${activity}`:""}</strong><small>{tenantSummaryLine(tenant)}</small>{(tenant.ownerLabel||tenant.aviso)&&<span className="tenant-badges">{tenant.ownerLabel&&<span className="owner-badge">Cliente {tenant.ownerLabel}</span>}{tenant.aviso&&<span className="aviso-badge">⚑ Qualificado{tenant.aviso.imovel?` · ${tenant.aviso.imovel}`:""}</span>}</span>}</span>
+            <span className="tenant-summary"><strong><Highlight text={tenant.name} query={query}/>{tenant.whatsapp && tenant.whatsapp.nomeConfirmado === false ? " · nome não confirmado" : ""}{activity?` · ${activity}`:""}</strong><small><Highlight text={tenantSummaryLine(tenant)} query={query}/></small>{(tenant.ownerLabel||tenant.aviso)&&<span className="tenant-badges">{tenant.ownerLabel&&<span className="owner-badge">Cliente {tenant.ownerLabel}</span>}{tenant.aviso&&<span className="aviso-badge">⚑ Qualificado{tenant.aviso.imovel?` · ${tenant.aviso.imovel}`:""}</span>}</span>}</span>
           </button>
           <span className={`tenant-bot-control${pulseId===tenant.id?" ux-pulse":""}`}>
             <BotSwitch on={!!botState[tenant.id]} busy={botBusyId===tenant.id||!botStatesLoaded}
@@ -567,7 +664,7 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
           </span>
         </article></div>;})}
         {visible.length>renderCount&&<div ref={sentinelRef} className="list-sentinel" aria-hidden="true"><div className="skeleton skeleton-row"/></div>}
-        {!visible.length&&<p className="empty compact">Nenhum lead encontrado.</p>}
+        {!visible.length&&<div className="empty compact"><strong>Nenhum lead encontrado{query.trim()?` para “${query.trim()}”`:""}.</strong><span>Confira a escrita ou limpe a busca para ver todos.</span>{query&&<button type="button" className="btn ghost empty-action" onClick={()=>setQuery("")}>Limpar busca</button>}</div>}
       </div>
     </section>
 
@@ -655,15 +752,20 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
     </section>
     </div>}
 
+    {undoToast&&<div className="undo-toast" role="status">
+      <span>{undoToast.toFinished?`Pedido de ${undoToast.tenant.name} finalizado.`:`Pedido de ${undoToast.tenant.name} reaberto.`}</span>
+      <button type="button" disabled={busy} onClick={undoFinished}>Desfazer</button>
+    </div>}
+
     {formKind&&<div className={`lead-modal-backdrop${formClosing?" closing":""}`} onClick={closeForm}>
       <section className={`lead-modal lead-form-modal${formClosing?" closing":""}`} role="dialog" aria-modal="true" onClick={e=>e.stopPropagation()}>
         <button className="lead-modal-close" type="button" aria-label="Fechar" onClick={closeForm}>×</button>
         <h2>{formKind==="edit"?"Editar o lead":"Adicionar características"}</h2>
         {error&&<div className="notice error" role="alert" key={error}>{error}</div>}
         {formKind==="edit"?<div className="lead-form-grid">
-          <label>Nome<input value={String(form.name??"")} onChange={e=>setForm({...form,name:e.target.value})}/></label>
-          <label>Telefone / WhatsApp<input inputMode="tel" value={String(form.phone??"")} onChange={e=>setForm({...form,phone:e.target.value})}/></label>
-          <label>E-mail<input type="email" value={String(form.email??"")} onChange={e=>setForm({...form,email:e.target.value})}/></label>
+          <label>Nome<input autoComplete="name" value={String(form.name??"")} onChange={e=>setForm({...form,name:e.target.value})}/></label>
+          <label>Telefone / WhatsApp<input type="tel" autoComplete="tel" inputMode="tel" value={String(form.phone??"")} onChange={e=>setForm({...form,phone:e.target.value})}/></label>
+          <label>E-mail<input type="email" autoComplete="email" inputMode="email" value={String(form.email??"")} onChange={e=>setForm({...form,email:e.target.value})}/></label>
           <label className="wide">Observações<textarea rows={3} value={String(form.notes??"")} onChange={e=>setForm({...form,notes:e.target.value})}/></label>
         </div>:<div className="lead-form-grid">
           <label className="wide">Praias / localização (separadas por vírgula)<input value={String(form.locations??"")} onChange={e=>setForm({...form,locations:e.target.value})} placeholder="Juquehy, Barra do Una"/></label>

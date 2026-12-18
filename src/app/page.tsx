@@ -15,6 +15,7 @@ const AiTraining = dynamic(
 import { LeadForm } from "@/components/lead-form";
 import { TenantWorkspace } from "@/components/tenant-workspace";
 import { BottomNav } from "@/components/bottom-nav";
+import { ElasticRoot } from "@/components/elastic";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { countQualifiedFields, priceLabel, sortForConsultation } from "@/lib/consulta";
 import { ANDRE_CORRETOR_ID, isAdminEmail, ownerLabelFromEmail, parseIaTreino } from "@/lib/equipe";
@@ -288,7 +289,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   return (
     <main className="layout">
       <section className="main">
-        <div className="content">
+        <div className="content" data-elastic-content>
           <div className="topbar">
             <Link className="logo" href="/"><span className="logo-mark" aria-hidden="true">≈</span><span><b>BancoLead</b><small>LOCAÇÃO DE TEMPORADA</small></span></Link>
             
@@ -307,7 +308,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           <footer className="app-footer">BancoLead <span>·</span> {visibleTenants.length} lead{visibleTenants.length === 1 ? "" : "s"} <span>·</span> {recommendations.length} recomendaç{recommendations.length === 1 ? "ão" : "ões"} do robô <span>·</span> Catálogo do BancoImob</footer>
         </div>
       </section>
-      <LeadForm/><BottomNav view={view} userEmail={user.email || ""} userPhoto={userPhoto} />
+      <LeadForm/><ElasticRoot refreshable={view !== "minha-ia"} /><BottomNav view={view} userEmail={user.email || ""} userPhoto={userPhoto} />
     </main>
   );
 }
