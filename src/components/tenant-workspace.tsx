@@ -689,8 +689,32 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
     return [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ#"].filter(l=>present.has(l));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   },[visible.map(t=>t.id).join(",")]);
+  const showAlpha=visible.length>=8&&alphaLetters.length>1;
   const [alphaBubble,setAlphaBubble]=useState("");
   const alphaDragRef=useRef(false);
+  /* Índice sutil: em repouso é só uma fileirinha translúcida na borda;
+   * acorda ao rolar rápido ou tocar/arrastar nela e volta a dormir
+   * ~1,5s depois de parar. */
+  const [alphaAwake,setAlphaAwake]=useState(false);
+  const alphaSleepRef=useRef(0);
+  const wakeAlpha=()=>{
+    setAlphaAwake(true);
+    window.clearTimeout(alphaSleepRef.current);
+    alphaSleepRef.current=window.setTimeout(()=>{if(!alphaDragRef.current)setAlphaAwake(false);},1500);
+  };
+  useEffect(()=>{
+    if(!showAlpha)return;
+    let lastY=window.scrollY,lastT=performance.now();
+    const onScroll=()=>{
+      const now=performance.now(),y=window.scrollY;
+      const v=Math.abs(y-lastY)/Math.max(1,now-lastT);
+      lastY=y;lastT=now;
+      if(v>0.55)wakeAlpha();
+    };
+    window.addEventListener("scroll",onScroll,{passive:true});
+    return ()=>window.removeEventListener("scroll",onScroll);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[showAlpha]);
   const jumpToLetter=(letter:string,smooth:boolean)=>{
     const idx=visible.findIndex(t=>leadInitial(t.name)===letter);
     if(idx<0)return;
@@ -707,7 +731,6 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
     const ratio=Math.min(.999,Math.max(0,(e.clientY-r.top)/r.height));
     return alphaLetters[Math.floor(ratio*alphaLetters.length)]||"";
   };
-  const showAlpha=visible.length>=8&&alphaLetters.length>1;
 
   if(!tenants.length) return <div className="empty"><strong>{view==="finalizados"?"Nenhum pedido finalizado ainda.":"Nenhum lead ainda."}</strong><span>{view==="finalizados"?"Quando você marcar um pedido como finalizado no menu ⋯ do lead, ele vem para cá.":"Quando um cliente conversar no WhatsApp, o robô cadastra e qualifica aqui sozinho. Para cadastrar na mão, toque no botão +."}</span>{view==="finalizados"&&<Link className="btn ghost empty-action" href="/">Ver leads</Link>}</div>;
 
@@ -751,11 +774,11 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
         </article></div>;})}
         {visible.length>renderCount&&<div ref={sentinelRef} className="list-sentinel" aria-hidden="true"><div className="skeleton skeleton-row"/></div>}
         {showAlpha&&<>
-          <nav className="lead-alpha-rail" aria-label="Índice de leads por letra"
-            onPointerDown={e=>{alphaDragRef.current=true;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);const l=alphaFromPointer(e);setAlphaBubble(l);jumpToLetter(l,true);}}
-            onPointerMove={e=>{if(!alphaDragRef.current)return;const l=alphaFromPointer(e);if(l!==alphaBubble){setAlphaBubble(l);jumpToLetter(l,false);haptic(4);}}}
-            onPointerUp={()=>{alphaDragRef.current=false;window.setTimeout(()=>setAlphaBubble(""),350);}}
-            onPointerCancel={()=>{alphaDragRef.current=false;setAlphaBubble("");}}>
+          <nav className={`lead-alpha-rail${alphaAwake?" is-awake":""}${overlayOpen?" is-behind":""}`} aria-label="Índice de leads por letra" aria-hidden={overlayOpen||undefined}
+            onPointerDown={e=>{if(overlayOpen)return;alphaDragRef.current=true;wakeAlpha();(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);const l=alphaFromPointer(e);setAlphaBubble(l);jumpToLetter(l,true);}}
+            onPointerMove={e=>{if(!alphaDragRef.current)return;wakeAlpha();const l=alphaFromPointer(e);if(l!==alphaBubble){setAlphaBubble(l);jumpToLetter(l,false);haptic(4);}}}
+            onPointerUp={()=>{alphaDragRef.current=false;wakeAlpha();window.setTimeout(()=>setAlphaBubble(""),350);}}
+            onPointerCancel={()=>{alphaDragRef.current=false;setAlphaBubble("");wakeAlpha();}}>
             {alphaLetters.map(l=><button key={l} type="button" tabIndex={-1} aria-label={`Ir para leads com ${l}`} className={alphaBubble===l?"is-current":""} onClick={e=>{e.preventDefault();jumpToLetter(l,true);}}>{l}</button>)}
           </nav>
           <div className={`lead-alpha-bubble${alphaBubble?" show":""}`} aria-hidden="true">{alphaBubble}</div>
