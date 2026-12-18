@@ -182,9 +182,12 @@ export function BottomNav({ view, userEmail, userPhoto }: { view: "leads" | "fin
       {menuOpen && (
         <div className={`profile-menu${menuClosing ? " closing" : ""}`} role="menu">
           <div className="profile-menu-head">{userPhoto?<img className="profile-menu-photo" src={userPhoto} alt="" loading="lazy" decoding="async"/>:null}<div className="profile-menu-email">{userEmail}</div></div>
+          <div className="tools-group" role="presentation">Ferramentas</div>
           <BancoImobSsoLink>≈ BancoImob ↗</BancoImobSsoLink>
+          <a href="https://contrato-generator-bronca.vercel.app/" target="_blank" rel="noreferrer">✎ Contratos (CG) ↗</a>
+          <div className="tools-group" role="presentation">Conta</div>
           <button type="button" onClick={toggleTheme}><span className="icon-swap" key={theme} aria-hidden="true">{theme === "dark" ? "☀" : "☾"}</span>{theme === "dark" ? " Modo claro" : " Modo escuro"}</button>
-          <form action={signOut} onSubmit={() => setSigningOut(true)}><button type="submit" className="danger-text" disabled={signingOut} aria-busy={signingOut || undefined}>{signingOut ? <><span className="btn-spinner" aria-hidden="true" />Saindo…</> : "Sair ↗"}</button></form>
+          <hr className="tools-sep" /><form action={signOut} onSubmit={() => setSigningOut(true)}><button type="submit" className="danger-text" disabled={signingOut} aria-busy={signingOut || undefined}>{signingOut ? <><span className="btn-spinner" aria-hidden="true" />Saindo…</> : "Sair ↗"}</button></form>
         </div>
       )}
       {pendingIndex !== null && pendingIndex !== viewIndex && <div className="nav-progress" role="progressbar" aria-label="Carregando página"><span /></div>}

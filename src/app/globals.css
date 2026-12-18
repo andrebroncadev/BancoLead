@@ -608,3 +608,12 @@ html[data-theme="dark"] .bronca-legal-panel p,html[data-theme="dark"] .bronca-le
   .skeleton{animation:none}
   .bronca-form-wrap{transition:none}
 }
+
+/* Central de ferramentas (menu Perfil): Hick/Fitts/Jakub — grupos
+   rotulados, alvos de 48px, destrutivo isolado, press sutil. */
+.tools-group{padding:8px 12px 3px;font-size:10px;font-weight:800;letter-spacing:.09em;text-transform:uppercase;color:var(--theme-muted)}
+.tools-sep{border:0;border-top:1px solid var(--theme-line);margin:6px 4px}
+.profile-menu{min-width:248px;padding:8px}
+.profile-menu a,.profile-menu button{display:flex;align-items:center;gap:10px;min-height:48px;padding:12px;border-radius:10px;font-size:14px;transition:background .15s ease,transform .12s ease}
+.profile-menu a:active,.profile-menu button:active{transform:scale(.98)}
+@media (prefers-reduced-motion:reduce){.profile-menu a:active,.profile-menu button:active{transform:none}}
