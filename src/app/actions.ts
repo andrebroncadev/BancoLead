@@ -92,10 +92,13 @@ export async function signOut() {
  * segredo para outro projeto. */
 const WHATSAPP_CONTROL_URL = "https://bancoimob-bronca.vercel.app/api/whatsapp-control";
 
+/** Telefone brasileiro completo (55 + DDD + celular de 9 dígitos começando
+ * com 9, ou fixo de 8 começando de 2 a 5). Faltando dígito, retorna "" e a
+ * chavinha do lead fica desligada até corrigir o número. */
 function botPhone(phoneRaw: string): string {
   let phone = String(phoneRaw || "").replace(/\D/g, "");
   if (phone.length === 10 || phone.length === 11) phone = "55" + phone;
-  return phone.length >= 12 && phone.length <= 15 ? phone : "";
+  return /^55[1-9][0-9](9[0-9]{8}|[2-5][0-9]{7})$/.test(phone) ? phone : "";
 }
 
 async function botControl(path: string, init?: { method?: string; body?: unknown }) {
@@ -141,9 +144,10 @@ export async function getBotStates(phonesRaw: string[]): Promise<Record<string, 
 
 /** Ativa/pausa a IA no WhatsApp para este lead. Só quem o Andre ativar
  * aqui recebe resposta automática; conversa pessoal fica fora. */
-export async function setBotActive(phoneRaw: string, active: boolean): Promise<{ success?: boolean; error?: string }> {
+export async function setBotActive(phoneRaw: string, active: boolean): Promise<{ success?: boolean; active?: boolean; error?: string }> {
   const phone = botPhone(phoneRaw);
-  if (!phone) return { error: "Este lead não tem um telefone de WhatsApp válido cadastrado." };
+  if (!phone) return { error: "Telefone incompleto ou inválido: corrija o número do lead antes de ativar o bot." };
+  let savedActive = active;
   try {
     const { status, data } = await botControl("", {
       method: "POST",
@@ -152,11 +156,12 @@ export async function setBotActive(phoneRaw: string, active: boolean): Promise<{
     if (status !== 200) {
       return { error: typeof data.error === "string" ? data.error : "Não foi possível salvar a ativação." };
     }
+    savedActive = data.active === true;
   } catch {
     return { error: "Não consegui falar com o BancoImob para salvar a ativação. Tente de novo." };
   }
   revalidatePath("/");
-  return { success: true };
+  return { success: true, active: savedActive };
 }
 
 type SupabaseServer = Awaited<ReturnType<typeof createSupabaseServerClient>>;
@@ -326,8 +331,10 @@ export async function setLeadFinished(
   return { success: true };
 }
 
-/** Trava global do bot (todas as conversas), só admin. Estado real gravado
- * no BancoImob (linha __bot_global__); sem linha = desativado. */
+/** Trava global do bot (todas as conversas). Leitura para a equipe (a
+ * chavinha de cada lead apaga com o geral desligado); mudar é só admin.
+ * Estado real gravado no BancoImob (linha __bot_global__); sem linha =
+ * desativado. */
 export async function getBotGlobal(): Promise<{ active: boolean; error?: string }> {
   try {
     const { status, data } = await botControl("?action=global");
@@ -338,12 +345,40 @@ export async function getBotGlobal(): Promise<{ active: boolean; error?: string 
   }
 }
 
-export async function setBotGlobal(active: boolean): Promise<{ success?: boolean; active?: boolean; error?: string }> {
+export type BotAllResult = {
+  success?: boolean; active?: boolean; requested?: boolean;
+  alterados?: number; falhas?: number;
+  excluidos?: { nome: string; motivo: string }[];
+  excluidosTotal?: number; excluidosFinalizados?: number; excluidosTelefone?: number;
+  error?: string;
+};
+
+/** Chavinha geral (I/O), só admin: liga/desliga o bot de TODOS os leads de
+ * uma vez, em massa no servidor do BancoImob. Ligar ativa todos os
+ * elegíveis (não finalizados, telefone completo); desligar pausa todos e
+ * desce a trava global primeiro. */
+export async function setBotAll(active: boolean): Promise<BotAllResult> {
   try {
-    const { status, data } = await botControl("", { method: "POST", body: { action: "set-global", active } });
+    const { status, data } = await botControl("", { method: "POST", body: { action: "set-all", active } });
     if (status !== 200) return { error: typeof data.error === "string" ? data.error : "Não foi possível mudar o estado do bot." };
     revalidatePath("/");
-    return { success: true, active: data.active === true };
+    const num = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? value : 0);
+    return {
+      success: true,
+      active: data.active === true,
+      requested: data.requested === true,
+      alterados: num(data.alterados),
+      falhas: num(data.falhas),
+      excluidos: Array.isArray(data.excluidos)
+        ? (data.excluidos as Record<string, unknown>[]).map((item) => ({
+            nome: typeof item?.nome === "string" ? item.nome : "Lead sem nome",
+            motivo: typeof item?.motivo === "string" ? item.motivo : "não elegível",
+          }))
+        : [],
+      excluidosTotal: num(data.excluidos_total),
+      excluidosFinalizados: num(data.excluidos_finalizados),
+      excluidosTelefone: num(data.excluidos_telefone),
+    };
   } catch {
     return { error: "Não consegui falar com o BancoImob para mudar o estado do bot. Tente de novo." };
   }
