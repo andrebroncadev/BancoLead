@@ -702,6 +702,7 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
     const onDown=(e:PointerEvent)=>{
       const t=e.target as HTMLElement|null;
       setAlphaVisible(!!t?.closest(".lead-alpha-rail"));
+      if(!t?.closest(".lead-alpha-rail")&&!alphaDragRef.current)setAlphaBubble("");
     };
     document.addEventListener("pointerdown",onDown,true);
     return ()=>document.removeEventListener("pointerdown",onDown,true);
@@ -742,7 +743,7 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
           const activity=relativeActivity(tenant.lastActivityAt);
           const dxNow=swipeDx?.id===tenant.id?swipeDx.dx:(swipeOpen?.id===tenant.id?swipeOpen.dir*92:0);
           const swipeIsOpen=swipeOpen?.id===tenant.id;
-          return <div id={`lead-card-${tenant.id}`} data-letter={leadInitial(tenant.name)} className={`swipe-wrap${dxNow>10?" show-finish":""}${dxNow<-10?" show-wa":""}${swipeIsOpen?" is-open":""}${exitingId===tenant.id?" is-exiting":""}`} key={tenant.id}>
+          return <div id={`lead-card-${tenant.id}`} data-letter={leadInitial(tenant.name)} className={`swipe-wrap${dxNow>10?" show-finish":""}${dxNow<-10?" show-wa":""}${swipeIsOpen?" is-open":""}${exitingId===tenant.id?" is-exiting":""}${alphaBubble&&leadInitial(tenant.name)===alphaBubble?" is-alpha-preselected":""}`} key={tenant.id}>
           <button type="button" className="swipe-bg swipe-bg-finish" tabIndex={swipeIsOpen&&swipeOpen.dir===1?0:-1} aria-hidden={!(swipeIsOpen&&swipeOpen.dir===1)} aria-label={tenant.finished?`Reabrir pedido de ${tenant.name}`:`Finalizar pedido de ${tenant.name}`} onClick={()=>runSwipeAction(tenant,wa,1)}>{tenant.finished?<><IconReopen/>Reabrir</>:<><IconCheck/>Finalizar</>}</button>
           <button type="button" className="swipe-bg swipe-bg-wa" tabIndex={swipeIsOpen&&swipeOpen.dir===-1?0:-1} aria-hidden={!(swipeIsOpen&&swipeOpen.dir===-1)} aria-label={`Conversar com ${tenant.name} no WhatsApp`} onClick={()=>runSwipeAction(tenant,wa,-1)}><IconWhatsApp/>WhatsApp</button>
           <article className={selectedId===tenant.id?"tenant-item active":"tenant-item"}
