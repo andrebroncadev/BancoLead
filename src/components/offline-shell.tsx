@@ -55,6 +55,21 @@ function featuresEquals(a: Record<string, unknown>, b: Record<string, unknown>) 
     && normText(a.preferences) === normText(b.preferences);
 }
 
+/* Wi-Fi cortado (traço no mesmo idioma dos outros ícones inline). */
+function WifiOffIcon() {
+  return (
+    <svg className="offline-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M2 2l20 20" />
+      <path d="M8.5 16.5a5 5 0 0 1 7 0" />
+      <path d="M2 8.82a15 15 0 0 1 4.17-2.65" />
+      <path d="M10.66 5c4.01-.36 8.14.9 11.34 3.76" />
+      <path d="M16.85 11.25a10 10 0 0 1 2.22 1.68" />
+      <path d="M5 13a10 10 0 0 1 5.24-2.76" />
+      <path d="M12 20h.01" />
+    </svg>
+  );
+}
+
 type SyncOutcome = "done" | "conflict" | "keep";
 
 async function syncOp(op: OfflineOp): Promise<SyncOutcome> {
@@ -147,10 +162,12 @@ export function OfflineShell({
     return ops;
   }, [accountId]);
 
-  const sync = useCallback(async () => {
-    if (syncingRef.current || !navigator.onLine) return;
+  /* Retorna a mensagem do toast mostrado (ou null se não mostrou),
+   * para quem chamou decidir a confirmação de "voltou a conexão". */
+  const sync = useCallback(async (): Promise<string | null> => {
+    if (syncingRef.current || !navigator.onLine) return null;
     const ops = await listOfflineOps(accountId).catch(() => [] as OfflineOp[]);
-    if (!ops.length) { setPending(0); return; }
+    if (!ops.length) { setPending(0); return null; }
     syncingRef.current = true;
     let done = 0;
     const conflicts: string[] = [];
@@ -178,8 +195,10 @@ export function OfflineShell({
       parts.push(`O servidor já tinha mudado ${conflicts.join(", ")} — valeu o que estava no servidor, a alteração offline foi descartada.`);
     }
     if (kept) parts.push(`${kept} pendência${kept === 1 ? " continua" : "s continuam"} na fila (sem conexão com o servidor).`);
-    if (parts.length) showToast(parts.join(" "));
+    const message = parts.length ? parts.join(" ") : null;
+    if (message) showToast(message);
     if (done || conflicts.length) router.refresh();
+    return message;
   }, [accountId, refreshPending, router, showToast]);
 
   /* Conta atual: troca de conta limpa snapshot/cache da anterior
@@ -208,7 +227,15 @@ export function OfflineShell({
     setOnline(navigator.onLine);
     void refreshPending();
     if (navigator.onLine) void sync();
-    const onOnline = () => { setOnline(true); void sync(); };
+    /* Voltou a conexão: a pílula some e sempre há confirmação breve —
+     * o toast da sincronização quando havia pendências, ou um aviso
+     * curto quando a fila já estava vazia. */
+    const onOnline = () => {
+      setOnline(true);
+      void sync().then((message) => {
+        if (!message) showToast("Conexão de volta.");
+      });
+    };
     const onOffline = () => setOnline(false);
     const onQueue = () => { void refreshPending(); };
     window.addEventListener("online", onOnline);
@@ -219,7 +246,7 @@ export function OfflineShell({
       window.removeEventListener("offline", onOffline);
       window.removeEventListener(OFFLINE_QUEUE_EVENT, onQueue);
     };
-  }, [refreshPending, sync]);
+  }, [refreshPending, showToast, sync]);
 
   /* WhatsApp exige internet: offline, barra com aviso claro em vez de
    * abrir uma aba morta. */
@@ -242,6 +269,7 @@ export function OfflineShell({
     <>
       {!online && (
         <div className="offline-pill" role="status">
+          <WifiOffIcon />
           <span>offline · mostrando dados salvos{pending ? ` · ${pending} pendência${pending === 1 ? "" : "s"}` : ""}</span>
         </div>
       )}
