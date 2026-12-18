@@ -36,13 +36,17 @@ export type PushPayload = {
   tag: string;
 };
 
-/** Cooldown anti-spam por aparelho+tipo+lead (ms). Em memória por
- * instância (best effort); a tag igual também colapsa no aparelho. */
+/** Anti-spam (regra do Andre): evento de intenção forte sempre na
+ * hora, sem cooldown (lead novo, qualificado ⚑, pedido finalizado).
+ * Evento repetitivo (mensagem nova) tem cooldown de 6h por
+ * pessoa+lead: a primeira avisa em todos os aparelhos da pessoa, as
+ * seguintes dentro de 6h não repetem. Em memória por instância
+ * (best effort); a tag igual também colapsa no aparelho. */
 const COOLDOWN_MS: Record<PushEventType, number> = {
-  lead_novo: 60 * 60 * 1000,
-  qualificado: 6 * 60 * 60 * 1000,
-  mensagem: 10 * 60 * 1000,
-  finalizado: 60 * 60 * 1000,
+  lead_novo: 0,
+  qualificado: 0,
+  mensagem: 6 * 60 * 60 * 1000,
+  finalizado: 0,
   teste: 0,
 };
 
@@ -180,13 +184,21 @@ export async function notifyLeadEvent(input: NotifyLeadEventInput): Promise<{ se
     const cooldown = COOLDOWN_MS[input.type];
     const now = Date.now();
 
+    // Cooldown por pessoa+alvo (não por aparelho): agrupa as
+    // assinaturas de cada pessoa e decide uma vez por pessoa.
+    const byPerson = new Map<string, SubscriptionRow[]>();
+    for (const row of recipients) {
+      const person = row.user_id || normalizeEmail(row.user_email) || row.endpoint;
+      byPerson.set(person, [...(byPerson.get(person) || []), row]);
+    }
     let sent = 0;
-    await Promise.all(recipients.map(async (row) => {
-      const key = `${row.endpoint}|${input.type}|${input.leadId || ""}`;
+    await Promise.all([...byPerson.entries()].map(async ([person, rows]) => {
+      const key = `${person}|${input.type}|${input.leadId || ""}`;
       const last = cooldowns.get(key) || 0;
       if (cooldown > 0 && now - last < cooldown) return;
       cooldowns.set(key, now);
-      if (await sendToRow(client, row, payload, ttl)) sent += 1;
+      const results = await Promise.all(rows.map((row) => sendToRow(client, row, payload, ttl)));
+      sent += results.filter(Boolean).length;
     }));
     return { sent };
   } catch {
