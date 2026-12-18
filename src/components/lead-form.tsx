@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createLead } from "@/app/actions";
 
@@ -9,9 +9,23 @@ export function LeadForm() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [open, setOpen] = useState(false);
+  const [closing, setClosing] = useState(false);
+  const closeTimerRef = useRef<number | undefined>(undefined);
+  const closeForm = () => {
+    if (!open || closing) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) { setOpen(false); return; }
+    setClosing(true);
+    window.clearTimeout(closeTimerRef.current);
+    closeTimerRef.current = window.setTimeout(() => { setOpen(false); setClosing(false); }, 185);
+  };
+  const toggleForm = () => {
+    if (open) { closeForm(); return; }
+    window.clearTimeout(closeTimerRef.current); setClosing(false); setOpen(true);
+  };
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy) return; // trava duplo clique
     const form = event.currentTarget;
     setBusy(true);
     setMessage("");
@@ -20,14 +34,14 @@ export function LeadForm() {
     if (result.success) {
       form.reset();
       setMessage("Lead cadastrado.");
-      setOpen(false);
+      closeForm();
       router.refresh();
     } else {
       setMessage(result.error || "Não foi possível cadastrar.");
     }
   }
 
-  return <section className="new-tenant-wrap">{open&&<button type="button" className="menu-scrim fab-scrim" aria-label="Fechar cadastro manual" onClick={()=>setOpen(false)}/>}<button className={`fab-new${open?" open":""}`} type="button" aria-label={open?"Fechar cadastro manual":"Cadastro manual"} title="Cadastro manual" onClick={()=>setOpen(v=>!v)}><span className="fab-ico" aria-hidden="true">+</span></button>{open&&<form className="tenant-form lead-fab-form" onSubmit={submit}>
+  return <section className="new-tenant-wrap">{open&&<button type="button" className={`menu-scrim fab-scrim${closing?" closing":""}`} aria-label="Fechar cadastro manual" onClick={closeForm}/>}<button className={`fab-new${open?" open":""}`} type="button" aria-label={open?"Fechar cadastro manual":"Cadastro manual"} title="Cadastro manual" onClick={toggleForm}><span className="fab-ico" aria-hidden="true">+</span></button>{open&&<form className={`tenant-form lead-fab-form${closing?" closing":""}`} onSubmit={submit}>
     <div className="tenant-form-section">
       <div className="form-section-title"><span>01</span><div><strong>Dados do locatário</strong><small>Quem está procurando o imóvel?</small></div></div>
       <label className="field"><span>Nome completo *</span><input name="name" required placeholder="Nome do cliente"/></label>
@@ -58,6 +72,6 @@ export function LeadForm() {
       </div></div>
       <label className="field"><span>Observações / detalhes da conversa</span><textarea name="preferencias" rows={3} placeholder="Flexibilidade de datas, crianças, pets, preferência por pé na areia, contexto do cliente…"/></label>
     </div>
-    <div className="tenant-form-footer"><p role="status">{message}</p><button className="primary-button" disabled={busy}>{busy ? "Salvando…" : "Cadastrar locatário"} <span>＋</span></button></div>
+    <div className="tenant-form-footer"><p role="status" key={message} className={message?"form-message":""}>{message}</p><button className="primary-button" disabled={busy} aria-busy={busy||undefined}>{busy ? <><span className="btn-spinner" aria-hidden="true"/>Salvando…</> : <>Cadastrar locatário <span>＋</span></>}</button></div>
   </form>}</section>;
 }

@@ -492,3 +492,119 @@ html[data-theme="dark"] .bronca-legal-panel{background:#1d2c3f;color:#f4f1e8}
 html[data-theme="dark"] .bronca-legal-panel h2,html[data-theme="dark"] .bronca-legal-panel h3{color:#f3e5c3}
 html[data-theme="dark"] .bronca-legal-panel p,html[data-theme="dark"] .bronca-legal-panel li{color:#d8dee6}
 @media(prefers-reduced-motion:reduce){.bronca-card,.bronca-legal-panel{animation:none}.bronca-form-wrap,.soc-btn{transition:none}}
+
+/* ===== Motion Principles: audit+create (2026-12-18) =====
+ * Pesos: Emil primário (trabalho diário: <300ms, press .97, nunca
+ * scale(0), easing custom, origin-aware, interrompível), Jakub
+ * secundário (entrada opacity+translateY8+blur4 seletiva, saída mais
+ * sutil, bounce 0 no utilitário, icon swap com blur), Jhey seletivo
+ * (login/empty). Anti-slop: sem stagger-spam, hover-scale, pulso em
+ * loop, blur em toda entrada, fade uniforme nem bounce utilitário.
+ * Só transform/opacity/filter; will-change pontual (só a pílula). */
+:root{--ux-spring:cubic-bezier(.22,1.18,.36,1);--ux-exit:cubic-bezier(.5,0,.75,.4)}
+/* Press tátil Emil (.97), sem hover-scale */
+.btn:active,.primary-button:active,.fab-new:active,.soc-btn:active{transform:scale(.97)}
+.tenant-menu-btn:active,.lead-modal-close:active,.bronca-legal-close:active{transform:scale(.94)}
+.tenant-menu-btn,.lead-modal-close,.primary-button,.soc-btn{transition:transform .16s var(--ux-out),background-color .16s ease,opacity .16s ease}
+/* Entrada de página/aba: uma vez, sutil (frequente = quase nada).
+ * Sai o settle uniforme em todos os cartões (replay a cada busca). */
+.tenant-item{animation:none}
+.view-enter{animation:ux-view-in .2s var(--ux-out)}
+@keyframes ux-view-in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+/* Empty state: momento raro, receita Jakub completa (com blur) */
+.empty{animation:ux-empty-in .32s var(--ux-out)}
+@keyframes ux-empty-in{from{opacity:0;transform:translateY(8px);filter:blur(4px)}to{opacity:1;transform:none;filter:blur(0)}}
+/* Selos entram com pop curto (nunca de scale(0)) */
+.owner-badge,.aviso-badge,.badge,.budget-badge{animation:ux-badge-in .22s var(--ux-out)}
+@keyframes ux-badge-in{from{opacity:0;transform:scale(.92)}to{opacity:1;transform:scale(1)}}
+/* Toasts/notices: entrada curta de cima, check com icon-swap (blur) */
+.notice{animation:ux-notice-in .24s var(--ux-out);transform-origin:top center}
+@keyframes ux-notice-in{from{opacity:0;transform:translateY(-6px) scale(.99)}to{opacity:1;transform:none}}
+.notice-check{display:inline-grid;place-items:center;width:16px;height:16px;margin-right:7px;border-radius:50%;background:var(--theme-green);color:#fff;font-size:10px;font-weight:800;vertical-align:-3px;animation:ux-icon-swap .24s var(--ux-out)}
+.icon-swap{display:inline-block;animation:ux-icon-swap .2s var(--ux-out)}
+@keyframes ux-icon-swap{from{opacity:0;transform:scale(.8);filter:blur(3px)}to{opacity:1;transform:scale(1);filter:blur(0)}}
+.form-message,.bronca-feedback{animation:ux-notice-in .22s var(--ux-out)}
+.reply-enter{animation:ux-view-in .24s var(--ux-out)}
+/* Pulso de confirmação mais contido (uma vez, nunca loop) */
+@keyframes ux-pulse{0%{transform:scale(1)}35%{transform:scale(1.04)}100%{transform:scale(1)}}
+.ux-pulse{animation:ux-pulse .32s var(--ux-out)}
+/* Menu ⋯/perfil: nasce do botão sem encolher demais; saída sutil */
+.tenant-menu.tenant-menu-fixed,.profile-menu{animation:ux-menu-in .24s var(--ux-spring)}
+@keyframes ux-menu-in{from{opacity:0;transform:scale(.92)}to{opacity:1;transform:scale(1)}}
+.tenant-menu.tenant-menu-fixed.closing,.profile-menu.closing{animation:ux-menu-out .16s var(--ux-exit) forwards;pointer-events:none}
+@keyframes ux-menu-out{from{opacity:1;transform:scale(1)}to{opacity:0;transform:scale(.95)}}
+.menu-scrim.closing{animation:ux-fade-out .17s var(--ux-exit) forwards;pointer-events:none}
+/* Popup do lead / formulário / cadastro FAB: entrada origin-aware
+ * curta; saída mais sutil que a entrada (Jakub) */
+.lead-modal{animation:ux-expand .28s var(--ux-spring)}
+@keyframes ux-expand{from{opacity:.4;transform:translateY(18px) scale(.96)}to{opacity:1;transform:none}}
+.lead-modal.closing,.lead-fab-form.closing{animation:ux-modal-out .18s var(--ux-exit) forwards;pointer-events:none}
+@keyframes ux-modal-out{from{opacity:1;transform:none}to{opacity:0;transform:translateY(10px) scale(.98)}}
+.lead-modal-backdrop.closing{animation:ux-fade-out .18s var(--ux-exit) forwards;pointer-events:none}
+.lead-fab-form{animation:ux-expand .26s var(--ux-spring)}
+/* Cartão finalizado/reaberto sai deslizando antes do reload */
+.swipe-wrap.is-exiting{animation:ux-item-out .26s var(--ux-exit) forwards;pointer-events:none}
+@keyframes ux-item-out{from{opacity:1;transform:none}to{opacity:0;transform:translateX(28px)}}
+/* Chavinha I/O: deslize só por transform (sem animar left/layout);
+ * will-change sai de todos os knobs/cartões (pontual = só a pílula) */
+.bot-switch-knob{left:3px;transform:translateY(-50%);transition:transform .3s var(--ux-spring),filter .16s ease,opacity .16s ease;will-change:auto}
+.bot-switch.on .bot-switch-knob{left:3px;transform:translateY(-50%) translateX(26px)}
+.bot-switch.large.on .bot-switch-knob{left:3px;transform:translateY(-50%) translateX(32px)}
+.bot-switch:active:not(:disabled) .bot-switch-knob{transform:translateY(-50%) scaleX(1.2)}
+.bot-switch.on:active:not(:disabled) .bot-switch-knob{transform:translateY(-50%) translateX(26px) scaleX(1.2)}
+.bot-switch.large.on:active:not(:disabled) .bot-switch-knob{transform:translateY(-50%) translateX(32px) scaleX(1.2)}
+.swipe-wrap .tenant-item{will-change:auto}
+.nav-pill{will-change:transform;transform-origin:left center}
+/* Lazy/render: fora da tela não pinta (Redmi leve), tamanho lembrado */
+.swipe-wrap{content-visibility:auto;contain-intrinsic-size:auto 88px}
+.match-card{content-visibility:auto;contain-intrinsic-size:auto 180px}
+.list-sentinel{padding:2px 0}
+.match-cover img,.profile-menu-photo,.user-mini img{animation:ux-fade .25s var(--ux-out)}
+/* Progresso: spinner funcional em botão async + barra de navegação.
+ * Loop só aqui (progresso real), nunca como enfeite/status. */
+.btn-spinner{display:inline-block;width:14px;height:14px;flex:0 0 14px;border-radius:50%;border:2px solid currentColor;border-top-color:transparent;vertical-align:-2px;animation:ux-spin .7s linear infinite}
+@keyframes ux-spin{to{transform:rotate(360deg)}}
+.nav-progress{position:fixed;top:0;left:0;right:0;height:3px;z-index:90;overflow:hidden;pointer-events:none}
+.nav-progress span{display:block;height:100%;width:38%;border-radius:0 3px 3px 0;background:var(--theme-gold);transform-origin:left center;animation:ux-nav-progress 1.1s cubic-bezier(.45,0,.55,1) infinite}
+@keyframes ux-nav-progress{0%{transform:translateX(-110%) scaleX(.6)}55%{transform:translateX(150%) scaleX(1)}100%{transform:translateX(290%) scaleX(.6)}}
+.sso-busy{opacity:.65;pointer-events:none}
+/* Skeleton: shimmer sutil e lento, formas da tela real, sem pulo */
+.skeleton{animation-duration:1.5s}
+.skeleton-topbar{display:flex;align-items:center;gap:11px;margin-bottom:26px}
+.skeleton-logo{width:43px;height:43px;border-radius:14px}
+.skeleton-brand{width:130px;height:20px}
+.skeleton-kicker{width:74px;height:10px;margin-bottom:10px}
+.skeleton-search{height:44px;border-radius:11px;margin:14px 0}
+.skeleton-card{display:flex;align-items:center;gap:12px;padding:12px;border:1px solid var(--theme-line);border-radius:11px;background:var(--theme-surface)}
+.skeleton-avatar{width:42px;height:42px;border-radius:50%;flex:0 0 42px}
+.skeleton-lines{flex:1;display:grid;gap:8px;min-width:0}
+.skeleton-line{height:13px;width:min(240px,80%)}
+.skeleton-line.short{width:min(170px,60%);height:11px}
+.skeleton-switch{width:54px;height:30px;border-radius:999px;flex:0 0 54px}
+.skeleton-dots{width:22px;height:22px;border-radius:50%;flex:0 0 22px}
+.skeleton-island{position:fixed;left:50%;bottom:calc(10px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);width:min(560px,calc(100% - 20px));height:64px;border-radius:22px}
+.skeleton-msg{height:52px;border-radius:10px;margin:7px 0}
+.skeleton-msg.short{height:38px;width:72%}
+.skeleton-match{height:150px;border-radius:12px;margin:10px 0}
+.skeleton-field{height:46px;border-radius:10px;margin:0 0 14px}
+.skeleton-field.tall{height:120px}
+/* Login (Jhey seletivo): entrada com blur curto; e-mail abre por
+ * grid-rows (sem animar max-height); legal sai sutil */
+.bronca-card{animation:bronca-in .42s cubic-bezier(.22,1.18,.36,1) both}
+@keyframes bronca-in{from{opacity:0;transform:translateY(14px) scale(.98);filter:blur(4px)}to{opacity:1;transform:none;filter:blur(0)}}
+.bronca-form-wrap{display:grid;grid-template-rows:0fr;max-height:none;transition:grid-template-rows .36s cubic-bezier(.22,.9,.28,1),opacity .24s ease}
+.bronca-form-wrap.open{grid-template-rows:1fr;max-height:none}
+.bronca-form-wrap>form{overflow:hidden;min-height:0}
+.bronca-legal-modal.closing{animation:ux-fade-out .18s var(--ux-exit) forwards;pointer-events:none}
+.bronca-legal-panel{animation:bronca-in .3s cubic-bezier(.22,1.18,.36,1) both}
+.bronca-legal-panel.closing{animation:ux-modal-out .18s var(--ux-exit) forwards;pointer-events:none}
+.soc-btn:disabled,.bronca-email-toggle:disabled{opacity:.55;cursor:not-allowed}
+/* Reduced-motion global: tudo instantâneo, progresso vira estático
+ * (texto "Salvando…/Entrando…" continua dizendo o estado) */
+@media (prefers-reduced-motion:reduce){
+  .view-enter,.empty,.owner-badge,.aviso-badge,.badge,.budget-badge,.notice,.notice-check,.icon-swap,.form-message,.bronca-feedback,.reply-enter,.lead-modal.closing,.lead-fab-form.closing,.profile-menu.closing,.swipe-wrap.is-exiting,.bronca-legal-panel.closing{animation:none}
+  .btn-spinner{animation:none}
+  .nav-progress span{animation:none;transform:scaleX(2.6)}
+  .skeleton{animation:none}
+  .bronca-form-wrap{transition:none}
+}

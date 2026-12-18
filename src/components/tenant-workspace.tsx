@@ -88,15 +88,21 @@ function BotSwitch({ on, busy = false, disabled = false, large = false, label, o
     const knob = knobRef.current;
     if (!knob || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     knob.style.transformOrigin = on ? "18% 50%" : "82% 50%";
+    /* Só transform: o deslize é translateX (antes era `left`, layout).
+     * Parte da posição visual atual (interrompível) até o destino. */
+    const targetX = on ? (large ? 32 : 26) : 0;
+    const m = /matrix\(([^)]+)\)/.exec(getComputedStyle(knob).transform);
+    const startX = m ? Number(m[1].split(",")[4]) : (on ? 0 : targetX);
+    const at = (t: number) => startX + (targetX - startX) * t;
     knobAnimRef.current?.cancel();
     knobAnimRef.current = knob.animate([
-      { transform: "translateY(-50%) scale(1,1)", easing: "cubic-bezier(.3,1.1,.4,1)" },
-      { transform: "translateY(-50%) scale(1.42,.84)", offset: 0.38, easing: "cubic-bezier(.22,1,.36,1)" },
-      { transform: "translateY(-50%) scale(.9,1.1)", offset: 0.68 },
-      { transform: "translateY(-50%) scale(1.05,.97)", offset: 0.86 },
-      { transform: "translateY(-50%) scale(1,1)" },
-    ], { duration: 470, fill: "none" });
-  }, [on]);
+      { transform: `translateY(-50%) translateX(${at(0)}px) scale(1,1)`, easing: "cubic-bezier(.3,1.1,.4,1)" },
+      { transform: `translateY(-50%) translateX(${at(0.72)}px) scale(1.42,.84)`, offset: 0.38, easing: "cubic-bezier(.22,1,.36,1)" },
+      { transform: `translateY(-50%) translateX(${at(1)}px) scale(.9,1.1)`, offset: 0.68 },
+      { transform: `translateY(-50%) translateX(${at(1)}px) scale(1.05,.97)`, offset: 0.86 },
+      { transform: `translateY(-50%) translateX(${at(1)}px) scale(1,1)` },
+    ], { duration: 380, fill: "none" });
+  }, [on, large]);
   return (
     <button type="button" role="switch" aria-checked={on} aria-label={label} aria-busy={busy || undefined}
       title={label} disabled={disabled || busy} onClick={onToggle}
@@ -168,6 +174,26 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
       setMenuId("");setMenuPos(null);setMenuClosing(false);menuBtnRef.current=null;
     },175);
   };
+  /* Saída animada (mais sutil que a entrada): popup/formulário encolhem
+   * e somem em ~180ms antes de desmontar; reduced-motion fecha na hora. */
+  const [detailClosing,setDetailClosing]=useState(false);
+  const [formClosing,setFormClosing]=useState(false);
+  const closeTimerRef=useRef<number|undefined>(undefined);
+  const reducedMotion=()=>window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const closeDetail=()=>{
+    if(detailClosing)return;
+    if(reducedMotion()){setDetailOpen(false);return;}
+    setDetailClosing(true);
+    window.clearTimeout(closeTimerRef.current);
+    closeTimerRef.current=window.setTimeout(()=>{setDetailOpen(false);setDetailClosing(false);},185);
+  };
+  const closeForm=()=>{
+    if(formClosing)return;
+    if(reducedMotion()){setFormKind(null);return;}
+    setFormClosing(true);
+    window.clearTimeout(closeTimerRef.current);
+    closeTimerRef.current=window.setTimeout(()=>{setFormKind(null);setFormClosing(false);},185);
+  };
   const [formKind,setFormKind]=useState<"edit"|"features"|null>(null);
   const [formTenantId,setFormTenantId]=useState("");
   const [form,setForm]=useState<Record<string,string|boolean>>({});
@@ -176,6 +202,7 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
   const pulse=(id:string)=>{setPulseId(id);window.setTimeout(()=>setPulseId(cur=>cur===id?"":cur),420);};
   const selectTenant=(id:string,el?:HTMLElement|null)=>{
     if(el){const r=el.getBoundingClientRect();setModalOrigin({x:`${Math.round(((r.left+r.width/2)/window.innerWidth)*100)}%`,y:`${Math.round(((r.top+r.height/2)/window.innerHeight)*100)}%`});}
+    window.clearTimeout(closeTimerRef.current);setDetailClosing(false);
     setSelectedId(id);setError("");setNotice("");closeMenu();setSwipeOpen(null);setDetailOpen(true);
   };
   /* Slide options (igual e-mail): arrastar o lead para a DIREITA revela
@@ -242,6 +269,21 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
   const [botStatesLoaded,setBotStatesLoaded]=useState(false);
   const [botGlobalBusy,setBotGlobalBusy]=useState(false);
   const [botBusyId,setBotBusyId]=useState("");
+  const [historyLoading,setHistoryLoading]=useState(false);
+  const [matchBusy,setMatchBusy]=useState(false);
+  const [exitingId,setExitingId]=useState("");
+  /* Render progressivo: primeira leva curta, resto entra ao rolar
+   * (content-visibility no CSS cuida do custo de pintura dos demais). */
+  const [renderCount,setRenderCount]=useState(36);
+  const sentinelRef=useRef<HTMLDivElement|null>(null);
+  useEffect(()=>{setRenderCount(36);},[query,view]);
+  useEffect(()=>{
+    const el=sentinelRef.current;if(!el)return;
+    const io=new IntersectionObserver((entries)=>{
+      if(entries.some(e=>e.isIntersecting))setRenderCount(c=>c+36);
+    },{rootMargin:"600px"});
+    io.observe(el);return ()=>io.disconnect();
+  },[tenants.length,renderCount,query]);
   /* "Bot (todas)" NÃO é uma trava por cima dos individuais: o estado efetivo
    * de cada lead é só a chavinha dele (bot_pausado). A geral é ação em massa
    * (set-all liga/desliga os individuais elegíveis) e a posição dela é
@@ -295,8 +337,8 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
   // a UI segue usando só as últimas mensagens sincronizadas em regras.
   useEffect(()=>{
     setFullMessages(null);
-    if(!conversationKey || !selectedProfileId) return;
-    let cancelled=false;
+    if(!conversationKey || !selectedProfileId){setHistoryLoading(false);return;}
+    let cancelled=false;setHistoryLoading(true);
     fetch(`/api/whatsapp-history?profileId=${encodeURIComponent(selectedProfileId)}`)
       .then((response)=>response.json())
       .then((payload)=>{
@@ -305,7 +347,8 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
           setFullMessages(payload.messages.filter((item: { message?: unknown })=>typeof item?.message === "string" && item.message.length > 0));
         }
       })
-      .catch(()=>{ /* rota indisponível: segue com o resumo sincronizado */ });
+      .catch(()=>{ /* rota indisponível: segue com o resumo sincronizado */ })
+      .finally(()=>{if(!cancelled)setHistoryLoading(false);});
     return ()=>{cancelled=true;};
   },[conversationKey, selectedProfileId]);
 
@@ -427,6 +470,7 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
   },[menuId]);
 
   function openForm(kind:"edit"|"features",tenant:Tenant) {
+    window.clearTimeout(closeTimerRef.current);setFormClosing(false);
     closeMenu();setFormKind(kind);setFormTenantId(tenant.id);setError("");
     setForm(kind==="edit"?{
       name:tenant.name,phone:tenant.phone||"",email:tenant.email||"",notes:tenant.notes||"",
@@ -442,6 +486,7 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
   }
 
   async function saveForm() {
+    if(busy)return; // trava duplo clique
     const tenant=tenants.find(t=>t.id===formTenantId);
     if(!tenant||!formKind)return;
     setBusy(true);setError("");
@@ -456,20 +501,24 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
         });
     setBusy(false);
     if(r.error){setError(r.error);return;}
-    window.location.reload();
+    closeForm();
+    window.setTimeout(()=>window.location.reload(),reducedMotion()?0:200);
   }
 
   async function toggleFinished(tenant:Tenant) {
+    if(busy||exitingId)return; // trava duplo clique (menu e swipe)
     setBusy(true);setError("");closeMenu();
     const r=await setLeadFinished(tenant.id,tenant.phone||tenant.whatsapp?.phone||"",!tenant.finished);
     setBusy(false);
     if(r.error){setError(r.error);return;}
-    window.location.reload();
+    /* Saída animada do cartão antes de recarregar com o estado gravado. */
+    setExitingId(tenant.id);setSwipeOpen(null);
+    window.setTimeout(()=>window.location.reload(),reducedMotion()?0:260);
   }
 
   async function match(profileId:string) {
-    if(!profileId) return;
-    setBusy(true);setError("");setNotice("");
+    if(!profileId||matchBusy) return;
+    setBusy(true);setMatchBusy(true);setError("");setNotice("");
     try {
       const response=await fetch(`/api/profiles/${profileId}/analyze`,{method:"POST"});
       const payload=await response.json();
@@ -478,7 +527,7 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
       setNotice(payload.count? `${payload.count} imóveis recomendados entre ${payload.technical_count} opções que passaram pelos critérios.` : payload.message||"Nenhum imóvel compatível encontrado.");
     } catch(e) {
       setError(e instanceof Error?e.message:"Erro inesperado ao analisar.");
-    } finally {setBusy(false);}
+    } finally {setBusy(false);setMatchBusy(false);}
   }
 
   if(!tenants.length) return <div className="empty"><strong>{view==="finalizados"?"Nenhum pedido finalizado ainda.":"Nenhum lead ainda."}</strong><span>{view==="finalizados"?"Quando você marcar um pedido como finalizado no menu ⋯ do lead, ele vem para cá.":"Quando um cliente conversar no WhatsApp, o robô cadastra e qualifica aqui sozinho."}</span></div>;
@@ -487,36 +536,37 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
     <section className="tenant-list-panel">
       <div className="section-title"><div><h2>{view==="finalizados"?"Pedidos finalizados":"Leads"}</h2></div>{isAdmin&&view!=="finalizados"&&<span className={`bot-global-control${pulseId==="global"?" ux-pulse":""}`}><span className="bot-global-label">{botGlobalBusy?"Salvando…":"Bot (todas)"}</span><BotSwitch large on={botAllOn} busy={botGlobalBusy} disabled={!botStatesLoaded||!botEligible.length} label={botAllOn?"Desligar o bot de todos os leads":"Ligar o bot para todos os leads"} onToggle={toggleBotGlobal}/></span>}</div>
       {view!=="finalizados"&&<p className="bot-global-state">{!botStatesLoaded?"Lendo o estado do bot…":!botEligible.length?"○ Nenhum lead elegível para o bot":botAllOn?`● Bot ligado para todos os leads elegíveis (${botEligible.length})`:botOnCount?`● Bot ligado em ${botOnCount} de ${botEligible.length} conversas`:"○ Bot desligado em todas as conversas"}</p>}
-      {error&&!detailOpen&&!formKind&&<div className="notice error" role="alert">{error}</div>}
-      {notice&&!detailOpen&&<div className="notice" role="status">{notice}</div>}
+      {error&&!detailOpen&&!formKind&&<div className="notice error" role="alert" key={error}>{error}</div>}
+      {notice&&!detailOpen&&<div className="notice notice-ok" role="status" key={notice}><span className="notice-check" aria-hidden="true">✓</span>{notice}</div>}
       <div className="toolbar tenant-search"><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Buscar lead, telefone ou praia…"/></div>
       <div className="tenant-list">
-        {visible.map(tenant=>{
+        {visible.slice(0,renderCount).map(tenant=>{
           const wa=whatsappUrl(tenant.phone||tenant.whatsapp?.phone);
           const activity=relativeActivity(tenant.lastActivityAt);
           const dxNow=swipeDx?.id===tenant.id?swipeDx.dx:(swipeOpen?.id===tenant.id?swipeOpen.dir*92:0);
           const swipeIsOpen=swipeOpen?.id===tenant.id;
-          return <div className={`swipe-wrap${dxNow>10?" show-finish":""}${dxNow<-10?" show-wa":""}${swipeIsOpen?" is-open":""}`} key={tenant.id}>
+          return <div className={`swipe-wrap${dxNow>10?" show-finish":""}${dxNow<-10?" show-wa":""}${swipeIsOpen?" is-open":""}${exitingId===tenant.id?" is-exiting":""}`} key={tenant.id}>
           <button type="button" className="swipe-bg swipe-bg-finish" tabIndex={swipeIsOpen&&swipeOpen.dir===1?0:-1} aria-hidden={!(swipeIsOpen&&swipeOpen.dir===1)} aria-label={tenant.finished?`Reabrir pedido de ${tenant.name}`:`Finalizar pedido de ${tenant.name}`} onClick={()=>runSwipeAction(tenant,wa,1)}>{tenant.finished?<><IconReopen/>Reabrir</>:<><IconCheck/>Finalizar</>}</button>
           <button type="button" className="swipe-bg swipe-bg-wa" tabIndex={swipeIsOpen&&swipeOpen.dir===-1?0:-1} aria-hidden={!(swipeIsOpen&&swipeOpen.dir===-1)} aria-label={`Conversar com ${tenant.name} no WhatsApp`} onClick={()=>runSwipeAction(tenant,wa,-1)}><IconWhatsApp/>WhatsApp</button>
           <article className={selectedId===tenant.id?"tenant-item active":"tenant-item"}
-            style={{transform:dxNow?`translateX(${dxNow}px)`:"none",transition:swipeDx?.id===tenant.id?"none":"transform .34s cubic-bezier(.22,1.36,.36,1)"}}
+            style={{transform:dxNow?`translateX(${dxNow}px)`:"none",transition:swipeDx?.id===tenant.id?"none":"transform .3s cubic-bezier(.22,1.18,.36,1)"}}
             {...swipeHandlers(tenant,wa)}>
           <button className="tenant-select" type="button" onClick={(e)=>{if(suppressClickRef.current)return;if(swipeOpen?.id===tenant.id){setSwipeOpen(null);return;}selectTenant(tenant.id,e.currentTarget.closest("article"));}}>
             <span className="tenant-avatar">{tenant.name.trim().slice(0,1).toUpperCase()}</span>
             <span className="tenant-summary"><strong>{tenant.name}{tenant.whatsapp && tenant.whatsapp.nomeConfirmado === false ? " · nome não confirmado" : ""}{activity?` · ${activity}`:""}</strong><small>{tenantSummaryLine(tenant)}</small>{(tenant.ownerLabel||tenant.aviso)&&<span className="tenant-badges">{tenant.ownerLabel&&<span className="owner-badge">Cliente {tenant.ownerLabel}</span>}{tenant.aviso&&<span className="aviso-badge">⚑ Qualificado{tenant.aviso.imovel?` · ${tenant.aviso.imovel}`:""}</span>}</span>}</span>
           </button>
           <span className={`tenant-bot-control${pulseId===tenant.id?" ux-pulse":""}`}>
-            <BotSwitch on={!!botState[tenant.id]} busy={botBusyId===tenant.id}
-              disabled={tenant.finished||!validBotPhone(tenantPhone(tenant))||botGlobalBusy}
+            <BotSwitch on={!!botState[tenant.id]} busy={botBusyId===tenant.id||!botStatesLoaded}
+              disabled={!botStatesLoaded||tenant.finished||!validBotPhone(tenantPhone(tenant))||botGlobalBusy}
               label={tenant.finished?`Bot de ${tenant.name} desligado (pedido finalizado)`:!validBotPhone(tenantPhone(tenant))?`Bot de ${tenant.name} desligado (telefone incompleto)`:botState[tenant.id]?`Desligar o bot de ${tenant.name}`:`Ligar o bot de ${tenant.name}`}
               onToggle={()=>toggleBot(tenant)}/>
-            <small>{tenant.finished?"finalizado":!validBotPhone(tenantPhone(tenant))?"tel. incompleto":botState[tenant.id]?"Bot ativo":"Bot inativo"}</small>
+            <small>{!botStatesLoaded?"lendo…":tenant.finished?"finalizado":!validBotPhone(tenantPhone(tenant))?"tel. incompleto":botState[tenant.id]?"Bot ativo":"Bot inativo"}</small>
           </span>
           <span className="tenant-menu-wrap">
             <button className="tenant-menu-btn" type="button" aria-label={`Opções de ${tenant.name}`} aria-haspopup="menu" aria-expanded={menuId===tenant.id} onClick={(e)=>openMenu(tenant,e.currentTarget)}>⋯</button>
           </span>
         </article></div>;})}
+        {visible.length>renderCount&&<div ref={sentinelRef} className="list-sentinel" aria-hidden="true"><div className="skeleton skeleton-row"/></div>}
         {!visible.length&&<p className="empty compact">Nenhum lead encontrado.</p>}
       </div>
     </section>
@@ -533,9 +583,9 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
       </span>
     </>;})()}
 
-    {detailOpen&&selected&&<div className="lead-modal-backdrop" onClick={()=>setDetailOpen(false)}>
-    <section className="tenant-detail-panel lead-modal" style={{"--ux-ox":modalOrigin.x,"--ux-oy":modalOrigin.y} as React.CSSProperties} role="dialog" aria-modal="true" aria-label={`Resumo de ${selected.name}`} onClick={e=>e.stopPropagation()}>
-      <button className="lead-modal-close" type="button" aria-label="Fechar resumo" onClick={()=>setDetailOpen(false)}>×</button>
+    {detailOpen&&selected&&<div className={`lead-modal-backdrop${detailClosing?" closing":""}`} onClick={closeDetail}>
+    <section className={`tenant-detail-panel lead-modal${detailClosing?" closing":""}`} style={{"--ux-ox":modalOrigin.x,"--ux-oy":modalOrigin.y} as React.CSSProperties} role="dialog" aria-modal="true" aria-label={`Resumo de ${selected.name}`} onClick={e=>e.stopPropagation()}>
+      <button className="lead-modal-close" type="button" aria-label="Fechar resumo" onClick={closeDetail}>×</button>
       <>
         <div className="tenant-detail-head">
           <div><span className="kicker">RESUMO DO LEAD</span><h2>{selected.name}</h2><p>{[selected.title,selected.phone,selected.email].filter(Boolean).join(" · ")||"Dados de contato não informados"}</p>
@@ -548,8 +598,8 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
           <div className="detail-actions">
             <span className="detail-bot-control">
               <span className="detail-bot-label">Bot no WhatsApp<small>{selected.finished?"pedido finalizado":!validBotPhone(tenantPhone(selected))?"telefone incompleto":botState[selected.id]?"Bot ativo · respondendo automaticamente":"Bot inativo · pausado"}</small></span>
-              <BotSwitch large on={!!botState[selected.id]} busy={botBusyId===selected.id}
-                disabled={selected.finished||!validBotPhone(tenantPhone(selected))||botGlobalBusy}
+              <BotSwitch large on={!!botState[selected.id]} busy={botBusyId===selected.id||!botStatesLoaded}
+                disabled={!botStatesLoaded||selected.finished||!validBotPhone(tenantPhone(selected))||botGlobalBusy}
                 label={botState[selected.id]?`Desligar o bot de ${selected.name}`:`Ligar o bot de ${selected.name}`}
                 onToggle={()=>toggleBot(selected)}/>
             </span>
@@ -564,7 +614,8 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
             {qualification.missing.length>0&&<p className="qual-missing">Ainda não informado: {qualification.missing.join(", ")}.</p>}
             {whatsapp?.atualizadoEm&&<p className="qual-updated">Última atualização da conversa: {formatDateTime(whatsapp.atualizadoEm) || whatsapp.atualizadoEm}</p>}
           </div>
-          {messages.length>0&&<div className="wa-messages">
+          {historyLoading&&<div className="wa-messages" aria-busy="true" aria-label="Carregando conversa"><small>ÚLTIMAS MENSAGENS DA CONVERSA</small><div className="skeleton skeleton-msg"/><div className="skeleton skeleton-msg short"/></div>}
+          {!historyLoading&&messages.length>0&&<div className="wa-messages">
             <small>ÚLTIMAS MENSAGENS DA CONVERSA</small>
             <ul>{messages.map((item,i)=><li key={i} className={item.role==="cliente"?"msg-client":"msg-agent"}><span>{item.role==="cliente"?"Cliente":"Atendente"}</span><p>{item.message}</p></li>)}</ul>
           </div>}
@@ -583,10 +634,11 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
         {Object.entries(selected.amenities||{}).filter(([,v])=>v).length>0&&<div className="tenant-amenities">{Object.entries(selected.amenities).filter(([,v])=>v).map(([k])=><span key={k}>{({piscina:"Piscina",churrasqueira:"Churrasqueira",area_gourmet:"Área gourmet",servico_praia:"Serviço de praia"} as Record<string,string>)[k]||k}</span>)}</div>}
         <div className="match-results">
           <div className="section-title"><div><h2>Imóveis recomendados pelo robô</h2><small>Do catálogo do BancoImob, dentro do orçamento primeiro</small></div><span className="result-count">{current.length}</span></div>
-          {error&&<div className="notice error" role="alert">{error}</div>}
-          {notice&&<div className="notice" role="status">{notice}</div>}
+          {error&&<div className="notice error" role="alert" key={error}>{error}</div>}
+          {notice&&<div className="notice notice-ok" role="status" key={notice}><span className="notice-check" aria-hidden="true">✓</span>{notice}</div>}
+          {matchBusy&&<div aria-busy="true" aria-label="Analisando imóveis"><div className="skeleton skeleton-match"/><div className="skeleton skeleton-match"/></div>}
           {current.map(item=><article className="match-card" key={item.id}>
-            <div className="match-cover">{item.property?.cover?<img src={item.property.cover} alt=""/>:<span>≈ BancoImob</span>}<b>{item.compatibility_score}%</b></div>
+            <div className="match-cover">{item.property?.cover?<img src={item.property.cover} alt="" loading="lazy" decoding="async"/>:<span>≈ BancoImob</span>}<b>{item.compatibility_score}%</b></div>
             <div className="match-card-body">
               <div className="match-card-title"><div><small>{item.property?.codigo||"IMÓVEL"} · {item.property?.bairro||item.property?.cidade||"Litoral Norte"}</small><h3>{item.property?.titulo||"Imóvel do catálogo"}</h3></div><a href={anuncioUrl(item.property_id)} target="_blank" rel="noreferrer">Ver anúncio ↗</a></div>
               <p className="match-price">{item.priceLabel?<strong>{item.priceLabel}</strong>:<strong>Preço a confirmar</strong>}{item.budgetStatus&&<span className={`budget-badge ${item.budgetStatus}`}>{item.budgetStatus==="dentro"?"Dentro do orçamento":item.budgetStatus==="acima"?"Acima do orçamento":"Preço a confirmar"}</span>}</p>
@@ -603,11 +655,11 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
     </section>
     </div>}
 
-    {formKind&&<div className="lead-modal-backdrop" onClick={()=>setFormKind(null)}>
-      <section className="lead-modal lead-form-modal" role="dialog" aria-modal="true" onClick={e=>e.stopPropagation()}>
-        <button className="lead-modal-close" type="button" aria-label="Fechar" onClick={()=>setFormKind(null)}>×</button>
+    {formKind&&<div className={`lead-modal-backdrop${formClosing?" closing":""}`} onClick={closeForm}>
+      <section className={`lead-modal lead-form-modal${formClosing?" closing":""}`} role="dialog" aria-modal="true" onClick={e=>e.stopPropagation()}>
+        <button className="lead-modal-close" type="button" aria-label="Fechar" onClick={closeForm}>×</button>
         <h2>{formKind==="edit"?"Editar o lead":"Adicionar características"}</h2>
-        {error&&<div className="notice error" role="alert">{error}</div>}
+        {error&&<div className="notice error" role="alert" key={error}>{error}</div>}
         {formKind==="edit"?<div className="lead-form-grid">
           <label>Nome<input value={String(form.name??"")} onChange={e=>setForm({...form,name:e.target.value})}/></label>
           <label>Telefone / WhatsApp<input inputMode="tel" value={String(form.phone??"")} onChange={e=>setForm({...form,phone:e.target.value})}/></label>
@@ -629,8 +681,8 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
           <label className="wide">Preferências / observações<textarea rows={3} value={String(form.preferences??"")} onChange={e=>setForm({...form,preferences:e.target.value})}/></label>
         </div>}
         <div className="lead-form-actions">
-          <button className="btn ghost" type="button" onClick={()=>setFormKind(null)}>Cancelar</button>
-          <button className="btn wa-main" type="button" disabled={busy} onClick={saveForm}>{busy?"Salvando…":"Salvar"}</button>
+          <button className="btn ghost" type="button" disabled={busy} onClick={closeForm}>Cancelar</button>
+          <button className="btn wa-main" type="button" disabled={busy} aria-busy={busy||undefined} onClick={saveForm}>{busy?<><span className="btn-spinner" aria-hidden="true"/>Salvando…</>:"Salvar"}</button>
         </div>
       </section>
     </div>}

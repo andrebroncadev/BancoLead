@@ -38,7 +38,7 @@ export function AssistantChat() {
   return <div className="assistant-chat">
     <div className="assistant-messages" aria-live="polite">
       {messages.map((message,index)=><div key={index} className={`assistant-message ${message.role}`}><span className="assistant-avatar">{message.role==="model"?"✳":"EU"}</span><div className="assistant-bubble"><small>{message.role==="model"?"GEMINI":"VOCÊ"}</small><p>{message.text}</p></div></div>)}
-      {busy&&<div className="assistant-message model"><span className="assistant-avatar">✳</span><div className="assistant-bubble"><small>GEMINI</small><p className="typing">Analisando e executando quando solicitado…</p></div></div>}
+      {busy&&<div className="assistant-message model" aria-busy="true"><span className="assistant-avatar">✳</span><div className="assistant-bubble"><small>GEMINI</small><p className="typing">Analisando e executando quando solicitado…</p><div className="skeleton skeleton-msg"/><div className="skeleton skeleton-msg short"/></div></div>}
     </div>
     {error&&<div className="analysis-error" role="alert">{error}</div>}
     <div className="assistant-suggestions">
@@ -48,7 +48,7 @@ export function AssistantChat() {
     </div>
     <form className="assistant-input" onSubmit={send}>
       <textarea value={input} onChange={e=>setInput(e.target.value)} rows={2} placeholder="Ex.: Cadastre Maria Silva, telefone..., empresária, procura casa em Juquehy…"/>
-      <button className="primary-button" disabled={busy||!input.trim()}>{busy?"Enviando…":"Enviar"} <span>↑</span></button>
+      <button className="primary-button" disabled={busy||!input.trim()} aria-busy={busy||undefined}>{busy?<><span className="btn-spinner" aria-hidden="true"/>Enviando…</>:<>Enviar <span>↑</span></>}</button>
     </form>
     <p className="assistant-disclaimer">O Gemini pode cadastrar ou alterar apenas os dados do BancoLead. Não apaga registros e não altera o CRM original.</p>
   </div>;

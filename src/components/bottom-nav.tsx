@@ -24,8 +24,11 @@ function applyTheme(theme: "light" | "dark") {
  * do BI (mesmo Supabase Auth) e abre o BI com ele. Se falhar, abre o
  * endereço normal e o login é pedido lá. */
 export function BancoImobSsoLink({ className, children }: { className?: string; children: React.ReactNode }) {
+  const [busy, setBusy] = useState(false);
   async function go(e: React.MouseEvent) {
     e.preventDefault();
+    if (busy) return; // trava duplo clique: uma janela só
+    setBusy(true);
     const win = window.open("", "_blank");
     try {
       const supabase = createSupabaseBrowserClient();
@@ -42,9 +45,9 @@ export function BancoImobSsoLink({ className, children }: { className?: string; 
     } catch {
       if (win) win.location.href = "https://bancoimob-bronca.vercel.app/";
       else window.location.href = "https://bancoimob-bronca.vercel.app/";
-    }
+    } finally { setBusy(false); }
   }
-  return <a href="https://bancoimob-bronca.vercel.app/" target="_blank" rel="noreferrer" className={className} onClick={go}>{children}</a>;
+  return <a href="https://bancoimob-bronca.vercel.app/" target="_blank" rel="noreferrer" className={`${className || ""}${busy ? " sso-busy" : ""}`} aria-busy={busy || undefined} onClick={go}>{busy && <span className="btn-spinner" aria-hidden="true" />}{children}</a>;
 }
 
 const NAV_PILL_KEY = "bancolead-nav-pill";
@@ -53,6 +56,20 @@ const useIsoLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : use
 
 export function BottomNav({ view, userEmail, userPhoto }: { view: "leads" | "finalizados" | "minha-ia"; userEmail: string; userPhoto?: string | null }) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [menuClosing, setMenuClosing] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const menuTimerRef = useRef<number | undefined>(undefined);
+  const closeProfile = () => {
+    if (!menuOpen || menuClosing) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) { setMenuOpen(false); return; }
+    setMenuClosing(true);
+    window.clearTimeout(menuTimerRef.current);
+    menuTimerRef.current = window.setTimeout(() => { setMenuOpen(false); setMenuClosing(false); }, 170);
+  };
+  const toggleProfile = () => {
+    if (menuOpen) { closeProfile(); return; }
+    window.clearTimeout(menuTimerRef.current); setMenuClosing(false); setMenuOpen(true);
+  };
   const [theme, setTheme] = useState<"light" | "dark">("light");
   /* Pílula da ilha: mede o item ativo (FLIP por transform/width) e desliza
    * com spring. A transição CSS é interrompível — tocar em outro item no
@@ -127,12 +144,14 @@ export function BottomNav({ view, userEmail, userPhoto }: { view: "leads" | "fin
     const midW = (from.w + pill.w) / 2 + Math.min(28, dist * 0.18);
     const centerFrom = from.x + from.w / 2, centerTo = pill.x + pill.w / 2;
     const midX = centerFrom + (centerTo - centerFrom) * 0.58 - midW / 2;
+    /* Só transform: largura vira scaleX (origem à esquerda), sem animar
+     * `width` (layout) a cada frame do glide. */
     pillAnimRef.current?.cancel();
     pillAnimRef.current = pillRef.current.animate([
-      { transform: `translateX(${from.x}px) scaleY(1)`, width: `${from.w}px`, easing: "cubic-bezier(.3,1.18,.4,1)" },
-      { transform: `translateX(${midX}px) scaleY(.93)`, width: `${midW}px`, offset: 0.52, easing: "cubic-bezier(.22,1,.36,1)" },
-      { transform: `translateX(${pill.x}px) scaleY(1)`, width: `${pill.w}px` },
-    ], { duration: Math.min(640, Math.max(400, 380 + dist * 0.5)), fill: "none" });
+      { transform: `translateX(${from.x}px) scaleX(${from.w / pill.w}) scaleY(1)`, easing: "cubic-bezier(.3,1.18,.4,1)" },
+      { transform: `translateX(${midX}px) scaleX(${midW / pill.w}) scaleY(.93)`, offset: 0.52, easing: "cubic-bezier(.22,1,.36,1)" },
+      { transform: `translateX(${pill.x}px) scaleX(1) scaleY(1)` },
+    ], { duration: Math.min(520, Math.max(340, 320 + dist * 0.45)), fill: "none" });
   }, [pill]);
 
   useEffect(() => {
@@ -159,15 +178,16 @@ export function BottomNav({ view, userEmail, userPhoto }: { view: "leads" | "fin
 
   return (
     <>
-      {menuOpen && <button type="button" className="menu-scrim profile-scrim" aria-label="Fechar menu de perfil" onClick={() => setMenuOpen(false)} />}
+      {menuOpen && <button type="button" className={`menu-scrim profile-scrim${menuClosing ? " closing" : ""}`} aria-label="Fechar menu de perfil" onClick={closeProfile} />}
       {menuOpen && (
-        <div className="profile-menu" role="menu">
-          <div className="profile-menu-head">{userPhoto?<img className="profile-menu-photo" src={userPhoto} alt=""/>:null}<div className="profile-menu-email">{userEmail}</div></div>
+        <div className={`profile-menu${menuClosing ? " closing" : ""}`} role="menu">
+          <div className="profile-menu-head">{userPhoto?<img className="profile-menu-photo" src={userPhoto} alt="" loading="lazy" decoding="async"/>:null}<div className="profile-menu-email">{userEmail}</div></div>
           <BancoImobSsoLink>≈ BancoImob ↗</BancoImobSsoLink>
-          <button type="button" onClick={toggleTheme}>{theme === "dark" ? "☀ Modo claro" : "☾ Modo escuro"}</button>
-          <form action={signOut}><button type="submit" className="danger-text">Sair ↗</button></form>
+          <button type="button" onClick={toggleTheme}><span className="icon-swap" key={theme} aria-hidden="true">{theme === "dark" ? "☀" : "☾"}</span>{theme === "dark" ? " Modo claro" : " Modo escuro"}</button>
+          <form action={signOut} onSubmit={() => setSigningOut(true)}><button type="submit" className="danger-text" disabled={signingOut} aria-busy={signingOut || undefined}>{signingOut ? <><span className="btn-spinner" aria-hidden="true" />Saindo…</> : "Sair ↗"}</button></form>
         </div>
       )}
+      {pendingIndex !== null && pendingIndex !== viewIndex && <div className="nav-progress" role="progressbar" aria-label="Carregando página"><span /></div>}
       <nav className="bottom-nav" aria-label="Navegação principal" ref={navRef}>
         {pill && <span ref={pillRef} className="nav-pill" aria-hidden="true" style={{ width: pill.w, transform: `translateX(${pill.x}px)` }} />}
         {items.map((item, index) => (
@@ -175,14 +195,14 @@ export function BottomNav({ view, userEmail, userPhoto }: { view: "leads" | "fin
             ref={(el) => { itemRefs.current[index] = el; }}
             aria-label={item.id === "finalizados" ? "Pedidos finalizados" : item.label}
             aria-current={view === item.id ? "page" : undefined}
-            onClick={() => { setMenuOpen(false); setPendingIndex(index); }}>
+            onClick={() => { if (menuOpen) closeProfile(); setPendingIndex(index); }}>
             <span aria-hidden="true">{item.icon}</span>{item.label}
           </Link>
         ))}
         <button type="button" className={menuOpen ? "nav nav-profile active" : "nav nav-profile"}
           ref={(el) => { itemRefs.current[3] = el; }}
-          aria-haspopup="true" aria-expanded={menuOpen} onClick={() => setMenuOpen((v) => !v)}>
-          <span className={userPhoto?"user-mini has-photo":"user-mini"} aria-hidden="true">{userPhoto?<img src={userPhoto} alt=""/>:initial}</span>Perfil
+          aria-haspopup="true" aria-expanded={menuOpen} onClick={toggleProfile}>
+          <span className={userPhoto?"user-mini has-photo":"user-mini"} aria-hidden="true">{userPhoto?<img src={userPhoto} alt="" decoding="async"/>:initial}</span>Perfil
         </button>
       </nav>
     </>

@@ -1,6 +1,17 @@
 import { redirect } from "next/navigation";
 import Link from "next/link";
-import { AiTraining } from "@/components/ai-training";
+import dynamic from "next/dynamic";
+/* Treino só carrega na aba Treino (lazy): fora do bundle inicial de Leads.
+ * Enquanto o chunk vem, skeleton no formato do formulário. */
+const AiTraining = dynamic(
+  () => import("@/components/ai-training").then((m) => m.AiTraining),
+  { loading: () => (
+    <div className="ia-training" aria-busy="true" aria-label="Carregando treino">
+      <div className="skeleton skeleton-field" /><div className="skeleton skeleton-field tall" />
+      <div className="skeleton skeleton-field tall" /><div className="skeleton skeleton-field" />
+    </div>
+  ) },
+);
 import { LeadForm } from "@/components/lead-form";
 import { TenantWorkspace } from "@/components/tenant-workspace";
 import { BottomNav } from "@/components/bottom-nav";
@@ -283,6 +294,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             
           </div>
           <div className="heading"><div><small className="kicker">{view === "minha-ia" ? "TREINO" : "CONSULTA"}</small><h1>{view === "finalizados" ? "Pedidos finalizados" : view === "minha-ia" ? "Treino" : "Leads"}</h1></div></div>
+          <div className="view-enter" key={view}>
           {view === "minha-ia" ? (
             <section id="minha-ia"><AiTraining initial={parseIaTreino(user.user_metadata?.ia_treino)} accountLabel={user.email || "sua conta"} /></section>
           ) : (
@@ -291,6 +303,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
               <section id="leads"><TenantWorkspace tenants={visibleTenants} initialRecommendations={recommendationViews} view={view} isAdmin={isAdmin}/></section>
             </>
           )}
+          </div>
           <footer className="app-footer">BancoLead <span>·</span> {visibleTenants.length} lead{visibleTenants.length === 1 ? "" : "s"} <span>·</span> {recommendations.length} recomendaç{recommendations.length === 1 ? "ão" : "ões"} do robô <span>·</span> Catálogo do BancoImob</footer>
         </div>
       </section>

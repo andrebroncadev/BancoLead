@@ -24,6 +24,7 @@ export function AiTraining({ initial, accountLabel }: { initial: IaTreino; accou
   };
 
   async function save() {
+    if (busy || testing) return; // trava duplo clique
     setBusy(true); setError(""); setNotice("");
     const result = await saveIaTreino(form);
     setBusy(false);
@@ -32,6 +33,7 @@ export function AiTraining({ initial, accountLabel }: { initial: IaTreino; accou
   }
 
   async function test() {
+    if (testing || busy) return; // trava duplo clique
     const mensagem = testMessage.trim();
     if (!mensagem) { setError("Escreva uma mensagem de cliente fictícia para testar."); return; }
     setTesting(true); setError(""); setTestReply("");
@@ -53,8 +55,8 @@ export function AiTraining({ initial, accountLabel }: { initial: IaTreino; accou
 
   return (
     <div className="ia-training">
-      {error && <div className="notice error" role="alert">{error}</div>}
-      {notice && <div className="notice" role="status">{notice}</div>}
+      {error && <div className="notice error" role="alert" key={error}>{error}</div>}
+      {notice && <div className="notice notice-ok" role="status" key={notice}><span className="notice-check" aria-hidden="true">✓</span>{notice}</div>}
 
       <div className="lead-form-grid ia-form">
         <label className="wide">Tom / jeito de falar
@@ -81,8 +83,8 @@ export function AiTraining({ initial, accountLabel }: { initial: IaTreino; accou
       </p>
 
       <div className="lead-form-actions">
-        <button className="btn wa-main" type="button" disabled={busy} onClick={save}>
-          {busy ? "Salvando…" : "Salvar meu treino"}
+        <button className="btn wa-main" type="button" disabled={busy || testing} aria-busy={busy || undefined} onClick={save}>
+          {busy ? <><span className="btn-spinner" aria-hidden="true" />Salvando…</> : "Salvar meu treino"}
         </button>
       </div>
 
@@ -94,12 +96,18 @@ export function AiTraining({ initial, accountLabel }: { initial: IaTreino; accou
             placeholder="Ex.: Oi, procuro casa em Juquehy pra janeiro, somos 6 pessoas. Quanto fica?" />
         </label>
         <div className="lead-form-actions">
-          <button className="btn ghost" type="button" disabled={testing} onClick={test}>
-            {testing ? "Pensando…" : "Testar resposta"}
+          <button className="btn ghost" type="button" disabled={testing || busy} aria-busy={testing || undefined} onClick={test}>
+            {testing ? <><span className="btn-spinner" aria-hidden="true" />Pensando…</> : "Testar resposta"}
           </button>
         </div>
-        {testReply && (
-          <div className="wa-messages ia-test-reply">
+        {testing && (
+          <div className="wa-messages ia-test-reply" aria-busy="true" aria-label="Gerando resposta de teste">
+            <small>RESPOSTA DA SUA IA</small>
+            <div className="skeleton skeleton-msg" /><div className="skeleton skeleton-msg short" />
+          </div>
+        )}
+        {!testing && testReply && (
+          <div className="wa-messages ia-test-reply reply-enter">
             <small>RESPOSTA DA SUA IA</small>
             <ul><li className="msg-agent"><span>Você</span><p>{testReply}</p></li></ul>
           </div>
