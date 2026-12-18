@@ -5,6 +5,7 @@ import Link from "next/link";
 import { signOut } from "@/app/actions";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { OFFLINE_ACCOUNT_KEY, clearOfflinePageCache, clearOfflineSnapshot, listOfflineOps } from "@/lib/offline";
+import { PushToggle } from "@/components/push-toggle";
 
 /**
  * Navegação inferior "ilha" flutuante, igual à do BancoImob: Leads,
@@ -291,6 +292,7 @@ export function BottomNav({ view, userEmail, userPhoto, accountId = "" }: { view
           {/* Ferramentas por último, lá embaixo perto do polegar — mesma ordem do BancoImob. */}
           <div className="tools-group" role="presentation">Conta</div>
           <button type="button" onClick={e => toggleTheme(e.currentTarget)}><span className="icon-swap" key={theme} aria-hidden="true">{theme === "dark" ? "☀" : "☾"}</span>{theme === "dark" ? " Modo claro" : " Modo escuro"}</button>
+          <PushToggle />
           <button type="button" onClick={() => { closeProfile(); setInfoOpen(true); }}>ⓘ Info</button>
           <div className="tools-group" role="presentation">Ferramentas</div>
           <BancoImobSsoLink>≈ BancoImob ↗</BancoImobSsoLink>

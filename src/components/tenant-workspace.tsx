@@ -151,7 +151,7 @@ function Highlight({ text, query }: { text: string; query: string }) {
   return <>{text.slice(0, idx)}<mark className="search-mark">{text.slice(idx, idx + q.length)}</mark>{text.slice(idx + q.length)}</>;
 }
 
-export function TenantWorkspace({ tenants: serverTenants, initialRecommendations, view = "leads", isAdmin = false, accountId = "" }: { tenants: Tenant[]; initialRecommendations: Recommendation[]; view?: "leads" | "finalizados"; isAdmin?: boolean; accountId?: string }) {
+export function TenantWorkspace({ tenants: serverTenants, initialRecommendations, view = "leads", isAdmin = false, accountId = "", initialLeadId = "" }: { tenants: Tenant[]; initialRecommendations: Recommendation[]; view?: "leads" | "finalizados"; isAdmin?: boolean; accountId?: string; initialLeadId?: string }) {
   const router=useRouter();
   /* Pendências offline desta conta aplicadas por cima dos dados do
    * servidor/salvos: reabrir offline mostra a edição/chavinha/finalização
@@ -189,6 +189,16 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
     }).filter(t=>view==="finalizados"?t.finished:!t.finished);
   },[serverTenants,pendingOps,view]);
   const [selectedId,setSelectedId]=useState("");
+  /* Toque na notificação push abre direto o lead (/?lead=<id>): abre o
+   * detalhe uma vez e limpa o parâmetro da URL. */
+  const deepLinkDoneRef=useRef(false);
+  useEffect(()=>{
+    if(deepLinkDoneRef.current||!initialLeadId)return;
+    if(!tenants.some(t=>t.id===initialLeadId))return;
+    deepLinkDoneRef.current=true;
+    setSelectedId(initialLeadId);setDetailOpen(true);
+    try{const u=new URL(window.location.href);u.searchParams.delete("lead");window.history.replaceState(null,"",u.pathname+u.search);}catch{/* segue */}
+  },[initialLeadId,tenants]);
   const [detailOpen,setDetailOpen]=useState(false);
   const [menuId,setMenuId]=useState("");
   /* Menu ⋯ renderizado FORA do cartão, em position:fixed ancorado no botão.

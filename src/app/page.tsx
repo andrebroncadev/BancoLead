@@ -200,7 +200,7 @@ async function ownerInfoById(
   return map;
 }
 
-export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ view?: string; sso?: string }> }) {
+export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ view?: string; sso?: string; lead?: string }> }) {
   const requestedView = (await searchParams).view;
   const view = requestedView === "finalizados" ? "finalizados" : requestedView === "minha-ia" ? "minha-ia" : "leads";
   const supabase = await createSupabaseServerClient();
@@ -334,7 +334,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           ) : (
             <>
               {profilesError&&<div className="notice error">Não foi possível carregar os perfis de temporada. Verifique o acesso ao workspace.</div>}
-              <section id="leads"><TenantWorkspace tenants={visibleTenants} initialRecommendations={recommendationViews} view={view} isAdmin={isAdmin} accountId={user.id}/></section>
+              <section id="leads"><TenantWorkspace tenants={visibleTenants} initialRecommendations={recommendationViews} view={view} isAdmin={isAdmin} accountId={user.id} initialLeadId={(await searchParams).lead || ""}/></section>
             </>
           )}
           </div>

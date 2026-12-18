@@ -944,3 +944,9 @@ html[data-theme="dark"] .terms-text h3{color:var(--theme-gold)}
 .terms-actions .btn.primary{flex:1}
 .terms-actions .btn:disabled{opacity:.5;cursor:not-allowed}
 @media (prefers-reduced-motion:reduce){.offline-toast,.terms-backdrop,.terms-modal{animation:none}}
+/* Chavinha Notificações no menu Perfil (Web Push neste aparelho). */
+.profile-menu .push-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:5px 6px 5px 12px;min-height:44px}
+.push-row-text{display:grid;gap:1px;font-size:13px;font-weight:600;color:var(--theme-text)}
+.push-row-text small{font-size:11px;font-weight:600;color:var(--theme-muted);line-height:1.35}
+.profile-menu .push-row .bot-switch{width:auto;padding:6px;flex:none}
+.profile-menu .push-row .bot-switch:hover{background:transparent}

@@ -6,6 +6,8 @@ import type { User } from "@supabase/supabase-js";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { isAdminEmail, parseIaTreino, type IaTreino } from "@/lib/equipe";
 import { ensureWorkspaceId } from "@/lib/workspace";
+import { notifyLeadEvent } from "@/lib/push";
+import { after } from "next/server";
 
 const numberOrNull = (value: FormDataEntryValue | null) => {
   if (typeof value !== "string" || value.trim() === "") return null;
@@ -74,6 +76,12 @@ export async function createLead(data: FormData): Promise<{ success?: boolean; e
     return { error: "O locatário não foi salvo porque não foi possível gravar os critérios da temporada. Tente novamente." };
   }
 
+  // Push: lead novo avisa o dono e o admin (quem cadastrou não recebe
+  // o próprio aviso). Só aviso — nunca envia WhatsApp.
+  after(() => notifyLeadEvent({
+    type: "lead_novo", leadId: lead.id, leadName: lead.name,
+    ownerId: user.id, actorId: user.id, userClient: supabase,
+  }).catch(() => undefined));
   revalidatePath("/");
   return { success: true, lead, profileId: profile.id };
 }
@@ -174,14 +182,14 @@ async function leadAccess(
   supabase: SupabaseServer,
   user: User,
   leadId: string,
-): Promise<{ lead?: { id: string; created_by: string | null; workspace_id: string }; error?: string }> {
+): Promise<{ lead?: { id: string; name: string | null; created_by: string | null; workspace_id: string }; error?: string }> {
   const { data: lead } = await supabase
-    .from("bancolead_leads").select("id,created_by,workspace_id").eq("id", leadId).maybeSingle();
+    .from("bancolead_leads").select("id,name,created_by,workspace_id").eq("id", leadId).maybeSingle();
   if (!lead) return { error: "Lead não encontrado." };
   if (!isAdminEmail(user.email) && lead.created_by !== user.id) {
     return { error: "Esse cliente é de outro corretor. Você só pode mexer nos seus clientes." };
   }
-  return { lead: lead as { id: string; created_by: string | null; workspace_id: string } };
+  return { lead: lead as { id: string; name: string | null; created_by: string | null; workspace_id: string } };
 }
 
 /** Salva o treino da IA do próprio corretor em user_metadata.ia_treino
@@ -328,6 +336,14 @@ export async function setLeadFinished(
   if (finished && botPhone(phoneRaw)) {
     // Pedido encerrado não recebe resposta automática.
     await setBotActive(phoneRaw, false).catch(() => undefined);
+  }
+  if (finished) {
+    // Push: pedido finalizado avisa o dono e o admin (menos quem
+    // finalizou). Só aviso — nunca envia WhatsApp.
+    after(() => notifyLeadEvent({
+      type: "finalizado", leadId, leadName: lead.name,
+      ownerId: lead.created_by, actorId: user.id, userClient: supabase,
+    }).catch(() => undefined));
   }
   revalidatePath("/");
   return { success: true };

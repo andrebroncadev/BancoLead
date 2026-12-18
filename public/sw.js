@@ -6,7 +6,7 @@
  *   sempre rede. Dado de lead só fica no cache de página/snapshot do
  *   aparelho, limpo no logout/troca de conta (mensagem CLEAR_PAGES).
  */
-const VERSION = "bl-sw-v1";
+const VERSION = "bl-sw-v2";
 const PAGES = VERSION + "-pages";
 const ASSETS = VERSION + "-assets";
 const PRECACHE = ["/offline.html", "/manifest.webmanifest", "/favicon.svg"];
@@ -98,5 +98,66 @@ self.addEventListener("fetch", (event) => {
       }).catch(() => hit);
       return hit || network;
     }),
+  );
+});
+
+/* Web Push (notificações): payload JSON {title, body, url, tag} vindo
+ * do servidor do BancoLead (VAPID próprio). Toque abre o lead/tela. */
+self.addEventListener("push", (event) => {
+  let data = {};
+  try { data = event.data ? event.data.json() : {}; } catch (err) { data = {}; }
+  const title = data.title || "BancoLead";
+  const options = {
+    body: data.body || "Você tem uma novidade no BancoLead.",
+    icon: "/icon-192.png",
+    badge: "/icon-192.png",
+    tag: data.tag || "bancolead",
+    renotify: true,
+    data: { url: data.url || "/" },
+  };
+  event.waitUntil(self.registration.showNotification(title, options));
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const target = (event.notification.data && event.notification.data.url) || "/";
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
+      for (const client of clients) {
+        if (new URL(client.url).origin === self.location.origin && "focus" in client) {
+          if ("navigate" in client) client.navigate(target).catch(() => undefined);
+          return client.focus();
+        }
+      }
+      return self.clients.openWindow(target);
+    }),
+  );
+});
+
+/* Assinatura renovada pelo navegador: reassina com a mesma chave
+ * pública e regrava no servidor (a sessão logada reassina na abertura
+ * do app também, via chavinha Notificações). */
+self.addEventListener("pushsubscriptionchange", (event) => {
+  event.waitUntil(
+    fetch("/api/push/config", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((config) => {
+        if (!config.publicKey) return undefined;
+        const padding = "=".repeat((4 - (config.publicKey.length % 4)) % 4);
+        const raw = atob((config.publicKey + padding).replace(/-/g, "+").replace(/_/g, "/"));
+        const key = new Uint8Array(raw.length);
+        for (let i = 0; i < raw.length; i += 1) key[i] = raw.charCodeAt(i);
+        return self.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+      })
+      .then((sub) => {
+        if (!sub) return undefined;
+        const json = sub.toJSON();
+        return fetch("/api/push/subscribe", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ endpoint: json.endpoint, keys: json.keys }),
+        });
+      })
+      .catch(() => undefined),
   );
 });
