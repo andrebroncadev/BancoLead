@@ -12,15 +12,17 @@ export const normalizeEmail = (email: string | null | undefined) => String(email
 export const isAdminEmail = (email: string | null | undefined) => normalizeEmail(email) === ADMIN_EMAIL;
 export const isTeamEmail = (email: string | null | undefined) => TEAM_EMAILS.includes(normalizeEmail(email));
 
-/** Rótulo curto do dono do lead a partir do e-mail (visão admin). */
+/** Rótulo do dono do lead a partir do e-mail (visão admin), já com a
+ * preposição para o selo "Cliente …": "do André", "da Érica". O admin é o
+ * próprio André, então a conta admin também é "do André" (nunca "do admin"). */
 export function ownerLabelFromEmail(email: string | null | undefined, nome?: string | null): string {
   const e = normalizeEmail(email);
-  if (e === "andrebronca@gmail.com") return "André";
-  if (e === "ericabronca@gmail.com") return "Érica";
-  if (e === ADMIN_EMAIL) return "Admin";
-  if (nome && nome.trim()) return nome.trim();
-  if (e) return e.split("@")[0];
-  return "Outro";
+  if (e === "andrebronca@gmail.com") return "do André";
+  if (e === "ericabronca@gmail.com") return "da Érica";
+  if (e === ADMIN_EMAIL) return "do André";
+  if (nome && nome.trim()) return "de " + nome.trim();
+  if (e) return "de " + e.split("@")[0];
+  return "de outro corretor";
 }
 
 /** Treino da IA de cada corretor, guardado em user_metadata.ia_treino

@@ -195,15 +195,16 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const leads = isAdmin ? allLeads : allLeads.filter((lead) => lead.created_by === user.id);
   const visibleLeadIds = new Set(leads.map((lead) => lead.id));
   const profiles = ((rawProfiles || []) as Profile[]).filter((profile) => visibleLeadIds.has(profile.lead_id));
-  // Selo do dono só na visão admin (André / Érica / Admin / outro).
+  // Selo do dono só na visão admin ("Cliente do André" / "Cliente da
+  // Érica"). Admin e André corretor são a mesma pessoa: os dois "do André".
   const ownerInfo = isAdmin ? await ownerInfoById(supabase, leads.map((lead) => lead.created_by || "")) : new Map();
   const ownerLabelFor = (lead: Lead): string | null => {
     if (!isAdmin) return null;
-    if (!lead.created_by) return "Sem dono";
-    if (lead.created_by === user.id) return "Admin";
-    if (lead.created_by === ANDRE_CORRETOR_ID) return "André";
+    if (!lead.created_by) return "sem dono";
+    if (lead.created_by === user.id) return "do André";
+    if (lead.created_by === ANDRE_CORRETOR_ID) return "do André";
     const info = ownerInfo.get(lead.created_by);
-    return info ? ownerLabelFromEmail(info.email, info.nome) : "Outro";
+    return info ? ownerLabelFromEmail(info.email, info.nome) : "de outro corretor";
   };
   const profileByLead = new Map<string, Profile>();
   profiles.forEach((profile) => { if (!profileByLead.has(profile.lead_id)) profileByLead.set(profile.lead_id, profile); });

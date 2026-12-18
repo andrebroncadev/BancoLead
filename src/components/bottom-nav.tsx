@@ -1,15 +1,16 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { signOut } from "@/app/actions";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
 /**
- * Navegação inferior igual à do BancoImob (estilo Instagram): Leads,
- * Pedidos finalizados, Minha IA e Perfil. Tema, link do BancoImob e Sair
- * vivem no menu de perfil. O tema usa a mesma chave do BancoImob
- * ('bronca-unified-theme'), então acompanha entre os dois no navegador.
+ * Navegação inferior "ilha" flutuante, igual à do BancoImob: Leads,
+ * Pedidos finalizados, Treino e Perfil, com pílula indicadora que desliza
+ * (spring, interrompível) até o item ativo ao trocar de página. Tema, link
+ * do BancoImob e Sair vivem no menu de perfil. O tema usa a mesma chave do
+ * BancoImob ('bronca-unified-theme'), então acompanha entre os dois.
  */
 const THEME_KEY = "bronca-unified-theme";
 
@@ -46,9 +47,57 @@ export function BancoImobSsoLink({ className, children }: { className?: string; 
   return <a href="https://bancoimob-bronca.vercel.app/" target="_blank" rel="noreferrer" className={className} onClick={go}>{children}</a>;
 }
 
+const NAV_PILL_KEY = "bancolead-nav-pill";
+/* useLayoutEffect no cliente (mede antes de pintar), useEffect no SSR. */
+const useIsoLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
+
 export function BottomNav({ view, userEmail, userPhoto }: { view: "leads" | "finalizados" | "minha-ia"; userEmail: string; userPhoto?: string | null }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [theme, setTheme] = useState<"light" | "dark">("light");
+  /* Pílula da ilha: mede o item ativo (FLIP por transform/width) e desliza
+   * com spring. A transição CSS é interrompível — tocar em outro item no
+   * meio do caminho só muda o destino. Entre páginas (remount/recarregar),
+   * o índice anterior guardado na sessão é o ponto de partida. */
+  const navRef = useRef<HTMLElement | null>(null);
+  const itemRefs = useRef<(HTMLElement | null)[]>([]);
+  const [pill, setPill] = useState<{ x: number; w: number; animate: boolean } | null>(null);
+  const [pendingIndex, setPendingIndex] = useState<number | null>(null);
+  const viewIndex = view === "finalizados" ? 1 : view === "minha-ia" ? 2 : 0;
+  const pillIndex = menuOpen ? 3 : pendingIndex ?? viewIndex;
+  const measurePill = (index: number) => {
+    const nav = navRef.current, item = itemRefs.current[index];
+    if (!nav || !item) return null;
+    return { x: item.offsetLeft, w: item.offsetWidth };
+  };
+  useIsoLayoutEffect(() => {
+    const target = measurePill(pillIndex);
+    if (!target) return;
+    setPill((prev) => {
+      if (!prev) {
+        // Primeira pintura: parte do item anterior (se houve troca de página).
+        let from: number | null = null;
+        try { const raw = sessionStorage.getItem(NAV_PILL_KEY); from = raw === null ? null : Number(raw); } catch { /* sem storage */ }
+        const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        const start = !reduced && from !== null && from !== pillIndex ? measurePill(from) : null;
+        if (start) {
+          requestAnimationFrame(() => requestAnimationFrame(() => {
+            const t = measurePill(pillIndex);
+            if (t) setPill({ ...t, animate: true });
+          }));
+          return { ...start, animate: false };
+        }
+        return { ...target, animate: false };
+      }
+      return { ...target, animate: true };
+    });
+    try { sessionStorage.setItem(NAV_PILL_KEY, String(pillIndex)); } catch { /* segue sem guardar */ }
+  }, [pillIndex]);
+  useEffect(() => { setPendingIndex(null); }, [view]);
+  useEffect(() => {
+    const onResize = () => { const t = measurePill(pillIndex); if (t) setPill({ ...t, animate: false }); };
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, [pillIndex]);
 
   useEffect(() => {
     let saved: string | null = null;
@@ -83,15 +132,19 @@ export function BottomNav({ view, userEmail, userPhoto }: { view: "leads" | "fin
           <form action={signOut}><button type="submit" className="danger-text">Sair ↗</button></form>
         </div>
       )}
-      <nav className="bottom-nav" aria-label="Navegação principal">
-        {items.map((item) => (
+      <nav className="bottom-nav" aria-label="Navegação principal" ref={navRef}>
+        {pill && <span className="nav-pill" aria-hidden="true" style={{ width: pill.w, transform: `translateX(${pill.x}px)`, transition: pill.animate ? undefined : "none" }} />}
+        {items.map((item, index) => (
           <Link key={item.id} href={item.href} className={view === item.id ? "nav active" : "nav"}
+            ref={(el) => { itemRefs.current[index] = el; }}
             aria-label={item.id === "finalizados" ? "Pedidos finalizados" : item.label}
-            onClick={() => setMenuOpen(false)}>
+            aria-current={view === item.id ? "page" : undefined}
+            onClick={() => { setMenuOpen(false); setPendingIndex(index); }}>
             <span aria-hidden="true">{item.icon}</span>{item.label}
           </Link>
         ))}
         <button type="button" className={menuOpen ? "nav nav-profile active" : "nav nav-profile"}
+          ref={(el) => { itemRefs.current[3] = el; }}
           aria-haspopup="true" aria-expanded={menuOpen} onClick={() => setMenuOpen((v) => !v)}>
           <span className={userPhoto?"user-mini has-photo":"user-mini"} aria-hidden="true">{userPhoto?<img src={userPhoto} alt=""/>:initial}</span>Perfil
         </button>

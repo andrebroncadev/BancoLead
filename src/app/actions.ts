@@ -331,20 +331,6 @@ export async function setLeadFinished(
   return { success: true };
 }
 
-/** Trava global do bot (todas as conversas). Leitura para a equipe (a
- * chavinha de cada lead apaga com o geral desligado); mudar é só admin.
- * Estado real gravado no BancoImob (linha __bot_global__); sem linha =
- * desativado. */
-export async function getBotGlobal(): Promise<{ active: boolean; error?: string }> {
-  try {
-    const { status, data } = await botControl("?action=global");
-    if (status !== 200) return { active: false, error: typeof data.error === "string" ? data.error : "Não foi possível ler o estado do bot." };
-    return { active: data.active === true };
-  } catch {
-    return { active: false, error: "Não consegui falar com o BancoImob para ler o estado do bot." };
-  }
-}
-
 export type BotAllResult = {
   success?: boolean; active?: boolean; requested?: boolean;
   alterados?: number; falhas?: number;
@@ -353,10 +339,13 @@ export type BotAllResult = {
   error?: string;
 };
 
-/** Chavinha geral (I/O), só admin: liga/desliga o bot de TODOS os leads de
- * uma vez, em massa no servidor do BancoImob. Ligar ativa todos os
- * elegíveis (não finalizados, telefone completo); desligar pausa todos e
- * desce a trava global primeiro. */
+/** Chavinha geral "Bot (todas)" (I/O), só admin: ação em massa sobre as
+ * chavinhas individuais, no servidor do BancoImob (set-all). Ligar ativa
+ * todos os elegíveis (não finalizados, telefone completo); desligar pausa
+ * todos. NÃO é uma trava por cima: o estado efetivo de cada lead é só o
+ * bot_pausado dele, então ligar um lead individual faz ele responder mesmo
+ * com os outros desligados. A posição da geral na tela é derivada dos
+ * individuais (ligada só quando todos os elegíveis estão ligados). */
 export async function setBotAll(active: boolean): Promise<BotAllResult> {
   try {
     const { status, data } = await botControl("", { method: "POST", body: { action: "set-all", active } });
