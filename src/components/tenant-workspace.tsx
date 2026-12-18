@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { haptic } from "@/components/elastic";
@@ -198,7 +198,25 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
   const [formClosing,setFormClosing]=useState(false);
   const closeTimerRef=useRef<number|undefined>(undefined);
   const reducedMotion=()=>window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  /* FLIP do popup do lead: nasce do retângulo do CARD tocado e fecha
+   * encolhendo de volta pra ele (WAAPI, só transform/opacity).
+   * Interruptível: fechar no meio da abertura parte do transform visual
+   * atual. Reduced-motion: sem crescer, abre/fecha na hora. */
+  const cardRectRef=useRef<{left:number,top:number,width:number,height:number}|null>(null);
+  const detailRef=useRef<HTMLElement|null>(null);
+  const flipAnimRef=useRef<Animation|null>(null);
+  const flipTransform=(el:HTMLElement)=>{
+    const card=cardRectRef.current;if(!card)return null;
+    const m=el.getBoundingClientRect();
+    if(!m.width||!m.height)return null;
+    const dx=(card.left+card.width/2)-(m.left+m.width/2);
+    const dy=(card.top+card.height/2)-(m.top+m.height/2);
+    const sx=Math.min(.98,Math.max(.18,card.width/m.width));
+    const sy=Math.min(.98,Math.max(.1,card.height/m.height));
+    return `translate(${dx}px,${dy}px) scale(${sx},${sy})`;
+  };
   const finishCloseDetail=()=>{
+    flipAnimRef.current?.cancel();flipAnimRef.current=null;
     setDetailOpen(false);setDetailClosing(false);
     if(Math.abs(window.scrollY-scrollBeforeDetailRef.current)>2)window.scrollTo(0,scrollBeforeDetailRef.current);
     returnFocusRef.current?.focus({preventScroll:true});
@@ -208,8 +226,33 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
     if(reducedMotion()){finishCloseDetail();return;}
     setDetailClosing(true);
     window.clearTimeout(closeTimerRef.current);
-    closeTimerRef.current=window.setTimeout(finishCloseDetail,185);
+    const el=detailRef.current;
+    const target=el?flipTransform(el):null;
+    if(el&&target){
+      const current=getComputedStyle(el).transform;
+      const from=current&&current!=="none"?current:"none";
+      const fromOpacity=getComputedStyle(el).opacity;
+      flipAnimRef.current?.cancel();
+      flipAnimRef.current=el.animate([
+        {transform:from,opacity:fromOpacity,borderRadius:"18px"},
+        {transform:target,opacity:.35,borderRadius:"14px"},
+      ],{duration:210,easing:"cubic-bezier(.5,0,.75,.4)",fill:"forwards"});
+      closeTimerRef.current=window.setTimeout(finishCloseDetail,215);
+    }else{
+      closeTimerRef.current=window.setTimeout(finishCloseDetail,185);
+    }
   };
+  useLayoutEffect(()=>{
+    if(!detailOpen||detailClosing)return;
+    const el=detailRef.current;if(!el||reducedMotion())return;
+    const from=flipTransform(el);if(!from)return;
+    flipAnimRef.current?.cancel();
+    flipAnimRef.current=el.animate([
+      {transform:from,opacity:.45,borderRadius:"14px"},
+      {transform:"none",opacity:1,borderRadius:"18px"},
+    ],{duration:330,easing:"cubic-bezier(.22,1.18,.36,1)",fill:"none"});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[detailOpen,selectedId]);
   const closeForm=()=>{
     if(formClosing)return;
     if(reducedMotion()){setFormKind(null);return;}
@@ -229,8 +272,11 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
   const returnFocusRef=useRef<HTMLElement|null>(null);
   const scrollBeforeDetailRef=useRef(0);
   const selectTenant=(id:string,el?:HTMLElement|null)=>{
-    if(el){const r=el.getBoundingClientRect();setModalOrigin({x:`${Math.round(((r.left+r.width/2)/window.innerWidth)*100)}%`,y:`${Math.round(((r.top+r.height/2)/window.innerHeight)*100)}%`});
+    if(el){const r=el.getBoundingClientRect();
+      cardRectRef.current={left:r.left,top:r.top,width:r.width,height:r.height};
+      setModalOrigin({x:`${Math.round(((r.left+r.width/2)/window.innerWidth)*100)}%`,y:`${Math.round(((r.top+r.height/2)/window.innerHeight)*100)}%`});
       returnFocusRef.current=el.querySelector<HTMLElement>(".tenant-select");}
+    else cardRectRef.current=null;
     scrollBeforeDetailRef.current=window.scrollY;
     window.clearTimeout(closeTimerRef.current);setDetailClosing(false);
     setSelectedId(id);setError("");setNotice("");closeMenu();setSwipeOpen(null);setDetailOpen(true);
@@ -338,7 +384,7 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
         : "";
       const resumo = next
         ? `Bot ligado para ${r.alterados??0} conversa${(r.alterados??0)===1?"":"s"}.${excluidosTxt}`
-        : `Bot desligado em todas as conversas (${r.alterados??0} pausada${(r.alterados??0)===1?"":"s"}).`;
+        : `Pronto: ${r.alterados??0} conversa${(r.alterados??0)===1?"":"s"} pausada${(r.alterados??0)===1?"":"s"}.`;
       if(r.falhas){setError(`${resumo} Mas ${r.falhas} não salvou — confira as chavinhas e tente de novo.`);return;}
       // Divergência explicada pelos excluídos do servidor (ex.: lead manual
       // sem conversa no WhatsApp) não é erro; o resto é.
@@ -617,10 +663,14 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
     setBusy(true);setMatchBusy(true);setError("");setNotice("");
     try {
       const response=await fetch(`/api/profiles/${profileId}/analyze`,{method:"POST"});
-      const payload=await response.json();
-      if(!response.ok)throw new Error(payload.error||"Não foi possível fazer o match.");
+      const payload=await response.json().catch(()=>({}));
+      if(!response.ok){
+        const raw=typeof payload.error==="string"?payload.error:"";
+        const limpo=raw&&raw.length<=180&&!/[{}<>]/.test(raw)?raw:"Não foi possível atualizar as recomendações agora. Tente de novo em instantes.";
+        throw new Error(limpo);
+      }
       setRecommendations(previous=>[...previous.filter(item=>item.profile_id!==profileId||item.status!=="sugerido"),...(payload.recommendations||[])]);
-      setNotice(payload.count? `${payload.count} imóveis recomendados entre ${payload.technical_count} opções que passaram pelos critérios.` : payload.message||"Nenhum imóvel compatível encontrado.");
+      setNotice(payload.count? `${payload.count} imóveis recomendados pelos filtros do perfil (catálogo com ${payload.technical_count} imóveis ativos).` : payload.message||"Nenhum imóvel compatível encontrado.");
     } catch(e) {
       setError(e instanceof Error?e.message:"Erro inesperado ao analisar.");
     } finally {setBusy(false);setMatchBusy(false);}
@@ -639,32 +689,8 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
     return [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ#"].filter(l=>present.has(l));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   },[visible.map(t=>t.id).join(",")]);
-  const showAlpha=visible.length>=8&&alphaLetters.length>1;
   const [alphaBubble,setAlphaBubble]=useState("");
   const alphaDragRef=useRef(false);
-  /* Índice sutil: em repouso é só uma fileirinha translúcida na borda;
-   * acorda ao rolar rápido ou tocar/arrastar nela e volta a dormir
-   * ~1,5s depois de parar. */
-  const [alphaAwake,setAlphaAwake]=useState(false);
-  const alphaSleepRef=useRef(0);
-  const wakeAlpha=()=>{
-    setAlphaAwake(true);
-    window.clearTimeout(alphaSleepRef.current);
-    alphaSleepRef.current=window.setTimeout(()=>{if(!alphaDragRef.current)setAlphaAwake(false);},1500);
-  };
-  useEffect(()=>{
-    if(!showAlpha)return;
-    let lastY=window.scrollY,lastT=performance.now();
-    const onScroll=()=>{
-      const now=performance.now(),y=window.scrollY;
-      const v=Math.abs(y-lastY)/Math.max(1,now-lastT);
-      lastY=y;lastT=now;
-      if(v>0.55)wakeAlpha();
-    };
-    window.addEventListener("scroll",onScroll,{passive:true});
-    return ()=>window.removeEventListener("scroll",onScroll);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  },[showAlpha]);
   const jumpToLetter=(letter:string,smooth:boolean)=>{
     const idx=visible.findIndex(t=>leadInitial(t.name)===letter);
     if(idx<0)return;
@@ -681,13 +707,14 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
     const ratio=Math.min(.999,Math.max(0,(e.clientY-r.top)/r.height));
     return alphaLetters[Math.floor(ratio*alphaLetters.length)]||"";
   };
+  const showAlpha=visible.length>=8&&alphaLetters.length>1;
 
   if(!tenants.length) return <div className="empty"><strong>{view==="finalizados"?"Nenhum pedido finalizado ainda.":"Nenhum lead ainda."}</strong><span>{view==="finalizados"?"Quando você marcar um pedido como finalizado no menu ⋯ do lead, ele vem para cá.":"Quando um cliente conversar no WhatsApp, o robô cadastra e qualifica aqui sozinho. Para cadastrar na mão, toque no botão +."}</span>{view==="finalizados"&&<Link className="btn ghost empty-action" href="/">Ver leads</Link>}</div>;
 
   return <div className="tenant-workspace">
     <section className={`tenant-list-panel${showAlpha?" has-alpha":""}`}>
       <div className="section-title"><div><h2>{view==="finalizados"?"Pedidos finalizados":"Leads"}</h2></div>{isAdmin&&view!=="finalizados"&&<span className={`bot-global-control${pulseId==="global"?" ux-pulse":""}`}><span className="bot-global-label">{botGlobalBusy?"Salvando…":"Bot (todas)"}</span><BotSwitch large on={botAllOn} busy={botGlobalBusy} disabled={!botStatesLoaded||!botEligible.length} label={botAllOn?"Desligar o bot de todos os leads":"Ligar o bot para todos os leads"} onToggle={toggleBotGlobal}/></span>}</div>
-      {view!=="finalizados"&&<p className="bot-global-state">{!botStatesLoaded?"Lendo o estado do bot…":!botEligible.length?"○ Nenhum lead elegível para o bot":botAllOn?`● Bot ligado para todos os leads elegíveis (${botEligible.length})`:botOnCount?`● Bot ligado em ${botOnCount} de ${botEligible.length} conversas`:"○ Bot desligado em todas as conversas"}</p>}
+      {view!=="finalizados"&&botStatesLoaded&&botOnCount>0&&<p className="bot-global-state">{botAllOn?`● Bot ligado para todos os leads elegíveis (${botEligible.length})`:`● Bot ligado em ${botOnCount} de ${botEligible.length} conversas`}</p>}
       {error&&!detailOpen&&!formKind&&<div className="notice error" role="alert" key={error}>{error}</div>}
       {notice&&!detailOpen&&<div className="notice notice-ok" role="status" key={notice}><span className="notice-check" aria-hidden="true">✓</span>{notice}</div>}
       <div className="toolbar tenant-search">
@@ -724,11 +751,11 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
         </article></div>;})}
         {visible.length>renderCount&&<div ref={sentinelRef} className="list-sentinel" aria-hidden="true"><div className="skeleton skeleton-row"/></div>}
         {showAlpha&&<>
-          <nav className={`lead-alpha-rail${alphaAwake?" is-awake":""}${overlayOpen?" is-behind":""}`} aria-label="Índice de leads por letra" aria-hidden={overlayOpen||undefined}
-            onPointerDown={e=>{if(overlayOpen)return;alphaDragRef.current=true;wakeAlpha();(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);const l=alphaFromPointer(e);setAlphaBubble(l);jumpToLetter(l,true);}}
-            onPointerMove={e=>{if(!alphaDragRef.current)return;wakeAlpha();const l=alphaFromPointer(e);if(l!==alphaBubble){setAlphaBubble(l);jumpToLetter(l,false);haptic(4);}}}
-            onPointerUp={()=>{alphaDragRef.current=false;wakeAlpha();window.setTimeout(()=>setAlphaBubble(""),350);}}
-            onPointerCancel={()=>{alphaDragRef.current=false;setAlphaBubble("");wakeAlpha();}}>
+          <nav className="lead-alpha-rail" aria-label="Índice de leads por letra"
+            onPointerDown={e=>{alphaDragRef.current=true;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);const l=alphaFromPointer(e);setAlphaBubble(l);jumpToLetter(l,true);}}
+            onPointerMove={e=>{if(!alphaDragRef.current)return;const l=alphaFromPointer(e);if(l!==alphaBubble){setAlphaBubble(l);jumpToLetter(l,false);haptic(4);}}}
+            onPointerUp={()=>{alphaDragRef.current=false;window.setTimeout(()=>setAlphaBubble(""),350);}}
+            onPointerCancel={()=>{alphaDragRef.current=false;setAlphaBubble("");}}>
             {alphaLetters.map(l=><button key={l} type="button" tabIndex={-1} aria-label={`Ir para leads com ${l}`} className={alphaBubble===l?"is-current":""} onClick={e=>{e.preventDefault();jumpToLetter(l,true);}}>{l}</button>)}
           </nav>
           <div className={`lead-alpha-bubble${alphaBubble?" show":""}`} aria-hidden="true">{alphaBubble}</div>
@@ -750,7 +777,7 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
     </>;})()}
 
     {detailOpen&&selected&&<div className={`lead-modal-backdrop${detailClosing?" closing":""}`} onClick={closeDetail}>
-    <section className={`tenant-detail-panel lead-modal${detailClosing?" closing":""}`} style={{"--ux-ox":modalOrigin.x,"--ux-oy":modalOrigin.y} as React.CSSProperties} role="dialog" aria-modal="true" aria-label={`Resumo de ${selected.name}`} onClick={e=>e.stopPropagation()}>
+    <section ref={detailRef} className={`tenant-detail-panel lead-modal lead-modal-flip${detailClosing?" closing":""}`} style={{"--ux-ox":modalOrigin.x,"--ux-oy":modalOrigin.y} as React.CSSProperties} role="dialog" aria-modal="true" aria-label={`Resumo de ${selected.name}`} onClick={e=>e.stopPropagation()}>
       <button className="lead-modal-close" type="button" aria-label="Fechar resumo" onClick={closeDetail}>×</button>
       <>
         <div className="tenant-detail-head">
@@ -799,7 +826,7 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
         </div>
         {Object.entries(selected.amenities||{}).filter(([,v])=>v).length>0&&<div className="tenant-amenities">{Object.entries(selected.amenities).filter(([,v])=>v).map(([k])=><span key={k}>{({piscina:"Piscina",churrasqueira:"Churrasqueira",area_gourmet:"Área gourmet",servico_praia:"Serviço de praia"} as Record<string,string>)[k]||k}</span>)}</div>}
         <div className="match-results">
-          <div className="section-title"><div><h2>Imóveis recomendados pelo robô</h2><small>Do catálogo do BancoImob, dentro do orçamento primeiro</small></div><span className="result-count">{current.length}</span></div>
+          <div className="section-title"><div><h2>Imóveis recomendados</h2><small>Do catálogo do BancoImob, pelos filtros do perfil — dentro do orçamento primeiro</small></div><span className="result-count">{current.length}</span></div>
           {error&&<div className="notice error" role="alert" key={error}>{error}</div>}
           {notice&&<div className="notice notice-ok" role="status" key={notice}><span className="notice-check" aria-hidden="true">✓</span>{notice}</div>}
           {matchBusy&&<div aria-busy="true" aria-label="Analisando imóveis"><div className="skeleton skeleton-match"/><div className="skeleton skeleton-match"/></div>}
@@ -812,10 +839,10 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
               <div className="match-facts"><span>{item.property?.dormitorios??"—"} dorm.</span><span>{item.property?.suites??"—"} suítes</span><span>{item.property?.capacidade??"—"} pessoas</span><span>{item.property?.distancia_praia==null?"Distância n/d":item.property.distancia_praia===0?"Pé na areia":`${item.property.distancia_praia} m do mar`}</span></div>
               {item.matched_criteria?.length>0&&<div className="match-tags"><small>ATENDE</small>{item.matched_criteria.map((v,i)=><span className="good" key={i}>✓ {v}</span>)}</div>}
               {item.unmatched_criteria?.length>0&&<div className="match-tags"><small>A CONFIRMAR</small>{item.unmatched_criteria.map((v,i)=><span className="warn" key={i}>! {v}</span>)}</div>}
-              <footer>Analisado por {item.model_name} · {new Date(item.generated_at).toLocaleString("pt-BR")}</footer>
+              <footer>{item.model_name==="filtros"?"Match por filtros do perfil":`Analisado por ${item.model_name}`} · {new Date(item.generated_at).toLocaleString("pt-BR")}</footer>
             </div>
           </article>)}
-          {!current.length&&!error&&<div className="empty compact">O robô ainda não recomendou imóveis para este lead — assim que a qualificação avançar no WhatsApp, eles aparecem aqui.</div>}
+          {!current.length&&!error&&<div className="empty compact">Ainda sem recomendações para este lead — toque em ⋯ → Atualizar recomendações para rodar o match pelos filtros do perfil.</div>}
         </div>
       </>
     </section>

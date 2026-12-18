@@ -22,23 +22,31 @@ export default function LoginPage() {
     window.setTimeout(() => { setLegal(null); setLegalClosing(false); }, 185);
   };
 
-  // Login social: providers Google/Apple ainda NÃO habilitados no Supabase
-  // (conferido em /auth/v1/settings em 18/12/2026). Para ativar: Supabase >
-  // Authentication > Providers e trocar OAUTH_ATIVO para true. A trava de
-  // equipe (isTeamEmail em lib/workspace.ts) já barra conta fora da equipe.
-  const OAUTH_ATIVO = false;
+  // Login social com flags separadas. Google: fluxo PKCE pronto (callback
+  // em /auth/callback); só trocar GOOGLE_ATIVO para true depois de
+  // confirmar google=true no Supabase (Authentication > Providers).
+  // Apple segue desligado (exigiria conta paga) com aviso honesto.
+  // Trava: 3 e-mails da equipe + corretor criado pelo admin (membership
+  // no workspace) — conta de fora não vê dado nenhum (lib/workspace.ts
+  // + trava na página inicial).
+  const GOOGLE_ATIVO = false;
+  const APPLE_ATIVO = false;
   async function handleOAuth(provider: "google" | "apple") {
     if (loading) return; // trava duplo clique
     const nome = provider === "google" ? "Google" : "Apple";
-    if (!OAUTH_ATIVO) { setNotice(`Login com ${nome} ainda não ativado — usa e-mail por enquanto.`); return; }
+    const ativo = provider === "google" ? GOOGLE_ATIVO : APPLE_ATIVO;
+    if (!ativo) { setNotice(`Login com ${nome} ainda não ativado — usa e-mail por enquanto.`); return; }
     const { error: oauthError } = await createSupabaseBrowserClient().auth.signInWithOAuth({
-      provider, options: { redirectTo: window.location.origin + "/login" },
+      provider, options: { redirectTo: window.location.origin + "/auth/callback" },
     });
     if (oauthError) setNotice(`Não foi possível entrar com ${nome}. Usa e-mail por enquanto.`);
   }
 
   // Passe de uso único vindo do BancoImob (mesmo login): ?sso=<token_hash>
   useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("erro")) {
+      setError("Não foi possível concluir o login social. Usa e-mail por enquanto.");
+    }
     const tokenHash = new URLSearchParams(window.location.search).get("sso");
     if (!tokenHash) return;
     setLoading(true);
@@ -62,8 +70,8 @@ export default function LoginPage() {
       if (authError) throw authError;
       router.replace("/");
       router.refresh();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Não foi possível entrar.");
+    } catch {
+      setError("Não foi possível entrar. Confira e-mail e senha e tente de novo.");
     } finally {
       setLoading(false);
     }
@@ -87,7 +95,6 @@ export default function LoginPage() {
           </form>
         </div>
         {(error || notice) && <p className={"bronca-feedback" + (error ? " error" : "")} aria-live="polite" key={error || notice}>{loading && notice && !error ? <><span className="btn-spinner" aria-hidden="true" />{notice}</> : (error || notice)}</p>}
-        <p className="bronca-note">Acesso restrito à equipe autorizada.</p>
         <div className="bronca-legal">
           <button type="button" onClick={() => setLegal("privacidade")}>Política de privacidade</button>
           <span aria-hidden="true">·</span>

@@ -677,25 +677,17 @@ body{overflow-x:hidden;overflow-x:clip;overscroll-behavior-y:auto}
 .swipe-wrap{content-visibility:visible;contain-intrinsic-size:none;scroll-margin-top:14px;touch-action:pan-y}
 .lead-modal,.tenant-form{scroll-behavior:auto}
 .main{padding-bottom:calc(124px + env(safe-area-inset-bottom,0px))}
-/* Índice lateral A–Z sutil: em repouso, só uma fileirinha de letras
-   bem pequenas e translúcidas colada na borda, sem caixa/fundo/sombra,
-   sem cobrir os cards. Acorda (rolagem rápida ou toque na borda) e
-   vira a pílula legível com balão; ~1,5s parado, volta a dormir.
-   Camada mais atrás de tudo (z-index 5): menu/popup/modal/ilha/toast
-   sobrepõem sempre e, com algo aberto, nem recebe toque. */
-.lead-alpha-rail{position:fixed;right:max(0px,env(safe-area-inset-right));top:50%;transform:translateY(-50%);z-index:5;display:flex;flex-direction:column;align-items:center;justify-content:center;width:16px;max-height:72dvh;padding:4px 0;border-radius:999px;background:transparent;border:1px solid transparent;box-shadow:none;touch-action:none;user-select:none;-webkit-user-select:none;opacity:.55;transition:width .28s cubic-bezier(.22,1.18,.36,1),opacity .28s ease,background .28s ease,border-color .28s ease,box-shadow .28s ease}
-.lead-alpha-rail button{border:0;background:transparent;width:16px;min-height:13px;padding:0;font:800 7px Manrope,sans-serif;color:var(--theme-navy);cursor:pointer;border-radius:999px;transition:width .28s cubic-bezier(.22,1.18,.36,1),min-height .28s ease,font-size .28s ease}
+/* Índice lateral A–Z (estilo contatos), igual ao do BancoImob */
+.lead-alpha-rail{position:fixed;right:max(2px,env(safe-area-inset-right));top:50%;transform:translateY(-50%);z-index:30;display:flex;flex-direction:column;align-items:center;justify-content:center;width:30px;max-height:72dvh;padding:6px 0;border-radius:999px;background:color-mix(in srgb,var(--theme-surface) 88%,transparent);border:1px solid var(--theme-line);box-shadow:0 6px 18px rgba(20,30,45,.14);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);touch-action:none;user-select:none;-webkit-user-select:none}
+.lead-alpha-rail button{border:0;background:transparent;width:30px;min-height:19px;padding:1px 0;font:800 10.5px Manrope,sans-serif;color:var(--theme-navy);cursor:pointer;border-radius:999px}
 html[data-theme="dark"] .lead-alpha-rail button{color:var(--theme-gold)}
-.lead-alpha-rail.is-awake{width:30px;opacity:1;background:color-mix(in srgb,var(--theme-surface) 88%,transparent);border-color:var(--theme-line);box-shadow:0 6px 18px rgba(20,30,45,.14);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
-.lead-alpha-rail.is-awake button{width:30px;min-height:19px;font-size:10.5px}
-.lead-alpha-rail.is-behind{opacity:0;pointer-events:none}
+.lead-alpha-rail button.is-empty{opacity:.28}
 .lead-alpha-rail button.is-current{background:var(--theme-navy);color:#f7f5ef}
 html[data-theme="dark"] .lead-alpha-rail button.is-current{background:var(--theme-gold);color:#1a1a1a}
-.lead-alpha-bubble{position:fixed;right:44px;top:50%;transform:translateY(-50%) scale(.9);z-index:6;width:64px;height:64px;display:grid;place-items:center;border-radius:50%;background:var(--theme-navy);color:#f7f5ef;font:800 30px Manrope,sans-serif;box-shadow:0 12px 30px rgba(20,30,45,.3);opacity:0;pointer-events:none;transition:opacity .14s ease,transform .18s cubic-bezier(.22,1.36,.36,1)}
+.lead-alpha-bubble{position:fixed;right:44px;top:50%;transform:translateY(-50%) scale(.9);z-index:31;width:64px;height:64px;display:grid;place-items:center;border-radius:50%;background:var(--theme-navy);color:#f7f5ef;font:800 30px Manrope,sans-serif;box-shadow:0 12px 30px rgba(20,30,45,.3);opacity:0;pointer-events:none;transition:opacity .14s ease,transform .18s cubic-bezier(.22,1.36,.36,1)}
 .lead-alpha-bubble.show{opacity:1;transform:translateY(-50%) scale(1)}
-.tenant-list-panel.has-alpha{padding-right:20px}
-@media(max-width:700px){.tenant-list-panel.has-alpha{padding-right:18px}.lead-alpha-rail.is-awake{width:28px}.lead-alpha-rail.is-awake button{width:28px;min-height:18px;font-size:10px}}
-@media (prefers-reduced-motion:reduce){.lead-alpha-rail,.lead-alpha-rail button,.lead-alpha-bubble{transition:none}}
+.tenant-list-panel.has-alpha{padding-right:44px}
+@media(max-width:700px){.tenant-list-panel.has-alpha{padding-right:42px}.lead-alpha-rail{width:28px}.lead-alpha-rail button{width:28px;min-height:18px;font-size:10px}}
 /* Ilha pílula que vira bolinha após ~5s sem toque nela */
 .bottom-nav{transition:width .5s cubic-bezier(.22,1.36,.36,1),height .5s cubic-bezier(.22,1.36,.36,1),border-radius .5s cubic-bezier(.22,1.36,.36,1),padding .5s cubic-bezier(.22,1.36,.36,1)}
 .bottom-nav .nav{overflow:hidden;white-space:nowrap;transition:opacity .22s ease,transform .34s cubic-bezier(.22,1.36,.36,1),color .3s ease}
@@ -798,6 +790,10 @@ html[data-theme="dark"] .blcal-day.is-endpoint small{color:#1a1a1a}
   .blcal-day:active,.blcal-nav-btn:active,.blcal-x:active{transform:none}
 }
 
+/* Índice A-Z na camada mais atrás: qualquer menu/popup/modal/ilha/toast
+   sobrepõe; tocável quando nada está aberto */
+.lead-alpha-rail{z-index:5}
+.lead-alpha-bubble{z-index:6}
 /* Toast de desfazer no topo, sem cobrir a ilha inferior */
 .undo-toast{top:calc(12px + env(safe-area-inset-top,0px));bottom:auto}
 /* Info (com Logout no canto superior), modal focal igual ao resto */
@@ -820,3 +816,9 @@ html[data-theme="dark"] .blcal-day.is-endpoint small{color:#1a1a1a}
 .info-links{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
 .info-link{display:inline-flex;align-items:center;min-height:44px;padding:8px 14px;border:1px solid var(--theme-line);border-radius:10px;color:var(--theme-text);font-weight:800;text-decoration:none}
 .info-text+.info-text{margin-top:10px}
+
+/* Popup do lead: cresce do card tocado e volta pra ele (FLIP WAAPI em
+ * tenant-workspace.tsx). Sem animation CSS aqui pra não brigar com o
+ * WAAPI; formulário e demais modais seguem no focal. */
+.lead-modal-flip,.lead-modal-flip.closing{animation:none;transform-origin:center;will-change:transform,opacity}
+@media (prefers-reduced-motion:reduce){.lead-modal-flip{will-change:auto}}

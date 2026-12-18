@@ -1,24 +1,35 @@
 import { NextResponse } from "next/server";
-import { Type } from "@google/genai";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { GEMINI_MODEL, getGeminiClient } from "@/lib/gemini";
 import { isAdminEmail } from "@/lib/equipe";
+import { brl, priceLabel } from "@/lib/consulta";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
+/**
+ * Match por FILTROS determinísticos (sem IA): datas, pessoas, orçamento e
+ * características do perfil declarado/editado contra o catálogo do
+ * BancoImob. Ranking explicável — cada imóvel carrega os motivos que
+ * atenderam e os pontos a confirmar. Nada é inventado: preço só o
+ * cadastrado e comparável (unidade + período), disponibilidade nunca é
+ * afirmada (sempre "confirmar com o proprietário") e capacidade abaixo
+ * do pedido não exclui sozinha, só pontua menos e avisa.
+ */
 type Property = {
   id: string; codigo: string | null; titulo: string; bairro: string | null;
   cidade: string; uf: string; capacidade: number; dormitorios: number; suites: number;
   piscina: boolean; churrasqueira: boolean; area_gourmet: boolean; servico_praia: boolean;
-  distancia_praia: number | null; descricao: string | null; url_origem: string | null;
-  comodidades: unknown; disponibilidade_status: string;
+  distancia_praia: number | null; url_origem: string | null;
+  disponibilidade_status: string;
 };
 type Price = { imovel_id: string; tipo: string; nome_periodo: string | null; data_inicio: string | null; data_fim: string | null; valor: number; noites_minimas: number };
 type Photo = { imovel_id: string; url: string; capa: boolean; ordem: number };
-type Suggestion = { property_id: string; compatibility_score: number; reasoning: string; matched_criteria: string[]; unmatched_criteria: string[] };
 
 const normalize = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+const fmtDate = (value: string | null) => {
+  const m = value ? /^(\d{4})-(\d{2})-(\d{2})/.exec(value) : null;
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : null;
+};
 
 export async function POST(_request: Request, context: { params: Promise<{ id: string }> }) {
   const { id } = await context.params;
@@ -29,7 +40,7 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
   const { data: profile, error: profileError } = await supabase
     .from("lead_search_profiles").select("*").eq("id", id).single();
   if (profileError || !profile) return NextResponse.json({ error: "Perfil não encontrado ou sem acesso." }, { status: 404 });
-  // Só o dono do perfil ou do lead (ou o admin) roda a análise.
+  // Só o dono do perfil ou do lead (ou o admin) roda o match.
   if (!isAdminEmail(user.email) && profile.created_by !== user.id) {
     const { data: lead } = await supabase
       .from("bancolead_leads").select("id,created_by").eq("id", profile.lead_id).maybeSingle();
@@ -40,33 +51,14 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
 
   const { data: rawProperties, error: propertyError } = await supabase
     .from("mare_imoveis")
-    .select("id,codigo,titulo,bairro,cidade,uf,capacidade,dormitorios,suites,piscina,churrasqueira,area_gourmet,servico_praia,distancia_praia,descricao,url_origem,comodidades,disponibilidade_status")
+    .select("id,codigo,titulo,bairro,cidade,uf,capacidade,dormitorios,suites,piscina,churrasqueira,area_gourmet,servico_praia,distancia_praia,url_origem,disponibilidade_status")
     .eq("ativo", true)
     .limit(300);
-  if (propertyError) return NextResponse.json({ error: "Não foi possível consultar o catálogo BancoImob." }, { status: 502 });
-
-  const requestedLocations = (profile.localizacoes || []).map((item: string) => normalize(item)).filter(Boolean);
-  const properties = ((rawProperties || []) as Property[]).filter((property) => {
-    const neighborhood = normalize(property.bairro || "");
-    const place = normalize([property.bairro, property.cidade].filter(Boolean).join(" "));
-    if (requestedLocations.length && !requestedLocations.some((location: string) => place.includes(location) || (neighborhood.length > 0 && location.includes(neighborhood)))) return false;
-    if (profile.dormitorios_min != null && property.dormitorios < profile.dormitorios_min) return false;
-    if (profile.dormitorios_max != null && property.dormitorios > profile.dormitorios_max) return false;
-    if (profile.suites_min != null && property.suites < profile.suites_min) return false;
-    if (profile.suites_max != null && property.suites > profile.suites_max) return false;
-    if (profile.hospedes != null && property.capacidade < profile.hospedes) return false;
-    const requiredAmenities = profile.comodidades && typeof profile.comodidades === "object" ? profile.comodidades as Record<string, unknown> : {};
-    if (requiredAmenities.piscina === true && !property.piscina) return false;
-    if (requiredAmenities.churrasqueira === true && !property.churrasqueira) return false;
-    if (requiredAmenities.area_gourmet === true && !property.area_gourmet) return false;
-    if (requiredAmenities.servico_praia === true && !property.servico_praia) return false;
-    if (profile.distancia_praia_max_m != null && property.distancia_praia != null && property.distancia_praia > profile.distancia_praia_max_m) return false;
-    return true;
-  });
-
+  if (propertyError) return NextResponse.json({ error: "Não foi possível consultar o catálogo agora. Tente de novo em instantes." }, { status: 502 });
+  const properties = (rawProperties || []) as Property[];
   if (!properties.length) {
     await supabase.from("property_recommendations").delete().eq("profile_id", id).eq("status", "sugerido");
-    return NextResponse.json({ success: true, count: 0, message: "Nenhum imóvel passou pelos critérios técnicos. Amplie localização, capacidade ou características e tente novamente.", recommendations: [] });
+    return NextResponse.json({ success: true, count: 0, technical_count: 0, message: "Nenhum imóvel ativo no catálogo agora.", recommendations: [] });
   }
 
   const ids = properties.map((property) => property.id);
@@ -76,175 +68,201 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
   ]);
   const priceRows = (prices || []) as Price[];
   const photoRows = (photos || []) as Photo[];
-  const candidates = properties.map((property) => ({
-    id: property.id,
-    codigo: property.codigo,
-    titulo: property.titulo,
-    bairro: property.bairro,
-    cidade: property.cidade,
-    url_origem: property.url_origem,
-    capacidade: property.capacidade,
-    dormitorios: property.dormitorios,
-    suites: property.suites,
-    piscina: property.piscina,
-    churrasqueira: property.churrasqueira,
-    area_gourmet: property.area_gourmet,
-    servico_praia: property.servico_praia,
-    distancia_praia_m: property.distancia_praia,
-    descricao: property.descricao,
-    comodidades: property.comodidades,
-    disponibilidade: property.disponibilidade_status,
-    precos_cadastrados: priceRows.filter((price) => price.imovel_id === property.id).map(({ tipo, nome_periodo, data_inicio, data_fim, valor, noites_minimas }) => ({ tipo, periodo: nome_periodo, data_inicio, data_fim, valor, noites_minimas })),
-    foto_capa: photoRows.find((photo) => photo.imovel_id === property.id && photo.capa)?.url || photoRows.find((photo) => photo.imovel_id === property.id)?.url || null,
-  }));
+  const pricesByProperty = new Map<string, Price[]>();
+  priceRows.forEach((price) => {
+    const list = pricesByProperty.get(price.imovel_id) || [];
+    list.push(price);
+    pricesByProperty.set(price.imovel_id, list);
+  });
 
-  const ranked = [...candidates].sort((a, b) => {
-    const aDistance = a.distancia_praia_m ?? 99999;
-    const bDistance = b.distancia_praia_m ?? 99999;
-    return aDistance - bDistance;
-  }).slice(0, 35);
-
-  if (!process.env.GEMINI_API_KEY) {
-    return NextResponse.json({ error: "A análise técnica encontrou imóveis, mas GEMINI_API_KEY ainda não está configurada nas variáveis privadas da Vercel.", technical_count: properties.length }, { status: 503 });
-  }
-
+  // Perfil declarado/editado (cadastro de origem não é fonte confiável:
+  // vale o que está no perfil, que o corretor/qualificação mantém).
   const regras = (profile.regras && typeof profile.regras === "object" ? profile.regras : {}) as Record<string, unknown>;
   const orcamentoTipo = typeof regras.orcamento_tipo === "string" ? regras.orcamento_tipo : null;
   const orcamentoValor = typeof regras.orcamento_valor === "number" ? regras.orcamento_valor : null;
+  const budgetTipo = orcamentoTipo ?? (profile.orcamento_max != null ? "total" : null);
+  const budgetValor = orcamentoValor ?? profile.orcamento_max;
+  const budgetTexto = budgetValor != null
+    ? budgetTipo === "diaria" ? `${brl(budgetValor)} por diária`
+      : budgetTipo === "pacote" ? `${brl(budgetValor)} no pacote`
+      : `${brl(budgetValor)} no total`
+    : null;
+  const requestedLocations = ((profile.localizacoes || []) as string[]).map(normalize).filter(Boolean);
+  const amenities = profile.comodidades && typeof profile.comodidades === "object"
+    ? profile.comodidades as Record<string, unknown> : {};
+  const amenityLabels: Record<string, string> = {
+    piscina: "Piscina", churrasqueira: "Churrasqueira",
+    area_gourmet: "Área gourmet", servico_praia: "Serviço de praia",
+  };
+  const nights = profile.data_checkin && profile.data_checkout
+    ? Math.round((Date.parse(profile.data_checkout) - Date.parse(profile.data_checkin)) / 86400000)
+    : null;
 
-  const profileForAI = {
-    modalidade: profile.modalidade,
-    localizacoes: profile.localizacoes,
-    dormitorios_min: profile.dormitorios_min,
-    dormitorios_max: profile.dormitorios_max,
-    suites_min: profile.suites_min,
-    suites_max: profile.suites_max,
-    orcamento_min: profile.orcamento_min,
-    orcamento_max: profile.orcamento_max,
-    orcamento_tipo: orcamentoTipo,
-    orcamento_valor: orcamentoValor,
-    distancia_praia_max_m: profile.distancia_praia_max_m,
-    hospedes: profile.hospedes,
-    checkin: profile.data_checkin,
-    checkout: profile.data_checkout,
-    comodidades: profile.comodidades,
-    observacoes: profile.observacoes,
+  const coversPeriod = (price: Price) => {
+    if (!profile.data_checkin && !profile.data_checkout) return true;
+    if (!price.data_inicio || !price.data_fim) return false;
+    if (profile.data_checkin && price.data_inicio > profile.data_checkin) return false;
+    if (profile.data_checkout && price.data_fim < profile.data_checkout) return false;
+    return true;
   };
 
-  const prompt = [
-    "Você é um analista imobiliário criterioso que auxilia corretores de alto padrão no Litoral Norte de São Paulo. Esta ferramenta atende exclusivamente locações por temporada.",
-    "Analise exclusivamente os imóveis enviados para locação por temporada. Não considere compra ou locação anual. Não invente características, disponibilidade, preços ou condições.",
-    "Retorne no máximo 10 recomendações, ordenadas da maior para a menor compatibilidade.",
-    "O score é de 0 a 100 e representa compatibilidade global, não probabilidade de fechamento.",
-    "Use property_id exatamente como recebido. Não recomende IDs que não estejam na lista.",
-    "Explique objetivamente por que o imóvel combina com a demanda e indique lacunas ou divergências em unmatched_criteria.",
-    "Preço: considere somente preços cadastrados. Não compare diária, pacote e orçamento total como se fossem a mesma unidade. Se não houver preço comparável para o período, deixe isso explícito em unmatched_criteria e no texto. Nunca calcule um total sem base.",
-    "Orçamento: o perfil pode informar orcamento_tipo ('diaria', 'total' ou 'pacote') e orcamento_valor. Quando o tipo for 'diaria', compare apenas com preços de diária e justifique em valor por diária; quando for 'total' ou 'pacote', compare apenas com o preço total/pacote do período. Sem orcamento_tipo, orcamento_max é o teto total da estadia. Nunca trate uma diária como se fosse o total da estadia, nem um pacote como se fosse diária.",
-    "Disponibilidade: o campo de disponibilidade é informativo; 'a_confirmar' não significa disponível. Recomende confirmar agenda com o proprietário.",
-    "Não descarte por preço quando não houver preço cadastrado ou comparável; sinalize a pendência.",
-    "Responda apenas JSON válido no formato especificado.",
-    "PERFIL DO LEAD:", JSON.stringify(profileForAI),
-    "IMÓVEIS CANDIDATOS:", JSON.stringify(ranked),
-  ].join("\n\n");
+  const scored = properties.map((property) => {
+    let score = 0;
+    let possible = 0;
+    const matched: string[] = [];
+    const unmatched: string[] = [];
+    const add = (points: number, max: number) => { score += points; possible += max; };
+
+    // Localização
+    if (requestedLocations.length) {
+      const place = normalize([property.bairro, property.cidade].filter(Boolean).join(" "));
+      const neighborhood = normalize(property.bairro || "");
+      const hit = requestedLocations.some((loc) => place.includes(loc) || (neighborhood.length > 0 && loc.includes(neighborhood)));
+      if (hit) { add(20, 20); matched.push(`Localização: ${property.bairro || property.cidade}`); }
+      else { add(0, 20); unmatched.push(`Fora das localizações pedidas (${property.bairro || property.cidade})`); }
+    }
+    // Pessoas (capacidade cadastrada não trava: abaixo pontua menos e avisa)
+    if (profile.hospedes != null) {
+      if (property.capacidade >= profile.hospedes) {
+        add(20, 20);
+        matched.push(`Cabe ${property.capacidade} pessoas (pedido: ${profile.hospedes})`);
+      } else if (property.capacidade >= profile.hospedes - 2) {
+        add(9, 20);
+        unmatched.push(`Capacidade cadastrada ${property.capacidade}, perto dos ${profile.hospedes} hóspedes — confirmar acomodação`);
+      } else {
+        add(0, 20);
+        unmatched.push(`Capacidade cadastrada ${property.capacidade}, abaixo dos ${profile.hospedes} hóspedes`);
+      }
+    }
+    // Quartos e suítes
+    if (profile.dormitorios_min != null) {
+      if (property.dormitorios >= profile.dormitorios_min) { add(10, 10); matched.push(`${property.dormitorios} dormitórios`); }
+      else { add(0, 10); unmatched.push(`${property.dormitorios} dormitórios (pedido: a partir de ${profile.dormitorios_min})`); }
+    }
+    if (profile.suites_min != null) {
+      if (property.suites >= profile.suites_min) { add(8, 8); matched.push(`${property.suites} suítes`); }
+      else { add(0, 8); unmatched.push(`${property.suites} suítes (pedido: a partir de ${profile.suites_min})`); }
+    }
+    // Características pedidas
+    (Object.keys(amenityLabels) as (keyof typeof amenityLabels)[]).forEach((key) => {
+      if (amenities[key] !== true) return;
+      const has = Boolean(property[key as keyof Property]);
+      if (has) { add(5, 5); matched.push(amenityLabels[key]); }
+      else { add(0, 5); unmatched.push(`Sem ${amenityLabels[key].toLowerCase()} cadastrada`); }
+    });
+    // Praia
+    if (property.distancia_praia != null) {
+      const label = property.distancia_praia === 0 ? "Pé na areia" : `${property.distancia_praia} m do mar`;
+      if (profile.distancia_praia_max_m != null) {
+        if (property.distancia_praia <= profile.distancia_praia_max_m) { add(10, 10); matched.push(label); }
+        else { add(0, 10); unmatched.push(`${label} (pedido: até ${profile.distancia_praia_max_m} m)`); }
+      } else if (property.distancia_praia <= 300) {
+        add(6, 6); matched.push(label);
+      }
+    } else if (profile.distancia_praia_max_m != null) {
+      add(2, 10); unmatched.push("Distância da praia não cadastrada");
+    }
+    // Orçamento: só preço comparável em unidade e período. Sem ele,
+    // "a confirmar" — nunca "acima" sem base, nunca total calculado.
+    const ownPrices = pricesByProperty.get(property.id) || [];
+    const comparable = budgetTipo
+      ? ownPrices
+          .filter((price) => (budgetTipo === "diaria" ? price.tipo === "diaria" : price.tipo === "pacote" || price.tipo === "total"))
+          .filter(coversPeriod)
+          .sort((a, b) => a.valor - b.valor)
+      : [];
+    const bestComparable = comparable[0] || null;
+    let budgetStatus: "dentro" | "acima" | "a_confirmar" = "a_confirmar";
+    if (budgetValor != null && budgetTexto) {
+      if (bestComparable) {
+        const label = priceLabel(bestComparable) || brl(bestComparable.valor);
+        if (bestComparable.valor <= budgetValor) {
+          add(25, 25); budgetStatus = "dentro";
+          matched.push(`Dentro do orçamento: ${label} (teto ${budgetTexto})`);
+        } else {
+          add(0, 25); budgetStatus = "acima";
+          unmatched.push(`Acima do orçamento: ${label} (teto ${budgetTexto})`);
+        }
+      } else {
+        add(8, 25);
+        unmatched.push(ownPrices.length
+          ? "Preço cadastrado não é comparável ao orçamento/período — confirmar valor"
+          : "Sem preço cadastrado — confirmar valor");
+      }
+    }
+    // Datas: preço que cobre o período é fato cadastrado; agenda, nunca.
+    if (profile.data_checkin && profile.data_checkout) {
+      const covering = ownPrices.filter(coversPeriod);
+      if (covering.length) matched.push(`Preço cadastrado cobre ${fmtDate(profile.data_checkin)} a ${fmtDate(profile.data_checkout)}${nights ? ` (${nights} noites)` : ""}`);
+      unmatched.push("Disponibilidade no período a confirmar com o proprietário");
+    } else {
+      unmatched.push("Disponibilidade a confirmar com o proprietário");
+    }
+
+    const percent = possible > 0 ? Math.round((score / possible) * 100) : 50;
+    const fallbackPrice = [...ownPrices].sort((a, b) => {
+      const rank = (price: Price) => (price.tipo === "diaria" ? 0 : 1);
+      return rank(a) - rank(b) || a.valor - b.valor;
+    })[0] || null;
+    const reasoning = [
+      matched.length ? `Atende: ${matched.slice(0, 4).join("; ")}.` : "Poucos critérios do perfil batem com o cadastro deste imóvel.",
+      unmatched.length ? `A confirmar: ${unmatched[0].charAt(0).toLowerCase()}${unmatched[0].slice(1)}.` : "",
+    ].filter(Boolean).join(" ");
+    return { property, percent, matched, unmatched, budgetStatus, price: bestComparable || fallbackPrice, reasoning };
+  });
+
+  // Dentro do orçamento primeiro, depois maior compatibilidade; desempate
+  // por praia mais perto e menor preço comparável.
+  const budgetRank = (s: string) => (s === "dentro" ? 0 : s === "acima" ? 2 : 1);
+  const top = scored
+    .sort((a, b) =>
+      budgetRank(a.budgetStatus) - budgetRank(b.budgetStatus) ||
+      b.percent - a.percent ||
+      (a.property.distancia_praia ?? 99999) - (b.property.distancia_praia ?? 99999) ||
+      (a.price?.valor ?? Number.MAX_SAFE_INTEGER) - (b.price?.valor ?? Number.MAX_SAFE_INTEGER))
+    .slice(0, 10);
+
+  const suggestions = top.map((item) => ({
+    profile_id: id,
+    property_id: item.property.id,
+    compatibility_score: Math.max(0, Math.min(100, item.percent)),
+    reasoning: item.reasoning.slice(0, 3000),
+    matched_criteria: item.matched.slice(0, 20),
+    unmatched_criteria: item.unmatched.slice(0, 20),
+    model_name: "filtros",
+    status: "sugerido",
+    generated_at: new Date().toISOString(),
+  }));
 
   try {
-    const ai = getGeminiClient();
-    const response = await ai.models.generateContent({
-      model: GEMINI_MODEL,
-      contents: prompt,
-      config: {
-        responseMimeType: "application/json",
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            recommendations: {
-              type: Type.ARRAY,
-              items: {
-                type: Type.OBJECT,
-                properties: {
-                  property_id: { type: Type.STRING },
-                  compatibility_score: { type: Type.INTEGER },
-                  reasoning: { type: Type.STRING },
-                  matched_criteria: { type: Type.ARRAY, items: { type: Type.STRING } },
-                  unmatched_criteria: { type: Type.ARRAY, items: { type: Type.STRING } },
-                },
-                required: ["property_id", "compatibility_score", "reasoning", "matched_criteria", "unmatched_criteria"],
-              },
-            },
-          },
-          required: ["recommendations"],
-        },
-      },
-    });
-
-    const parsed = JSON.parse(response.text || "{}") as { recommendations?: Suggestion[] };
-    const validIds = new Set(ranked.map((item) => item.id));
-    const suggestions = (parsed.recommendations || []).filter((item) =>
-      validIds.has(item.property_id) &&
-      Number.isFinite(item.compatibility_score) &&
-      typeof item.reasoning === "string"
-    ).slice(0, 10).map((item) => ({
-      profile_id: id,
-      property_id: item.property_id,
-      compatibility_score: Math.max(0, Math.min(100, Math.round(item.compatibility_score))),
-      reasoning: item.reasoning.slice(0, 3000),
-      matched_criteria: Array.isArray(item.matched_criteria) ? item.matched_criteria.slice(0, 20) : [],
-      unmatched_criteria: Array.isArray(item.unmatched_criteria) ? item.unmatched_criteria.slice(0, 20) : [],
-      model_name: GEMINI_MODEL,
-      status: "sugerido",
-      generated_at: new Date().toISOString(),
-    }));
-
-    if (!suggestions.length) throw new Error("O Gemini não retornou recomendações válidas.");
     const { error: deleteError } = await supabase.from("property_recommendations").delete().eq("profile_id", id).eq("status", "sugerido");
-    if (deleteError) throw new Error("Não foi possível atualizar as recomendações anteriores.");
-    const { data: saved, error: saveError } = await supabase.from("property_recommendations").insert(suggestions).select("id,profile_id,property_id,compatibility_score,reasoning,matched_criteria,unmatched_criteria,model_name,status,generated_at");
-    if (saveError) throw new Error("A análise foi concluída, mas não foi possível salvar as recomendações.");
-    const propertyById = new Map(ranked.map((property) => [property.id, property]));
-    // Selo de orçamento (mesma regra da página: só compara preço comparável em
-    // unidade e período; sem ele, 'a_confirmar' — nunca 'acima' sem base).
-    const budgetStatusFor = (propertyId: string): "dentro" | "acima" | "a_confirmar" => {
-      const tipo = orcamentoTipo ?? (profile.orcamento_max != null ? "total" : null);
-      const valor = orcamentoValor ?? profile.orcamento_max;
-      if (!tipo || valor == null) return "a_confirmar";
-      const comparable = priceRows.filter((price) => price.imovel_id === propertyId)
-        .filter((price) => (tipo === "diaria" ? price.tipo === "diaria" : price.tipo === "pacote" || price.tipo === "total"))
-        .filter((price) => {
-          if (!profile.data_checkin && !profile.data_checkout) return true;
-          if (!price.data_inicio || !price.data_fim) return false;
-          if (profile.data_checkin && price.data_inicio > profile.data_checkin) return false;
-          if (profile.data_checkout && price.data_fim < profile.data_checkout) return false;
-          return true;
-        });
-      if (!comparable.length) return "a_confirmar";
-      return Math.min(...comparable.map((price) => price.valor)) <= valor ? "dentro" : "acima";
-    };
+    if (deleteError) throw new Error("delete");
+    const { data: saved, error: saveError } = await supabase.from("property_recommendations").insert(suggestions)
+      .select("id,profile_id,property_id,compatibility_score,reasoning,matched_criteria,unmatched_criteria,model_name,status,generated_at");
+    if (saveError) throw new Error("save");
+    const byId = new Map(top.map((item) => [item.property.id, item]));
     const recommendations = (saved || []).map((item) => {
-      const property = propertyById.get(item.property_id);
+      const scoredItem = byId.get(item.property_id);
+      const property = scoredItem?.property;
       return {
         ...item,
-        budgetStatus: budgetStatusFor(item.property_id),
+        budgetStatus: scoredItem?.budgetStatus ?? "a_confirmar",
+        priceLabel: priceLabel(scoredItem?.price || null),
         property: property ? {
-          codigo: property.codigo,
-          titulo: property.titulo,
-          bairro: property.bairro,
-          cidade: property.cidade,
-          dormitorios: property.dormitorios,
-          suites: property.suites,
-          capacidade: property.capacidade,
-          distancia_praia: property.distancia_praia_m,
-          piscina: property.piscina,
-          churrasqueira: property.churrasqueira,
-          area_gourmet: property.area_gourmet,
-          servico_praia: property.servico_praia,
+          codigo: property.codigo, titulo: property.titulo, bairro: property.bairro,
+          cidade: property.cidade, dormitorios: property.dormitorios, suites: property.suites,
+          capacidade: property.capacidade, distancia_praia: property.distancia_praia,
+          piscina: property.piscina, churrasqueira: property.churrasqueira,
+          area_gourmet: property.area_gourmet, servico_praia: property.servico_praia,
           url_origem: property.url_origem,
-          cover: property.foto_capa,
+          cover: photoRows.find((photo) => photo.imovel_id === property.id && photo.capa)?.url
+            || photoRows.find((photo) => photo.imovel_id === property.id)?.url || null,
         } : undefined,
       };
     });
     return NextResponse.json({ success: true, count: recommendations.length, technical_count: properties.length, recommendations });
   } catch (error) {
-    console.error("BancoLead Gemini analysis failed:", error instanceof Error ? error.message : "unknown");
-    return NextResponse.json({ error: error instanceof Error ? error.message : "Falha ao analisar os imóveis." }, { status: 502 });
+    console.error("BancoLead match por filtros falhou:", error instanceof Error ? error.message : "unknown");
+    return NextResponse.json({ error: "Não foi possível atualizar as recomendações agora. Tente de novo em instantes." }, { status: 502 });
   }
 }

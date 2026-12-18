@@ -75,7 +75,7 @@ export async function POST(request: Request) {
   const supabase = await createSupabaseServerClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: "Sessão expirada. Entre novamente." }, { status: 401 });
-  if (!process.env.GEMINI_API_KEY) return NextResponse.json({ error: "GEMINI_API_KEY ainda não está configurada na Vercel." }, { status: 503 });
+  if (!process.env.GEMINI_API_KEY) return NextResponse.json({ error: "A IA ainda não está configurada no servidor." }, { status: 503 });
 
   const { workspaceId, error: workspaceError } = await ensureWorkspaceId(supabase, user);
   if (!workspaceId) return NextResponse.json({ error: workspaceError || "Sua conta não possui um workspace autorizado." }, { status: 403 });
@@ -194,6 +194,6 @@ export async function POST(request: Request) {
     return NextResponse.json({ text: response.text || "Concluído.", actions });
   } catch (error) {
     console.error("BancoLead assistant error:", error instanceof Error ? error.message : "unknown");
-    return NextResponse.json({ error: "O Gemini não conseguiu processar a mensagem. Verifique a configuração da API e tente novamente." }, { status: 502 });
+    return NextResponse.json({ error: "Não foi possível processar a mensagem agora. Tente de novo em instantes." }, { status: 502 });
   }
 }

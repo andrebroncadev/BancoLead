@@ -18,7 +18,7 @@ import { BottomNav } from "@/components/bottom-nav";
 import { ElasticRoot } from "@/components/elastic";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { countQualifiedFields, priceLabel, sortForConsultation } from "@/lib/consulta";
-import { ANDRE_CORRETOR_ID, isAdminEmail, ownerLabelFromEmail, parseIaTreino } from "@/lib/equipe";
+import { ANDRE_CORRETOR_ID, isAdminEmail, isTeamEmail, ownerLabelFromEmail, parseIaTreino } from "@/lib/equipe";
 import { ensureWorkspaceId } from "@/lib/workspace";
 
 type Lead = { id: string; name: string; phone: string | null; email: string | null; title: string | null; notes: string | null; source: string | null; created_at: string | null; created_by: string | null };
@@ -194,8 +194,19 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       || (typeof user.user_metadata?.avatar_url === "string" ? user.user_metadata.avatar_url : null)
       || (typeof user.user_metadata?.photo_url === "string" ? user.user_metadata.photo_url : null);
   } catch { userPhoto = null; }
-  // Conta da equipe sem membership entra no workspace existente (se o RLS deixar).
-  await ensureWorkspaceId(supabase, user).catch(() => undefined);
+  // Trava de acesso: 3 e-mails da equipe + corretor criado pelo admin
+  // (membership no workspace). Conta de fora — mesmo logando com Google —
+  // não vê lead, treino nem catálogo: só esta tela.
+  const { workspaceId } = await ensureWorkspaceId(supabase, user).catch(() => ({ workspaceId: undefined }));
+  if (!isTeamEmail(user.email) && !workspaceId) {
+    return (
+      <main className="layout"><section className="main"><div className="content">
+        <div className="empty"><strong>Conta sem acesso ao BancoLead.</strong>
+        <span>Este e-mail não está liberado. Se você é da equipe, peça para o admin liberar seu acesso e entre de novo.</span>
+        <Link className="btn ghost empty-action" href="/login">Voltar ao login</Link></div>
+      </div></section></main>
+    );
+  }
 
   const [{ data: rawLeads }, { data: rawProfiles, error: profilesError }] = await Promise.all([
     supabase.from("bancolead_leads").select("id,name,phone,email,title,notes,source,created_at,created_by").order("created_at", { ascending: false }).limit(300),

@@ -7,5 +7,8 @@ export function getGeminiClient() {
   return new GoogleGenAI({ apiKey });
 }
 
+/* gemini-2.5-flash morreu (404). Modelo atual gratuito; se a variável da
+ * Vercel ainda apontar para o modelo morto, ignora e usa o atual. */
+const envModel = process.env.GEMINI_MODEL?.trim();
 export const GEMINI_MODEL =
-  process.env.GEMINI_MODEL || "gemini-2.5-flash";
+  envModel && envModel !== "gemini-2.5-flash" ? envModel : "gemini-3.5-flash-lite";

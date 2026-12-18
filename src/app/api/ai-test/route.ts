@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getGeminiClient, GEMINI_MODEL } from "@/lib/gemini";
-import { normalizeEmail, parseIaTreino } from "@/lib/equipe";
+import { isTeamEmail, normalizeEmail, parseIaTreino } from "@/lib/equipe";
+import { ensureWorkspaceId } from "@/lib/workspace";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -17,6 +18,10 @@ export async function POST(request: Request) {
   const supabase = await createSupabaseServerClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: "Sessão expirada. Entre novamente." }, { status: 401 });
+  if (!isTeamEmail(user.email)) {
+    const { workspaceId } = await ensureWorkspaceId(supabase, user);
+    if (!workspaceId) return NextResponse.json({ error: "Conta sem acesso ao BancoLead." }, { status: 403 });
+  }
   if (!process.env.GEMINI_API_KEY) {
     return NextResponse.json({ error: "A chave do Gemini ainda não está configurada na Vercel (GEMINI_API_KEY). Sem ela não dá para testar." }, { status: 503 });
   }
@@ -56,6 +61,6 @@ export async function POST(request: Request) {
     return NextResponse.json({ resposta });
   } catch (error) {
     console.error("BancoLead ai-test error:", error instanceof Error ? error.message : "unknown");
-    return NextResponse.json({ error: "O Gemini não conseguiu responder ao teste agora. Tente de novo em instantes." }, { status: 502 });
+    return NextResponse.json({ error: "Não foi possível responder ao teste agora. Tente de novo em instantes." }, { status: 502 });
   }
 }
