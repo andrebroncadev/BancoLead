@@ -789,3 +789,30 @@ html[data-theme="dark"] .blcal-day.is-endpoint small{color:#1a1a1a}
   .lead-modal,.blcal-backdrop,.blcal-panel{animation:none}
   .blcal-day:active,.blcal-nav-btn:active,.blcal-x:active{transform:none}
 }
+
+/* Índice A-Z na camada mais atrás: qualquer menu/popup/modal/ilha/toast
+   sobrepõe; tocável quando nada está aberto */
+.lead-alpha-rail{z-index:5}
+.lead-alpha-bubble{z-index:6}
+/* Toast de desfazer no topo, sem cobrir a ilha inferior */
+.undo-toast{top:calc(12px + env(safe-area-inset-top,0px));bottom:auto}
+/* Info (com Logout no canto superior), modal focal igual ao resto */
+.info-backdrop{position:fixed;inset:0;z-index:85;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(18,28,40,.42);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);animation:ux-fade .2s var(--ux-out)}
+.info-modal{width:min(100%,440px);background:var(--theme-surface);border:1px solid var(--theme-line);border-radius:18px;padding:20px;box-shadow:0 24px 60px rgba(20,30,45,.32);animation:ux-pop .22s var(--ux-spring);transform-origin:top right}
+.info-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.info-head h2{margin:4px 0 0;font:800 22px Manrope,sans-serif;color:var(--theme-text)}
+.modal-head-actions{display:flex;align-items:center;gap:8px}
+.logout-btn{min-height:44px;padding:8px 14px;border:1px solid var(--theme-line);border-radius:10px;background:transparent;color:var(--theme-red);font:inherit;font-weight:800;cursor:pointer}
+.info-close{width:44px;height:44px;border:1px solid var(--theme-line);border-radius:10px;background:transparent;color:var(--theme-text);font-size:19px;cursor:pointer}
+.info-email{margin:14px 0 6px;font-weight:700;color:var(--theme-text);overflow-wrap:anywhere}
+.info-text{margin:0;line-height:1.6;color:var(--theme-muted);font-size:13.5px}
+
+/* Revelação circular do tema (buraquinho negro/luz saindo do botão) */
+::view-transition-old(root),::view-transition-new(root){animation:none;mix-blend-mode:normal}
+::view-transition-old(root){z-index:1}
+::view-transition-new(root){z-index:2}
+.theme-veil{position:fixed;inset:0;z-index:200;pointer-events:none}
+.theme-btn{color:var(--theme-text)}
+.info-links{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+.info-link{display:inline-flex;align-items:center;min-height:44px;padding:8px 14px;border:1px solid var(--theme-line);border-radius:10px;color:var(--theme-text);font-weight:800;text-decoration:none}
+.info-text+.info-text{margin-top:10px}

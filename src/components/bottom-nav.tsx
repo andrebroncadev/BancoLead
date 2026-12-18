@@ -8,8 +8,8 @@ import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 /**
  * Navegação inferior "ilha" flutuante, igual à do BancoImob: Leads,
  * Pedidos finalizados, Treino e Perfil, com pílula indicadora que desliza
- * (spring, interrompível) até o item ativo ao trocar de página. Tema, link
- * do BancoImob e Sair vivem no menu de perfil. O tema usa a mesma chave do
+ * (spring, interrompível) até o item ativo ao trocar de página. Tema e link
+ * do BancoImob vivem no menu de perfil; Logout fica no Info. O tema usa a mesma chave do
  * BancoImob ('bronca-unified-theme'), então acompanha entre os dois.
  */
 const THEME_KEY = "bronca-unified-theme";
@@ -59,6 +59,7 @@ export function BottomNav({ view, userEmail, userPhoto }: { view: "leads" | "fin
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuClosing, setMenuClosing] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  const [infoOpen, setInfoOpen] = useState(false);
   const menuTimerRef = useRef<number | undefined>(undefined);
   const closeProfile = () => {
     if (!menuOpen || menuClosing) return;
@@ -192,11 +193,49 @@ export function BottomNav({ view, userEmail, userPhoto }: { view: "leads" | "fin
     applyTheme(initial);
   }, []);
 
-  function toggleTheme() {
+  /* Troca de tema como buraquinho negro/luz: a escuridão (ou a
+   * claridade) nasce do botão lua/sol e toma a tela em círculo.
+   * View Transitions quando disponível; sem ela, círculo da cor do
+   * tema novo expande e dissolve. Interrompível e com troca simples
+   * em prefers-reduced-motion. */
+  const themeRevealRef = useRef<{ anim?: Animation; transition?: { skipTransition?: () => void; finished: Promise<unknown> } }>({});
+  function toggleTheme(originEl?: HTMLElement | null) {
     const next = theme === "dark" ? "light" : "dark";
-    setTheme(next);
-    applyTheme(next);
-    try { localStorage.setItem(THEME_KEY, next); } catch { /* segue sem persistir */ }
+    const commit = () => {
+      setTheme(next);
+      applyTheme(next);
+      try { localStorage.setItem(THEME_KEY, next); } catch { /* segue sem persistir */ }
+    };
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    const rect = originEl?.getBoundingClientRect();
+    if (reduced || !rect) { commit(); return; }
+    const x = rect.left + rect.width / 2, y = rect.top + rect.height / 2;
+    const radius = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y));
+    try { themeRevealRef.current.transition?.skipTransition?.(); } catch { /* segue */ }
+    try { themeRevealRef.current.anim?.cancel(); } catch { /* segue */ }
+    const doc = document as Document & { startViewTransition?: (cb: () => void) => { ready: Promise<void>; finished: Promise<unknown>; skipTransition?: () => void } };
+    if (doc.startViewTransition) {
+      const transition = doc.startViewTransition(commit);
+      themeRevealRef.current.transition = transition;
+      transition.ready.then(() => {
+        themeRevealRef.current.anim = document.documentElement.animate(
+          { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${radius}px at ${x}px ${y}px)`] },
+          { duration: 620, easing: "cubic-bezier(.22,1,.36,1)", pseudoElement: "::view-transition-new(root)" } as KeyframeAnimationOptions,
+        );
+      }).catch(() => { /* troca já aplicada */ });
+      return;
+    }
+    const veil = document.createElement("div");
+    veil.className = "theme-veil";
+    veil.style.background = next === "dark" ? "#222326" : "#f7f5ef";
+    document.body.append(veil);
+    const anim = veil.animate(
+      { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${radius}px at ${x}px ${y}px)`] },
+      { duration: 520, easing: "cubic-bezier(.22,1,.36,1)", fill: "forwards" },
+    );
+    themeRevealRef.current.anim = anim;
+    anim.onfinish = () => { commit(); const fade = veil.animate({ opacity: [1, 0] }, { duration: 180, easing: "ease-out", fill: "forwards" }); fade.onfinish = () => veil.remove(); };
+    anim.oncancel = () => { veil.remove(); commit(); };
   }
 
   const initial = (userEmail || "U").trim().slice(0, 1).toUpperCase();
@@ -214,11 +253,32 @@ export function BottomNav({ view, userEmail, userPhoto }: { view: "leads" | "fin
           <div className="profile-menu-head">{userPhoto?<img className="profile-menu-photo" src={userPhoto} alt="" loading="lazy" decoding="async"/>:null}<div className="profile-menu-email">{userEmail}</div></div>
           {/* Ferramentas por último, lá embaixo perto do polegar — mesma ordem do BancoImob. */}
           <div className="tools-group" role="presentation">Conta</div>
-          <button type="button" onClick={toggleTheme}><span className="icon-swap" key={theme} aria-hidden="true">{theme === "dark" ? "☀" : "☾"}</span>{theme === "dark" ? " Modo claro" : " Modo escuro"}</button>
-          <hr className="tools-sep" /><form action={signOut} onSubmit={() => setSigningOut(true)}><button type="submit" className="danger-text" disabled={signingOut} aria-busy={signingOut || undefined}>{signingOut ? <><span className="btn-spinner" aria-hidden="true" />Saindo…</> : "Sair ↗"}</button></form>
+          <button type="button" onClick={e => toggleTheme(e.currentTarget)}><span className="icon-swap" key={theme} aria-hidden="true">{theme === "dark" ? "☀" : "☾"}</span>{theme === "dark" ? " Modo claro" : " Modo escuro"}</button>
+          <button type="button" onClick={() => { closeProfile(); setInfoOpen(true); }}>ⓘ Info</button>
           <div className="tools-group" role="presentation">Ferramentas</div>
           <BancoImobSsoLink>≈ BancoImob ↗</BancoImobSsoLink>
           <a href="https://contrato-generator-bronca.vercel.app/" target="_blank" rel="noreferrer">✎ Contratos (CG) ↗</a>
+        </div>
+      )}
+      {infoOpen && (
+        <div className="info-backdrop" onClick={() => setInfoOpen(false)}>
+          <section className="info-modal" role="dialog" aria-modal="true" aria-label="Info" onClick={e => e.stopPropagation()}>
+            <div className="info-head">
+              <div><small className="kicker">SOBRE O BANCOLEAD</small><h2>Info</h2></div>
+              <div className="modal-head-actions">
+                <button type="button" className="logout-btn theme-btn" onClick={e => toggleTheme(e.currentTarget)}><span className="icon-swap" key={theme} aria-hidden="true">{theme === "dark" ? "☀" : "☾"}</span>{theme === "dark" ? " Modo claro" : " Modo escuro"}</button>
+                <form action={signOut} onSubmit={() => setSigningOut(true)}><button type="submit" className="logout-btn" disabled={signingOut} aria-busy={signingOut || undefined}>{signingOut ? <><span className="btn-spinner" aria-hidden="true" />Saindo…</> : "Logout ↗"}</button></form>
+                <button type="button" className="info-close" aria-label="Fechar" onClick={() => setInfoOpen(false)}>×</button>
+              </div>
+            </div>
+            <p className="info-email">{userEmail}</p>
+            <p className="info-text">Aqui ficam os clientes que procuram casa pra temporada. Você cadastra o lead, manda a primeira mensagem no WhatsApp se apresentando e ativa o bot no lead — aí a IA continua a conversa no seu nome, pergunta datas, pessoas e orçamento e mostra as casas que combinam.</p>
+            <p className="info-text">Quando o cliente está pronto, ele ganha o selo de qualificado no lead. Aí é com você: fechar, gerar o contrato e finalizar o pedido. O jeito de atender você ajusta na tela Treino.</p>
+            <div className="info-links">
+              <BancoImobSsoLink className="info-link">≈ BancoImob ↗</BancoImobSsoLink>
+              <a className="info-link" href="https://contrato-generator-bronca.vercel.app/" target="_blank" rel="noreferrer">✎ Contratos (CG) ↗</a>
+            </div>
+          </section>
         </div>
       )}
       {pendingIndex !== null && pendingIndex !== viewIndex && <div className="nav-progress" role="progressbar" aria-label="Carregando página"><span /></div>}

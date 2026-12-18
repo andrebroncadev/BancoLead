@@ -594,7 +594,7 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
       setHiddenIds(prev=>new Set(prev).add(tenant.id));
       setExitingId("");
       setUndoToast({tenant,toFinished});
-      undoTimerRef.current=window.setTimeout(expireUndo,6000);
+      undoTimerRef.current=window.setTimeout(expireUndo,4500);
     },reducedMotion()?0:260);
   }
   async function undoFinished() {
