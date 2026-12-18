@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { haptic } from "@/components/elastic";
-import { getBotActive, getBotStates, setBotActive, setBotAll, setLeadFinished, updateLead, updateLeadCharacteristics } from "@/app/actions";
+import { getBotActive, getBotStatesVerified, setBotActive, setBotAll, setLeadFinished, updateLead, updateLeadCharacteristics } from "@/app/actions";
 import { anuncioUrl, budgetLabel, formatDateBR, formatPeriodBR, relativeActivity, stripAnnouncementLink, whatsappUrl } from "@/lib/consulta";
 import { OFFLINE_QUEUE_EVENT, enqueueOfflineOp, getOfflineSnapshot, listOfflineOps, saveOfflineSnapshot, type OfflineOp } from "@/lib/offline";
 
@@ -165,9 +165,26 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
     window.addEventListener(OFFLINE_QUEUE_EVENT,load);
     return ()=>{cancelled=true;window.removeEventListener(OFFLINE_QUEUE_EVENT,load);};
   },[accountId]);
+  /* Boot local-first: offline, a lista renderiza o snapshot salvo da
+   * conta (download verificado pós-login), sem esperar auth/rede —
+   * a tela salva pode ser mais velha que o último download, o
+   * snapshot não. Online vale o servidor. */
+  const [recommendations,setRecommendations]=useState(initialRecommendations);
+  const [snapshotTenants,setSnapshotTenants]=useState<Tenant[]|null>(null);
+  useEffect(()=>{
+    if(!accountId||navigator.onLine)return;
+    let cancelled=false;
+    getOfflineSnapshot(accountId).then(snap=>{
+      if(cancelled||!snap?.leads?.length)return;
+      setSnapshotTenants(snap.leads as Tenant[]);
+      if(snap.recommendations?.length)setRecommendations(snap.recommendations as Recommendation[]);
+    }).catch(()=>undefined);
+    return ()=>{cancelled=true;};
+  },[accountId]);
+  const baseTenants=snapshotTenants??serverTenants;
   const tenants=useMemo(()=>{
     const numOrNull=(v:unknown)=>{const n=Number(String(v??"").replace(/\./g,"").replace(",","."));return Number.isFinite(n)&&n>0?n:null;};
-    return serverTenants.map(tenant=>{
+    return baseTenants.map(tenant=>{
       let next=tenant;
       for(const op of pendingOps.filter(o=>o.leadId===tenant.id)){
         if(op.type==="finished")next={...next,finished:op.payload.finished===true};
@@ -187,16 +204,20 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
       }
       return next;
     }).filter(t=>view==="finalizados"?t.finished:!t.finished);
-  },[serverTenants,pendingOps,view]);
+  },[baseTenants,pendingOps,view]);
   const [selectedId,setSelectedId]=useState("");
   /* Toque na notificação push abre direto o lead (/?lead=<id>): abre o
    * detalhe uma vez e limpa o parâmetro da URL. */
   const deepLinkDoneRef=useRef(false);
   useEffect(()=>{
-    if(deepLinkDoneRef.current||!initialLeadId)return;
-    if(!tenants.some(t=>t.id===initialLeadId))return;
+    if(deepLinkDoneRef.current)return;
+    /* Offline a tela vem do cache e o servidor não viu o ?lead=:
+     * lê o parâmetro da própria URL. */
+    const leadId=initialLeadId||new URLSearchParams(window.location.search).get("lead")||"";
+    if(!leadId)return;
+    if(!tenants.some(t=>t.id===leadId))return;
     deepLinkDoneRef.current=true;
-    setSelectedId(initialLeadId);setDetailOpen(true);
+    setSelectedId(leadId);setDetailOpen(true);
     try{const u=new URL(window.location.href);u.searchParams.delete("lead");window.history.replaceState(null,"",u.pathname+u.search);}catch{/* segue */}
   },[initialLeadId,tenants]);
   const [detailOpen,setDetailOpen]=useState(false);
@@ -381,7 +402,6 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
       onPointerCancel:(e:React.PointerEvent)=>{if(dragRef.current?.pointerId===e.pointerId)endDrag(false);},
     };
   }
-  const [recommendations,setRecommendations]=useState(initialRecommendations);
   const [query,setQuery]=useState("");
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
@@ -516,7 +536,20 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
       return next;
     }
     const phones=tenants.map(t=>tenantPhone(t)).filter(Boolean);
-    const states=phones.length?await getBotStates(phones).catch(()=>({} as Record<string,boolean>)):{};
+    const bot=phones.length
+      ? await getBotStatesVerified(phones).catch(()=>({ok:false,states:{} as Record<string,boolean>}))
+      : {ok:true,states:{} as Record<string,boolean>};
+    if(!bot.ok){
+      // Ponte fora do ar: vale o estado salvo, nada é sobrescrito
+      // com "tudo desligado" chutado.
+      const snap=accountId?await getOfflineSnapshot(accountId).catch(()=>null):null;
+      const next:Record<string,boolean>={...(snap?.botState||{}),...pendingBot};
+      tenants.forEach(t=>{if(t.finished||!validBotPhone(tenantPhone(t)))next[t.id]=false;});
+      setBotState(prev=>({...prev,...next}));
+      setBotStatesLoaded(true);
+      return next;
+    }
+    const states=bot.states;
     const next:Record<string,boolean>={};
     tenants.forEach(t=>{
       let phone=tenantPhone(t).replace(/\D/g,"");
@@ -524,17 +557,21 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
       // Telefone incompleto ou pedido finalizado nunca aparece ligado.
       next[t.id]=validBotPhone(tenantPhone(t))&&!t.finished&&phone in states?!!states[phone]:false;
     });
-    if(accountId)void saveOfflineSnapshot(accountId,{botState:next});
+    if(accountId)void saveOfflineSnapshot(accountId,{botState:next}).catch(()=>undefined);
     const display={...next,...pendingBot};
     setBotState(prev=>({...prev,...display}));
     setBotStatesLoaded(true);
     return display;
   }
   const tenantPhonesKey = tenants.map(t=>tenantPhone(t)).join(",");
+  /* Pendência de chavinha manda na tela também depois de recarregar
+   * offline: sem isto, a leitura do snapshot (antes da fila carregar)
+   * mostrava o estado salvo velho por cima da pendência. */
+  const pendingBotKey = pendingOps.filter(o=>o.type==="bot").map(o=>`${o.leadId}:${o.payload.active===true}`).join(",");
   useEffect(()=>{
     refreshBotStates().catch(()=>undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  },[tenantPhonesKey]);
+  },[tenantPhonesKey,pendingBotKey]);
 
   const messages = fullMessages ?? whatsapp?.ultimasMensagens ?? [];
 

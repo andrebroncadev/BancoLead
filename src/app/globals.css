@@ -932,6 +932,8 @@ html[data-theme="dark"] .swipe-wrap.is-alpha-preselected{box-shadow:0 0 0 3px #e
  * fixo/estável: só .terms-text rola por dentro (overscroll contido,
  * fora do elástico), checkbox/ações sempre visíveis. Versão segue v1. */
 .offline-pill.pending{background:var(--theme-navy-2)}
+.offline-progress{flex:none;width:64px;height:5px;border-radius:999px;background:rgba(247,245,239,.22);overflow:hidden}
+.offline-progress>span{display:block;height:100%;border-radius:999px;background:var(--theme-gold);transition:width .25s var(--ux-out)}
 .offline-pill .offline-ico{flex:none;display:block}
 .offline-toast{position:fixed;left:14px;right:14px;top:calc(56px + env(safe-area-inset-top,0px));z-index:87;padding:12px 16px;border-radius:14px;background:var(--theme-navy);color:#f7f5ef;font-size:13px;font-weight:700;line-height:1.5;box-shadow:0 14px 36px rgba(20,30,45,.32);animation:ux-notice-in .24s var(--ux-out)}
 html[data-theme="dark"] .offline-toast{background:var(--theme-navy-2)}

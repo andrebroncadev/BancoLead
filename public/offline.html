@@ -11,71 +11,345 @@
   .pill{display:inline-block;background:#17345b;color:#f7f5ef;border-radius:999px;padding:8px 14px;font-size:12px;font-weight:700}
   .sub{color:#77756f;font-size:13px;line-height:1.5}
   .card{background:#fffefa;border:1px solid #e8e1d3;border-radius:14px;padding:14px 16px;margin-top:10px}
+  .card>button.head{all:unset;display:block;width:100%;cursor:pointer;min-height:44px}
   .card strong{display:block;font-size:15px}
   .card small{display:block;color:#77756f;margin-top:3px;line-height:1.5;overflow-wrap:anywhere}
-  button{margin-top:16px;min-height:48px;padding:10px 18px;border:0;border-radius:12px;background:#17345b;color:#fff;font:inherit;font-weight:800;cursor:pointer}
-  @media (prefers-color-scheme:dark){body{background:#131b26;color:#f4f1e8}h1{color:#f4f1e8}.card{background:#1c2735;border-color:#3a4c66}.card small,.sub{color:#a9b4c2}}
+  .detail{margin-top:12px;border-top:1px solid #e8e1d3;padding-top:12px}
+  .detail label{display:block;font-size:12px;font-weight:700;color:#77756f;margin:10px 0 4px}
+  .detail input[type=text],.detail input[type=tel],.detail input[type=email],.detail input[type=date],.detail input[type=number],.detail textarea{width:100%;box-sizing:border-box;min-height:44px;padding:10px 12px;border:1px solid #d8d0bf;border-radius:10px;background:#fff;font:inherit;color:#252a31}
+  .row{display:flex;gap:10px}.row>div{flex:1}
+  .check{display:flex;align-items:center;gap:10px;min-height:44px;font-size:14px;font-weight:700}
+  .check input{width:22px;height:22px;accent-color:#17345b}
+  .rec{font-size:13px;line-height:1.5;margin-top:6px}
+  button.action{margin-top:14px;min-height:48px;padding:10px 18px;border:0;border-radius:12px;background:#17345b;color:#fff;font:inherit;font-weight:800;cursor:pointer}
+  button.ghost{background:transparent;color:#17345b;border:1px solid #d8d0bf}
+  #toast{position:fixed;left:14px;right:14px;bottom:18px;background:#17345b;color:#f7f5ef;border-radius:14px;padding:14px 16px;font-size:13px;font-weight:700;line-height:1.5;display:none;box-shadow:0 14px 36px rgba(20,30,45,.32)}
+  @media (prefers-color-scheme:dark){body{background:#131b26;color:#f4f1e8}h1{color:#f4f1e8}.card{background:#1c2735;border-color:#3a4c66}.card small,.sub,.detail label{color:#a9b4c2}.detail{border-color:#3a4c66}.detail input,.detail textarea{background:#131b26;color:#f4f1e8;border-color:#3a4c66}button.ghost{color:#f4f1e8;border-color:#3a4c66}}
 </style>
 </head>
 <body>
 <main>
   <span class="pill" id="pill">offline · mostrando dados salvos</span>
   <h1>BancoLead</h1>
-  <p class="sub" id="status">Sem conexão. Estes são os leads já vistos neste aparelho, do último acesso com internet. Alterações feitas offline ficam na fila e sincronizam quando a conexão voltar.</p>
+  <p class="sub" id="status">Sem conexão. Estes são os leads salvos neste aparelho no último acesso com internet. Dá para abrir e editar: as alterações ficam na fila e sincronizam quando a conexão voltar. WhatsApp, Bot (todas), Treino e login novo precisam de internet.</p>
   <div id="list"></div>
-  <button type="button" onclick="location.reload()">Tentar de novo</button>
+  <button type="button" class="action" onclick="location.reload()">Tentar de novo</button>
 </main>
+<div id="toast" role="status"></div>
 <script>
 (function () {
+  "use strict";
   var list = document.getElementById("list");
   var status = document.getElementById("status");
   var pill = document.getElementById("pill");
+  var toast = document.getElementById("toast");
   var accountId = null;
   try { accountId = localStorage.getItem("bl-offline-account"); } catch (e) {}
   if (!accountId || !("indexedDB" in window)) {
     status.textContent = "Sem conexão e sem dados salvos neste aparelho. Conecte-se à internet e entre de novo — login novo precisa de internet.";
     return;
   }
-  var req = indexedDB.open("bancolead-offline", 1);
-  req.onerror = function () { status.textContent = "Sem conexão. Não consegui ler os dados salvos neste aparelho."; };
-  req.onsuccess = function () {
-    var db = req.result;
-    if (!db.objectStoreNames.contains("snapshot")) return;
-    var tx = db.transaction(["snapshot", "queue"], "readonly");
-    var snapReq = tx.objectStore("snapshot").get(accountId);
-    var queueReq = tx.objectStore("queue").getAll();
-    tx.oncomplete = function () {
-      var snap = snapReq.result;
-      var pending = (queueReq.result || []).filter(function (op) { return op.accountId === accountId; }).length;
-      if (pending) pill.textContent = "offline · mostrando dados salvos · " + pending + (pending === 1 ? " pendência" : " pendências");
-      var leads = snap && Array.isArray(snap.leads) ? snap.leads : [];
-      if (!leads.length) {
-        status.textContent = "Sem conexão e sem leads salvos nesta conta neste aparelho. Conecte-se à internet para carregar.";
-        return;
-      }
-      if (snap.updatedAt) {
-        status.textContent = "Sem conexão. Leads salvos do último acesso com internet (" +
-          new Date(snap.updatedAt).toLocaleString("pt-BR") + ").";
-      }
-      leads.forEach(function (lead) {
-        var card = document.createElement("div"); card.className = "card";
-        var title = document.createElement("strong");
-        title.textContent = lead.name || "Lead sem nome";
-        card.appendChild(title);
-        var bits = [];
-        if (lead.finished) bits.push("pedido finalizado");
-        if (lead.phone) bits.push(lead.phone);
-        if (lead.checkin && lead.checkout) bits.push(lead.checkin + " a " + lead.checkout);
-        if (lead.guests) bits.push(lead.guests + " hóspedes");
-        if (lead.locations && lead.locations.length) bits.push(lead.locations.join(", "));
-        if (snap.botState && lead.id in snap.botState) bits.push(snap.botState[lead.id] ? "bot ativo" : "bot inativo");
-        var small = document.createElement("small");
-        small.textContent = bits.join(" · ");
-        card.appendChild(small);
-        list.appendChild(card);
+
+  var snapshot = null;
+  var queue = [];
+
+  function showToast(message) {
+    toast.textContent = message;
+    toast.style.display = "block";
+    setTimeout(function () { toast.style.display = "none"; }, 6000);
+  }
+
+  function openDb() {
+    return new Promise(function (resolve, reject) {
+      var req = indexedDB.open("bancolead-offline", 1);
+      req.onupgradeneeded = function () {
+        var db = req.result;
+        if (!db.objectStoreNames.contains("queue")) db.createObjectStore("queue", { keyPath: "id" });
+        if (!db.objectStoreNames.contains("snapshot")) db.createObjectStore("snapshot", { keyPath: "accountId" });
+      };
+      req.onsuccess = function () { resolve(req.result); };
+      req.onerror = function () { reject(req.error); };
+    });
+  }
+
+  function tx(store, mode, run) {
+    return openDb().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var transaction = db.transaction(store, mode);
+        var req = run(transaction.objectStore(store));
+        req.onsuccess = function () { resolve(req.result); };
+        req.onerror = function () { reject(req.error); };
+        transaction.oncomplete = function () { db.close(); };
       });
-    };
-  };
+    });
+  }
+
+  /* Mesma fila do app (id determinístico conta+tipo+lead, base
+   * preservada): repetir a ação atualiza a pendência, nunca duplica;
+   * voltar ao valor original apaga a pendência. */
+  function enqueue(type, lead, payload, base) {
+    var id = accountId + ":" + type + ":" + lead.id;
+    return tx("queue", "readonly", function (s) { return s.get(id); }).then(function (existing) {
+      var keptBase = existing && existing.base ? existing.base : base;
+      var comparable = function (value) {
+        return value && "fields" in value ? { fields: value.fields } : value;
+      };
+      if (JSON.stringify(comparable(payload)) === JSON.stringify(comparable(keptBase))) {
+        return tx("queue", "readwrite", function (s) { return s.delete(id); });
+      }
+      var now = new Date().toISOString();
+      return tx("queue", "readwrite", function (s) {
+        return s.put({
+          id: id, accountId: accountId, type: type, leadId: lead.id,
+          leadName: lead.name || "Lead", payload: payload, base: keptBase,
+          createdAt: existing && existing.createdAt ? existing.createdAt : now,
+          updatedAt: now
+        });
+      });
+    }).then(loadQueue).then(renderPill);
+  }
+
+  function loadQueue() {
+    return tx("queue", "readonly", function (s) { return s.getAll(); }).then(function (all) {
+      queue = (all || []).filter(function (op) { return op.accountId === accountId; });
+    }).catch(function () { queue = []; });
+  }
+
+  function renderPill() {
+    pill.textContent = "offline · mostrando dados salvos" +
+      (queue.length ? " · " + queue.length + (queue.length === 1 ? " pendência" : " pendências") : "");
+  }
+
+  function pendingFor(leadId, type) {
+    for (var i = 0; i < queue.length; i += 1) {
+      if (queue[i].leadId === leadId && queue[i].type === type) return queue[i];
+    }
+    return null;
+  }
+
+  /* Valor exibido = snapshot + pendências já feitas offline. */
+  function displayLead(lead) {
+    var out = {};
+    for (var key in lead) out[key] = lead[key];
+    var finished = pendingFor(lead.id, "finished");
+    if (finished) out.finished = finished.payload.finished === true;
+    var edit = pendingFor(lead.id, "edit");
+    if (edit && edit.payload.fields) {
+      out.name = edit.payload.fields.name || out.name;
+      out.phone = edit.payload.fields.phone || null;
+      out.email = edit.payload.fields.email || null;
+      out.notes = edit.payload.fields.notes || null;
+    }
+    var features = pendingFor(lead.id, "features");
+    if (features && features.payload.fields) {
+      var f = features.payload.fields;
+      out.locations = String(f.locations || "").split(",").map(function (v) { return v.trim(); }).filter(Boolean);
+      out.guests = Number(f.guests) || null;
+      out.checkin = f.checkin || null;
+      out.checkout = f.checkout || null;
+      out.budget = Number(String(f.budget || "").replace(",", ".")) || null;
+    }
+    return out;
+  }
+
+  function botOn(lead) {
+    var op = pendingFor(lead.id, "bot");
+    if (op) return op.payload.active === true;
+    return !!(snapshot.botState && snapshot.botState[lead.id]);
+  }
+
+  function field(labelText, input) {
+    var wrap = document.createElement("div");
+    var label = document.createElement("label");
+    label.textContent = labelText;
+    wrap.appendChild(label);
+    wrap.appendChild(input);
+    return wrap;
+  }
+
+  function textInput(value, type) {
+    var input = document.createElement("input");
+    input.type = type || "text";
+    input.value = value == null ? "" : String(value);
+    return input;
+  }
+
+  function renderDetail(lead, shown, container) {
+    container.innerHTML = "";
+    var name = textInput(shown.name);
+    var phone = textInput(shown.phone, "tel");
+    var email = textInput(shown.email, "email");
+    var notes = document.createElement("textarea");
+    notes.rows = 3;
+    notes.value = shown.notes || "";
+    container.appendChild(field("Nome", name));
+    container.appendChild(field("Telefone / WhatsApp", phone));
+    container.appendChild(field("E-mail", email));
+    container.appendChild(field("Observações", notes));
+
+    var locations = textInput((shown.locations || []).join(", "));
+    var guests = textInput(shown.guests, "number");
+    var budget = textInput(shown.budget, "number");
+    var checkin = textInput(shown.checkin, "date");
+    var checkout = textInput(shown.checkout, "date");
+    container.appendChild(field("Praias / localização (separadas por vírgula)", locations));
+    var row1 = document.createElement("div"); row1.className = "row";
+    row1.appendChild(field("Hóspedes", guests));
+    row1.appendChild(field("Orçamento total (R$)", budget));
+    container.appendChild(row1);
+    var row2 = document.createElement("div"); row2.className = "row";
+    row2.appendChild(field("Check-in", checkin));
+    row2.appendChild(field("Check-out", checkout));
+    container.appendChild(row2);
+
+    var botCheck = document.createElement("input");
+    botCheck.type = "checkbox";
+    botCheck.checked = botOn(lead);
+    botCheck.disabled = !!shown.finished;
+    var botLabel = document.createElement("label");
+    botLabel.className = "check";
+    botLabel.appendChild(botCheck);
+    botLabel.appendChild(document.createTextNode("Bot ativo neste lead (só grava o estado na fila, não dispara mensagem)"));
+    container.appendChild(botLabel);
+
+    var finishedCheck = document.createElement("input");
+    finishedCheck.type = "checkbox";
+    finishedCheck.checked = !!shown.finished;
+    var finishedLabel = document.createElement("label");
+    finishedLabel.className = "check";
+    finishedLabel.appendChild(finishedCheck);
+    finishedLabel.appendChild(document.createTextNode("Pedido finalizado"));
+    container.appendChild(finishedLabel);
+
+    var recs = (snapshot.recommendations || []).filter(function (rec) {
+      return lead.profileId && rec.profile_id === lead.profileId;
+    });
+    if (recs.length) {
+      var recTitle = document.createElement("label");
+      recTitle.textContent = "Imóveis recomendados (salvos)";
+      container.appendChild(recTitle);
+      recs.forEach(function (rec) {
+        var line = document.createElement("p");
+        line.className = "rec";
+        var title = rec.property && rec.property.titulo ? rec.property.titulo : "Imóvel do catálogo";
+        line.textContent = title + (rec.priceLabel ? " · " + rec.priceLabel : "") +
+          (rec.compatibility_score != null ? " · " + rec.compatibility_score + "%" : "");
+        container.appendChild(line);
+      });
+    }
+
+    var save = document.createElement("button");
+    save.type = "button";
+    save.className = "action";
+    save.textContent = "Salvar na fila offline";
+    save.addEventListener("click", function () {
+      if (!name.value.trim()) { showToast("Informe o nome do lead."); return; }
+      var jobs = [];
+      jobs.push(enqueue("edit", lead,
+        { fields: { name: name.value, phone: phone.value, email: email.value, notes: notes.value } },
+        { fields: { name: lead.name || "", phone: lead.phone || "", email: lead.email || "", notes: lead.notes || "" } }));
+      if (lead.profileId) {
+        jobs.push(enqueue("features", lead,
+          { profileId: lead.profileId, fields: {
+            locations: locations.value, guests: guests.value,
+            checkin: checkin.value, checkout: checkout.value, budget: budget.value,
+            bedrooms: lead.bedrooms == null ? "" : String(lead.bedrooms),
+            suites: lead.suites == null ? "" : String(lead.suites),
+            beachDistance: lead.beachDistance == null ? "" : String(lead.beachDistance),
+            piscina: !!(lead.amenities && lead.amenities.piscina),
+            churrasqueira: !!(lead.amenities && lead.amenities.churrasqueira),
+            areaGourmet: !!(lead.amenities && lead.amenities.area_gourmet),
+            servicoPraia: !!(lead.amenities && lead.amenities.servico_praia),
+            preferences: lead.preferences || ""
+          } },
+          { fields: {
+            locations: (lead.locations || []).join(", "),
+            guests: lead.guests == null ? "" : String(lead.guests),
+            checkin: lead.checkin || "", checkout: lead.checkout || "",
+            budget: lead.budget == null ? "" : String(lead.budget),
+            bedrooms: lead.bedrooms == null ? "" : String(lead.bedrooms),
+            suites: lead.suites == null ? "" : String(lead.suites),
+            beachDistance: lead.beachDistance == null ? "" : String(lead.beachDistance),
+            piscina: !!(lead.amenities && lead.amenities.piscina),
+            churrasqueira: !!(lead.amenities && lead.amenities.churrasqueira),
+            areaGourmet: !!(lead.amenities && lead.amenities.area_gourmet),
+            servicoPraia: !!(lead.amenities && lead.amenities.servico_praia),
+            preferences: lead.preferences || ""
+          } }));
+      }
+      var leadPhone = lead.phone || (lead.whatsapp && lead.whatsapp.phone) || "";
+      jobs.push(enqueue("bot", lead,
+        { phone: leadPhone, active: botCheck.checked },
+        { phone: leadPhone, active: !!(snapshot.botState && snapshot.botState[lead.id]) }));
+      jobs.push(enqueue("finished", lead,
+        { phone: leadPhone, finished: finishedCheck.checked },
+        { phone: leadPhone, finished: !!lead.finished }));
+      Promise.all(jobs).then(function () {
+        showToast("Guardado na fila offline. Sincroniza quando a internet voltar — se o servidor tiver mudado no meio, vale o servidor.");
+        render();
+      }).catch(function () {
+        showToast("Não consegui guardar na fila deste aparelho. Tente de novo.");
+      });
+    });
+    container.appendChild(save);
+  }
+
+  function render() {
+    renderPill();
+    list.innerHTML = "";
+    var leads = snapshot && Array.isArray(snapshot.leads) ? snapshot.leads : [];
+    if (!leads.length) {
+      status.textContent = "Sem conexão e sem leads salvos nesta conta neste aparelho. Conecte-se à internet para carregar.";
+      return;
+    }
+    if (snapshot.updatedAt) {
+      status.textContent = "Sem conexão. Leads salvos do último acesso com internet (" +
+        new Date(snapshot.updatedAt).toLocaleString("pt-BR") +
+        "). Toque num lead para abrir e editar — fica na fila até a conexão voltar.";
+    }
+    leads.forEach(function (lead) {
+      var shown = displayLead(lead);
+      var card = document.createElement("div");
+      card.className = "card";
+      var head = document.createElement("button");
+      head.type = "button";
+      head.className = "head";
+      var title = document.createElement("strong");
+      title.textContent = shown.name || "Lead sem nome";
+      head.appendChild(title);
+      var bits = [];
+      if (shown.finished) bits.push("pedido finalizado");
+      if (shown.phone) bits.push(shown.phone);
+      if (shown.checkin && shown.checkout) bits.push(shown.checkin + " a " + shown.checkout);
+      if (shown.guests) bits.push(shown.guests + " hóspedes");
+      if (shown.locations && shown.locations.length) bits.push(shown.locations.join(", "));
+      bits.push(botOn(lead) ? "bot ativo" : "bot inativo");
+      var small = document.createElement("small");
+      small.textContent = bits.join(" · ");
+      head.appendChild(small);
+      card.appendChild(head);
+      var detail = document.createElement("div");
+      detail.className = "detail";
+      detail.style.display = "none";
+      card.appendChild(detail);
+      head.addEventListener("click", function () {
+        var opening = detail.style.display === "none";
+        detail.style.display = opening ? "block" : "none";
+        if (opening) renderDetail(lead, displayLead(lead), detail);
+      });
+      list.appendChild(card);
+    });
+  }
+
+  tx("snapshot", "readonly", function (s) { return s.get(accountId); })
+    .then(function (snap) {
+      snapshot = snap || null;
+      return loadQueue();
+    })
+    .then(render)
+    .catch(function () {
+      status.textContent = "Sem conexão. Não consegui ler os dados salvos neste aparelho.";
+    });
 })();
 </script>
 </body>

@@ -200,6 +200,25 @@ async function ownerInfoById(
   return map;
 }
 
+/** Busca TODAS as linhas (paginando), para o download offline conter
+ * todos os leads visíveis da conta — limite fixo truncava em silêncio.
+ * Erro no meio devolve o que veio + error=true: a tela mostra o que
+ * tem, mas o snapshot offline não finge conjunto completo. */
+async function fetchAllRows<T>(
+  query: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: unknown }>,
+): Promise<{ rows: T[]; error: boolean }> {
+  const pageSize = 500;
+  const rows: T[] = [];
+  for (let from = 0; ; from += pageSize) {
+    const { data, error } = await query(from, from + pageSize - 1);
+    if (error) return { rows, error: true };
+    const batch = data || [];
+    rows.push(...batch);
+    if (batch.length < pageSize) return { rows, error: false };
+    if (rows.length >= 10000) return { rows, error: true };
+  }
+}
+
 export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ view?: string; sso?: string; lead?: string }> }) {
   const requestedView = (await searchParams).view;
   const view = requestedView === "finalizados" ? "finalizados" : requestedView === "minha-ia" ? "minha-ia" : "leads";
@@ -230,16 +249,17 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     );
   }
 
-  const [{ data: rawLeads }, { data: rawProfiles, error: profilesError }] = await Promise.all([
-    supabase.from("bancolead_leads").select("id,name,phone,email,title,notes,source,created_at,created_by").order("created_at", { ascending: false }).limit(300),
-    supabase.from("lead_search_profiles").select("id,lead_id,modalidade,localizacoes,status,hospedes,data_checkin,data_checkout,orcamento_min,orcamento_max,dormitorios_min,suites_min,distancia_praia_max_m,comodidades,observacoes,regras,updated_at").eq("modalidade", "temporada").order("updated_at", { ascending: false }).limit(300),
+  const [leadsResult, profilesResult] = await Promise.all([
+    fetchAllRows<Lead>((from, to) => supabase.from("bancolead_leads").select("id,name,phone,email,title,notes,source,created_at,created_by").order("created_at", { ascending: false }).order("id").range(from, to)),
+    fetchAllRows<Profile>((from, to) => supabase.from("lead_search_profiles").select("id,lead_id,modalidade,localizacoes,status,hospedes,data_checkin,data_checkout,orcamento_min,orcamento_max,dormitorios_min,suites_min,distancia_praia_max_m,comodidades,observacoes,regras,updated_at").eq("modalidade", "temporada").order("updated_at", { ascending: false }).order("id").range(from, to)),
   ]);
+  const profilesError = profilesResult.error;
 
   // Cada corretor vê só os próprios clientes (dono = created_by); o admin vê tudo.
-  const allLeads = (rawLeads || []) as Lead[];
+  const allLeads = leadsResult.rows;
   const leads = isAdmin ? allLeads : allLeads.filter((lead) => lead.created_by === user.id);
   const visibleLeadIds = new Set(leads.map((lead) => lead.id));
-  const profiles = ((rawProfiles || []) as Profile[]).filter((profile) => visibleLeadIds.has(profile.lead_id));
+  const profiles = profilesResult.rows.filter((profile) => visibleLeadIds.has(profile.lead_id));
   // Selo do dono só na visão admin ("Cliente do André" / "Cliente da
   // Érica"). Admin e André corretor são a mesma pessoa: os dois "do André".
   const ownerInfo = isAdmin ? await ownerInfoById(supabase, leads.map((lead) => lead.created_by || "")) : new Map();
@@ -289,10 +309,15 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
 
   const visibleTenants = tenants.filter((tenant) => view === "finalizados" ? tenant.finished : !tenant.finished);
   const profileIds = profiles.map((profile) => profile.id);
-  const { data: rawRecommendations } = profileIds.length ? await supabase.from("property_recommendations")
-    .select("id,profile_id,property_id,compatibility_score,reasoning,matched_criteria,unmatched_criteria,model_name,status,generated_at")
-    .in("profile_id", profileIds).neq("status", "descartado").order("generated_at", { ascending: false }).limit(300) : { data: [] };
-  const recommendations = (rawRecommendations || []) as Recommendation[];
+  const recommendationsResult = profileIds.length
+    ? await fetchAllRows<Recommendation>((from, to) => supabase.from("property_recommendations")
+      .select("id,profile_id,property_id,compatibility_score,reasoning,matched_criteria,unmatched_criteria,model_name,status,generated_at")
+      .in("profile_id", profileIds).neq("status", "descartado").order("generated_at", { ascending: false }).order("id").range(from, to))
+    : { rows: [] as Recommendation[], error: false };
+  const recommendations = recommendationsResult.rows;
+  /* Conjunto completo para o download offline: só é completo se leads,
+   * perfis e recomendações vieram inteiros do servidor. */
+  const snapshotComplete = !leadsResult.error && !profilesResult.error && !recommendationsResult.error;
   const propertyIds = [...new Set(recommendations.map((item) => item.property_id).filter(Boolean))];
   const [{ data: rawProperties }, { data: rawPhotos }, { data: rawPrices }] = propertyIds.length ? await Promise.all([
     supabase.from("mare_imoveis").select("id,codigo,titulo,bairro,cidade,dormitorios,suites,capacidade,distancia_praia,piscina,churrasqueira,area_gourmet,servico_praia,url_origem").in("id", propertyIds),
@@ -342,7 +367,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         </div>
       </section>
       <LeadForm/><ElasticRoot refreshable={view !== "minha-ia"} /><BottomNav view={view} userEmail={user.email || ""} userPhoto={userPhoto} accountId={user.id} />
-      <OfflineShell accountId={user.id} snapshotLeads={tenants} snapshotRecommendations={recommendationViews} termsAccepted={termsAccepted} />
+      <OfflineShell accountId={user.id} snapshotLeads={tenants} snapshotRecommendations={recommendationViews} snapshotComplete={snapshotComplete} />
       <TermsGate accountId={user.id} accepted={termsAccepted} />
     </main>
   );

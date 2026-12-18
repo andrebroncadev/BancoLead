@@ -152,6 +152,29 @@ export async function getBotStates(phonesRaw: string[]): Promise<Record<string, 
   }
 }
 
+/** Igual a getBotStates, mas diz se a leitura valeu: o download offline
+ * pós-login só marca "pronto" se as chavinhas vieram de verdade do
+ * servidor — ponte fora do ar não pode virar "tudo desligado" salvo. */
+export async function getBotStatesVerified(
+  phonesRaw: string[],
+): Promise<{ ok: boolean; states: Record<string, boolean> }> {
+  const phones = [...new Set((phonesRaw || []).map(botPhone).filter(Boolean))];
+  if (!phones.length) return { ok: true, states: {} };
+  try {
+    // Em lotes: todos os leads visíveis, sem estourar a URL da ponte.
+    const states: Record<string, boolean> = {};
+    for (let i = 0; i < phones.length; i += 200) {
+      const batch = phones.slice(i, i + 200);
+      const { status, data } = await botControl("?action=states&telefones=" + batch.join(","));
+      if (status !== 200 || !data.states || typeof data.states !== "object") return { ok: false, states: {} };
+      Object.assign(states, data.states as Record<string, boolean>);
+    }
+    return { ok: true, states };
+  } catch {
+    return { ok: false, states: {} };
+  }
+}
+
 /** Ativa/pausa a IA no WhatsApp para este lead. Só quem o Andre ativar
  * aqui recebe resposta automática; conversa pessoal fica fora. */
 export async function setBotActive(phoneRaw: string, active: boolean): Promise<{ success?: boolean; active?: boolean; error?: string }> {
