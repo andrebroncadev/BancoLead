@@ -952,7 +952,9 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
         {showAlpha&&<>
           <nav className={`lead-alpha-rail${alphaVisible?"":" is-hidden"}${overlayOpen?" is-behind":""}`} aria-label="Índice de leads por letra" aria-hidden={overlayOpen||undefined} data-no-elastic
             onPointerDown={e=>{if(overlayOpen)return;e.preventDefault();alphaDragRef.current=true;startAlphaTouchBlock();setAlphaVisible(true);(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);const l=alphaFromPointer(e);setAlphaBubble(l);setAlphaMark(l);jumpToLetter(l,true);}}
-            onPointerMove={e=>{if(!alphaDragRef.current)return;const l=alphaFromPointer(e);if(l!==alphaBubble){setAlphaBubble(l);setAlphaMark(l);jumpToLetter(l,false);haptic(4);}}}
+            onPointerEnter={e=>{if(overlayOpen||e.pointerType==="touch")return;setAlphaVisible(true);}}
+            onPointerMove={e=>{if(overlayOpen)return;/* Notebook: passar o mouse na barrinha também identifica a letra (popup + contorno), com a mesma regra de rolagem do toque. */if(!alphaDragRef.current&&e.pointerType==="touch")return;const l=alphaFromPointer(e);if(l!==alphaBubble){setAlphaBubble(l);setAlphaMark(l);jumpToLetter(l,false);if(alphaDragRef.current)haptic(4);}}}
+            onPointerLeave={e=>{if(e.pointerType==="touch"||alphaDragRef.current)return;/* Popup some ao sair; a marca (contorno) fica até tocar em outra coisa. */setAlphaBubble("");}}
             onPointerUp={()=>{alphaDragRef.current=false;stopAlphaTouchBlock();window.setTimeout(()=>setAlphaBubble(""),300);}}
             onPointerCancel={()=>{alphaDragRef.current=false;stopAlphaTouchBlock();setAlphaBubble("");}}
             onLostPointerCapture={()=>{alphaDragRef.current=false;stopAlphaTouchBlock();}}>

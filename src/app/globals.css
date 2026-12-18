@@ -916,9 +916,13 @@ html[data-theme="dark"] .skeleton{background-image:linear-gradient(100deg,var(--
 @media(min-width:701px) and (max-width:1023px){.tenant-list{grid-template-columns:repeat(auto-fill,minmax(min(380px,100%),1fr))}}
 
 /* Pré-seleção pelo índice de letras: quem começa com a letra deslizada
-   ganha contorno bonito enquanto o dedo está na barrinha. */
+   (ou sob o mouse, no notebook) ganha anel forte e bem visível — o
+   dourado claro de 2px sumia sobre o fundo creme. Anel duplo via
+   box-shadow (sem mudar layout): traço dourado escuro de 3px + halo.
+   A marca fica até tocar em outra coisa. No escuro, dourado claro. */
 .swipe-wrap{border-radius:14px;transition:box-shadow .18s ease}
-.swipe-wrap.is-alpha-preselected{box-shadow:0 0 0 2px var(--theme-gold,#c9a227),0 6px 18px rgba(20,30,45,.14)}
+.swipe-wrap.is-alpha-preselected{box-shadow:0 0 0 3px #8a6d2f,0 0 0 5px rgba(138,109,47,.28),0 6px 18px rgba(20,30,45,.18)}
+html[data-theme="dark"] .swipe-wrap.is-alpha-preselected{box-shadow:0 0 0 3px #eccd7e,0 0 0 5px rgba(236,205,126,.30),0 6px 18px rgba(0,0,0,.45)}
 @media (prefers-reduced-motion:reduce){.swipe-wrap{transition:none}}
 
 /* ===== Offline + termos (2026-12-18) =====
