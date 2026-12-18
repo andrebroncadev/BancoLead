@@ -51,6 +51,7 @@ export function BancoImobSsoLink({ className, children }: { className?: string; 
 }
 
 const NAV_PILL_KEY = "bancolead-nav-pill";
+function hapticBall() { try { navigator.vibrate?.(8); } catch { /* sem haptic */ } }
 /* useLayoutEffect no cliente (mede antes de pintar), useEffect no SSR. */
 const useIsoLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
@@ -71,6 +72,24 @@ export function BottomNav({ view, userEmail, userPhoto }: { view: "leads" | "fin
     window.clearTimeout(menuTimerRef.current); setMenuClosing(false); setMenuOpen(true);
   };
   const [theme, setTheme] = useState<"light" | "dark">("light");
+  /* Ilha pílula -> bolinha: sem toque NELA por ~5s, encolhe para uma
+   * bolinha com o ícone da aba atual; tocar na bolinha abre a pílula.
+   * Rolagem da página não reseta o timer (senão nunca encolhe) e menu de
+   * perfil aberto pausa o encolhimento. Transições CSS = interrompível:
+   * tocar no meio do encolhimento reabre de onde está. */
+  const [isBall, setIsBall] = useState(false);
+  const ballTimerRef = useRef<number | undefined>(undefined);
+  const armBallTimer = () => {
+    window.clearTimeout(ballTimerRef.current);
+    ballTimerRef.current = window.setTimeout(() => setIsBall(true), 5000);
+  };
+  const wakeIsland = () => { setIsBall(false); armBallTimer(); };
+  useEffect(() => {
+    if (menuOpen) { window.clearTimeout(ballTimerRef.current); setIsBall(false); return; }
+    armBallTimer();
+    return () => window.clearTimeout(ballTimerRef.current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [menuOpen, view]);
   /* Pílula da ilha: mede o item ativo (FLIP por transform/width) e desliza
    * com spring. A transição CSS é interrompível — tocar em outro item no
    * meio do caminho só muda o destino. Entre páginas (remount/recarregar),
@@ -122,6 +141,17 @@ export function BottomNav({ view, userEmail, userPhoto }: { view: "leads" | "fin
     try { sessionStorage.setItem(NAV_PILL_KEY, String(pillIndex)); } catch { /* segue sem guardar */ }
   }, [pillIndex]);
   useEffect(() => { setPendingIndex(null); }, [view]);
+  /* Ao reabrir da bolinha, a largura da ilha anima: remede a pílula no
+   * fim da transição para ela assentar exatamente no item ativo. */
+  useEffect(() => {
+    if (isBall) return;
+    const t = window.setTimeout(() => {
+      const target = measurePill(pillIndex);
+      if (target) setPill({ ...target, animate: false });
+    }, 540);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isBall]);
   useEffect(() => {
     const onResize = () => { const t = measurePill(pillIndex); if (t) setPill({ ...t, animate: false }); };
     window.addEventListener("resize", onResize);
@@ -191,20 +221,28 @@ export function BottomNav({ view, userEmail, userPhoto }: { view: "leads" | "fin
         </div>
       )}
       {pendingIndex !== null && pendingIndex !== viewIndex && <div className="nav-progress" role="progressbar" aria-label="Carregando página"><span /></div>}
-      <nav className="bottom-nav" aria-label="Navegação principal" ref={navRef}>
+      <nav className={`bottom-nav${isBall ? " is-ball" : ""}`} aria-label="Navegação principal" ref={navRef}
+        onPointerDown={() => { if (!isBall) armBallTimer(); }}>
         {pill && <span ref={pillRef} className="nav-pill" aria-hidden="true" style={{ width: pill.w, transform: `translateX(${pill.x}px)` }} />}
         {items.map((item, index) => (
           <Link key={item.id} href={item.href} className={view === item.id ? "nav active" : "nav"}
             ref={(el) => { itemRefs.current[index] = el; }}
             aria-label={item.id === "finalizados" ? "Pedidos finalizados" : item.label}
             aria-current={view === item.id ? "page" : undefined}
+            tabIndex={isBall ? -1 : undefined} aria-hidden={isBall || undefined}
             onClick={() => { if (menuOpen) closeProfile(); setPendingIndex(index); }}>
             <span aria-hidden="true">{item.icon}</span>{item.label}
           </Link>
         ))}
+        <button type="button" className="nav-ball" aria-label="Abrir navegação" aria-hidden={!isBall} tabIndex={isBall ? 0 : -1}
+          onClick={() => { wakeIsland(); hapticBall(); }}>
+          {menuOpen
+            ? <span className={userPhoto ? "user-mini has-photo" : "user-mini"} aria-hidden="true">{userPhoto ? <img src={userPhoto} alt="" decoding="async" /> : initial}</span>
+            : <span aria-hidden="true">{items[viewIndex].icon}</span>}
+        </button>
         <button type="button" className={menuOpen ? "nav nav-profile active" : "nav nav-profile"}
           ref={(el) => { itemRefs.current[3] = el; }}
-          aria-haspopup="true" aria-expanded={menuOpen} onClick={toggleProfile}>
+          aria-haspopup="true" aria-expanded={menuOpen} tabIndex={isBall ? -1 : undefined} aria-hidden={isBall || undefined} onClick={toggleProfile}>
           <span className={userPhoto?"user-mini has-photo":"user-mini"} aria-hidden="true">{userPhoto?<img src={userPhoto} alt="" decoding="async"/>:initial}</span>Perfil
         </button>
       </nav>

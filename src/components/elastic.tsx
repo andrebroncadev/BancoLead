@@ -84,8 +84,11 @@ export function ElasticRoot({ refreshable = false }: { refreshable?: boolean }) 
 
     const setOffset = (el: HTMLElement, offset: number) => {
       if (Math.abs(offset) < 0.05) {
-        el.style.transform = "";
-        el.style.willChange = "";
+        /* Rolagem normal no meio da lista: não tocar no estilo a cada
+         * movimento (transform/will-change no contêiner da página só
+         * entra quando há excedente de verdade, nas pontas). */
+        if (el.style.transform) el.style.transform = "";
+        if (el.style.willChange) el.style.willChange = "";
       } else {
         el.style.willChange = "transform";
         el.style.transform = `translate3d(0,${offset.toFixed(2)}px,0)`;

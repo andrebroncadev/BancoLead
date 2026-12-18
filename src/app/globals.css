@@ -654,3 +654,51 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid 
   .ptr-icon.ptr-spin{animation:none}
   .offline-pill,.undo-toast{animation:none}
 }
+
+/* ===== Rolagem dos leads + índice lateral + ilha que vira bolinha (2026-12-18) =====
+ * CAUSA RAIZ da rolagem travada sobre os cards (relato repetido): a cadeia
+ * de contêineres de rolagem estava quebrada no Android —
+ * 1) html,body{overflow-x:hidden} cria contêiner de rolagem nos DOIS
+ *    (overflow-y visível vira auto), e overscroll-behavior-y:none nos dois
+ *    fazia o gesto morrer sem encadear para a página;
+ * 2) .tenant-list tinha overflow:auto da versão antiga e nunca foi
+ *    resetado: sobre os cards, o navegador escolhia a LISTA como rolável
+ *    (ela não rola por dentro — altura = conteúdo) e o gesto não chegava
+ *    à página;
+ * 3) content-visibility:auto nos cartões com tamanho intrínseco errado
+ *    (88px) bagunçava a altura rolável/ancoragem.
+ * Correção: overflow-x:clip (não cria contêiner), overscroll none só na
+ * raiz, lista overflow:visible (quem rola é a página), sem
+ * content-visibility nos cartões. O elástico/pull-to-refresh continua
+ * passivo por cima, só nas pontas. */
+html{scroll-behavior:auto;overflow-x:hidden;overflow-x:clip;overscroll-behavior-y:none}
+body{overflow-x:hidden;overflow-x:clip;overscroll-behavior-y:auto}
+.tenant-list{overflow:visible;max-height:none;overscroll-behavior:auto;scroll-behavior:auto;touch-action:pan-y}
+.swipe-wrap{content-visibility:visible;contain-intrinsic-size:none;scroll-margin-top:14px;touch-action:pan-y}
+.lead-modal,.tenant-form{scroll-behavior:auto}
+.main{padding-bottom:calc(124px + env(safe-area-inset-bottom,0px))}
+/* Índice lateral A–Z (estilo contatos), igual ao do BancoImob */
+.lead-alpha-rail{position:fixed;right:max(2px,env(safe-area-inset-right));top:50%;transform:translateY(-50%);z-index:30;display:flex;flex-direction:column;align-items:center;justify-content:center;width:30px;max-height:72dvh;padding:6px 0;border-radius:999px;background:color-mix(in srgb,var(--theme-surface) 88%,transparent);border:1px solid var(--theme-line);box-shadow:0 6px 18px rgba(20,30,45,.14);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);touch-action:none;user-select:none;-webkit-user-select:none}
+.lead-alpha-rail button{border:0;background:transparent;width:30px;min-height:19px;padding:1px 0;font:800 10.5px Manrope,sans-serif;color:var(--theme-navy);cursor:pointer;border-radius:999px}
+html[data-theme="dark"] .lead-alpha-rail button{color:var(--theme-gold)}
+.lead-alpha-rail button.is-empty{opacity:.28}
+.lead-alpha-rail button.is-current{background:var(--theme-navy);color:#f7f5ef}
+html[data-theme="dark"] .lead-alpha-rail button.is-current{background:var(--theme-gold);color:#1a1a1a}
+.lead-alpha-bubble{position:fixed;right:44px;top:50%;transform:translateY(-50%) scale(.9);z-index:31;width:64px;height:64px;display:grid;place-items:center;border-radius:50%;background:var(--theme-navy);color:#f7f5ef;font:800 30px Manrope,sans-serif;box-shadow:0 12px 30px rgba(20,30,45,.3);opacity:0;pointer-events:none;transition:opacity .14s ease,transform .18s cubic-bezier(.22,1.36,.36,1)}
+.lead-alpha-bubble.show{opacity:1;transform:translateY(-50%) scale(1)}
+.tenant-list-panel.has-alpha{padding-right:44px}
+@media(max-width:700px){.tenant-list-panel.has-alpha{padding-right:42px}.lead-alpha-rail{width:28px}.lead-alpha-rail button{width:28px;min-height:18px;font-size:10px}}
+/* Ilha pílula que vira bolinha após ~5s sem toque nela */
+.bottom-nav{transition:width .5s cubic-bezier(.22,1.36,.36,1),height .5s cubic-bezier(.22,1.36,.36,1),border-radius .5s cubic-bezier(.22,1.36,.36,1),padding .5s cubic-bezier(.22,1.36,.36,1)}
+.bottom-nav .nav{overflow:hidden;white-space:nowrap;transition:opacity .22s ease,transform .34s cubic-bezier(.22,1.36,.36,1),color .3s ease}
+.nav-ball{position:absolute;inset:0;display:grid;place-items:center;border:0;background:transparent;color:var(--theme-navy);font-size:22px;cursor:pointer;opacity:0;pointer-events:none;transform:scale(.6);transition:opacity .2s ease,transform .4s cubic-bezier(.22,1.36,.36,1)}
+html[data-theme="dark"] .nav-ball{color:var(--theme-gold)}
+.nav-ball .user-mini{width:34px;height:34px;flex-basis:34px;font-size:13px}
+.bottom-nav.is-ball{width:56px;height:56px;border-radius:999px;padding:0}
+.bottom-nav.is-ball .nav{opacity:0;pointer-events:none;transform:scale(.7)}
+.bottom-nav.is-ball .nav-pill{opacity:0}
+.bottom-nav.is-ball .nav-ball{opacity:1;pointer-events:auto;transform:scale(1)}
+.nav-pill{transition:opacity .18s ease}
+@media (prefers-reduced-motion:reduce){
+  .bottom-nav,.bottom-nav .nav,.nav-ball,.lead-alpha-bubble{transition:none}
+}

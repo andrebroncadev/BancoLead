@@ -498,10 +498,13 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
    * desmontar) destrava restaurando o overflow anterior do body. */
   const overlayOpen=!!menuId||detailOpen||!!formKind;
   useEffect(()=>{
-    if(!overlayOpen)return;
-    const prev=document.body.style.overflow;
-    document.body.style.overflow="hidden";
-    return ()=>{document.body.style.overflow=prev;};
+    /* Trava o fundo só com overlay aberto e SEMPRE destrava ao fechar/
+     * desmontar. Antes restaurava o valor anterior capturado: se uma
+     * remontagem (refresh) capturasse "hidden" como anterior, a página
+     * ficava travada para sempre — um dos jeitos da rolagem "não
+     * funcionar" depois de abrir/fechar menu ou popup. */
+    document.body.style.overflow=overlayOpen?"hidden":"";
+    return ()=>{document.body.style.overflow="";};
   },[overlayOpen]);
   useEffect(()=>{
     if(!detailOpen&&!formKind)return;
@@ -623,10 +626,43 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
     } finally {setBusy(false);setMatchBusy(false);}
   }
 
+  /* Índice lateral A–Z: a ordem da lista continua a da consulta
+   * (atividade recente primeiro — é o que o Andre usa no fluxo do bot);
+   * tocar/arrastar na letra rola até o PRIMEIRO lead daquela letra na
+   * ordem atual. Letra sem lead fica apagada. */
+  const leadInitial=(name:string)=>{
+    const c=normalizeSearch(name.trim()).charAt(0).toUpperCase();
+    return c>="A"&&c<="Z"?c:"#";
+  };
+  const alphaLetters=useMemo(()=>{
+    const present=new Set(visible.map(t=>leadInitial(t.name)));
+    return [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ#"].filter(l=>present.has(l));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[visible.map(t=>t.id).join(",")]);
+  const [alphaBubble,setAlphaBubble]=useState("");
+  const alphaDragRef=useRef(false);
+  const jumpToLetter=(letter:string,smooth:boolean)=>{
+    const idx=visible.findIndex(t=>leadInitial(t.name)===letter);
+    if(idx<0)return;
+    const tenant=visible[idx];
+    const scroll=()=>{
+      document.getElementById(`lead-card-${tenant.id}`)?.scrollIntoView({block:"start",behavior:smooth&&!reducedMotion()?"smooth":"auto"});
+    };
+    if(idx>=renderCount){setRenderCount(idx+12);requestAnimationFrame(()=>requestAnimationFrame(scroll));}
+    else scroll();
+  };
+  const alphaFromPointer=(e:React.PointerEvent)=>{
+    const rail=e.currentTarget as HTMLElement;
+    const r=rail.getBoundingClientRect();
+    const ratio=Math.min(.999,Math.max(0,(e.clientY-r.top)/r.height));
+    return alphaLetters[Math.floor(ratio*alphaLetters.length)]||"";
+  };
+  const showAlpha=visible.length>=8&&alphaLetters.length>1;
+
   if(!tenants.length) return <div className="empty"><strong>{view==="finalizados"?"Nenhum pedido finalizado ainda.":"Nenhum lead ainda."}</strong><span>{view==="finalizados"?"Quando você marcar um pedido como finalizado no menu ⋯ do lead, ele vem para cá.":"Quando um cliente conversar no WhatsApp, o robô cadastra e qualifica aqui sozinho. Para cadastrar na mão, toque no botão +."}</span>{view==="finalizados"&&<Link className="btn ghost empty-action" href="/">Ver leads</Link>}</div>;
 
   return <div className="tenant-workspace">
-    <section className="tenant-list-panel">
+    <section className={`tenant-list-panel${showAlpha?" has-alpha":""}`}>
       <div className="section-title"><div><h2>{view==="finalizados"?"Pedidos finalizados":"Leads"}</h2></div>{isAdmin&&view!=="finalizados"&&<span className={`bot-global-control${pulseId==="global"?" ux-pulse":""}`}><span className="bot-global-label">{botGlobalBusy?"Salvando…":"Bot (todas)"}</span><BotSwitch large on={botAllOn} busy={botGlobalBusy} disabled={!botStatesLoaded||!botEligible.length} label={botAllOn?"Desligar o bot de todos os leads":"Ligar o bot para todos os leads"} onToggle={toggleBotGlobal}/></span>}</div>
       {view!=="finalizados"&&<p className="bot-global-state">{!botStatesLoaded?"Lendo o estado do bot…":!botEligible.length?"○ Nenhum lead elegível para o bot":botAllOn?`● Bot ligado para todos os leads elegíveis (${botEligible.length})`:botOnCount?`● Bot ligado em ${botOnCount} de ${botEligible.length} conversas`:"○ Bot desligado em todas as conversas"}</p>}
       {error&&!detailOpen&&!formKind&&<div className="notice error" role="alert" key={error}>{error}</div>}
@@ -642,7 +678,7 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
           const activity=relativeActivity(tenant.lastActivityAt);
           const dxNow=swipeDx?.id===tenant.id?swipeDx.dx:(swipeOpen?.id===tenant.id?swipeOpen.dir*92:0);
           const swipeIsOpen=swipeOpen?.id===tenant.id;
-          return <div className={`swipe-wrap${dxNow>10?" show-finish":""}${dxNow<-10?" show-wa":""}${swipeIsOpen?" is-open":""}${exitingId===tenant.id?" is-exiting":""}`} key={tenant.id}>
+          return <div id={`lead-card-${tenant.id}`} data-letter={leadInitial(tenant.name)} className={`swipe-wrap${dxNow>10?" show-finish":""}${dxNow<-10?" show-wa":""}${swipeIsOpen?" is-open":""}${exitingId===tenant.id?" is-exiting":""}`} key={tenant.id}>
           <button type="button" className="swipe-bg swipe-bg-finish" tabIndex={swipeIsOpen&&swipeOpen.dir===1?0:-1} aria-hidden={!(swipeIsOpen&&swipeOpen.dir===1)} aria-label={tenant.finished?`Reabrir pedido de ${tenant.name}`:`Finalizar pedido de ${tenant.name}`} onClick={()=>runSwipeAction(tenant,wa,1)}>{tenant.finished?<><IconReopen/>Reabrir</>:<><IconCheck/>Finalizar</>}</button>
           <button type="button" className="swipe-bg swipe-bg-wa" tabIndex={swipeIsOpen&&swipeOpen.dir===-1?0:-1} aria-hidden={!(swipeIsOpen&&swipeOpen.dir===-1)} aria-label={`Conversar com ${tenant.name} no WhatsApp`} onClick={()=>runSwipeAction(tenant,wa,-1)}><IconWhatsApp/>WhatsApp</button>
           <article className={selectedId===tenant.id?"tenant-item active":"tenant-item"}
@@ -664,6 +700,16 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
           </span>
         </article></div>;})}
         {visible.length>renderCount&&<div ref={sentinelRef} className="list-sentinel" aria-hidden="true"><div className="skeleton skeleton-row"/></div>}
+        {showAlpha&&<>
+          <nav className="lead-alpha-rail" aria-label="Índice de leads por letra"
+            onPointerDown={e=>{alphaDragRef.current=true;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);const l=alphaFromPointer(e);setAlphaBubble(l);jumpToLetter(l,true);}}
+            onPointerMove={e=>{if(!alphaDragRef.current)return;const l=alphaFromPointer(e);if(l!==alphaBubble){setAlphaBubble(l);jumpToLetter(l,false);haptic(4);}}}
+            onPointerUp={()=>{alphaDragRef.current=false;window.setTimeout(()=>setAlphaBubble(""),350);}}
+            onPointerCancel={()=>{alphaDragRef.current=false;setAlphaBubble("");}}>
+            {alphaLetters.map(l=><button key={l} type="button" tabIndex={-1} aria-label={`Ir para leads com ${l}`} className={alphaBubble===l?"is-current":""} onClick={e=>{e.preventDefault();jumpToLetter(l,true);}}>{l}</button>)}
+          </nav>
+          <div className={`lead-alpha-bubble${alphaBubble?" show":""}`} aria-hidden="true">{alphaBubble}</div>
+        </>}
         {!visible.length&&<div className="empty compact"><strong>Nenhum lead encontrado{query.trim()?` para “${query.trim()}”`:""}.</strong><span>Confira a escrita ou limpe a busca para ver todos.</span>{query&&<button type="button" className="btn ghost empty-action" onClick={()=>setQuery("")}>Limpar busca</button>}</div>}
       </div>
     </section>
