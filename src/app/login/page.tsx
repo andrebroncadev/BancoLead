@@ -5,6 +5,16 @@ import { useRouter } from "next/navigation";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { ElasticRoot } from "@/components/elastic";
 
+// ─── FLIP DO LOGIN SOCIAL ─────────────────────────────────────────────
+// Google: fluxo PKCE pronto (callback em /auth/callback). Para ligar,
+// depois de confirmar o provider Google ativo no Supabase
+// (Authentication > Providers) e as Redirect URLs com
+// https://bancolead-bronca.vercel.app/auth/callback, troque só isto:
+const GOOGLE_ATIVO = false;
+// Apple segue só visual com aviso honesto (exigiria conta paga).
+const APPLE_ATIVO = false;
+// ──────────────────────────────────────────────────────────────────────
+
 export default function LoginPage() {
   const router = useRouter();
   const [email, setEmail] = useState("");
@@ -30,15 +40,9 @@ export default function LoginPage() {
     window.setTimeout(() => { setLegal(null); setLegalClosing(false); }, 185);
   };
 
-  // Login social com flags separadas. Google: fluxo PKCE pronto (callback
-  // em /auth/callback); só trocar GOOGLE_ATIVO para true depois de
-  // confirmar google=true no Supabase (Authentication > Providers).
-  // Apple segue desligado (exigiria conta paga) com aviso honesto.
-  // Trava: 3 e-mails da equipe + corretor criado pelo admin (membership
-  // no workspace) — conta de fora não vê dado nenhum (lib/workspace.ts
-  // + trava na página inicial).
-  const GOOGLE_ATIVO = false;
-  const APPLE_ATIVO = false;
+  // Trava pós-login social: 3 e-mails da equipe (lib/equipe.ts) +
+  // corretor criado pelo admin (membership) — conta de fora é barrada
+  // no callback e de novo na página inicial.
   async function handleOAuth(provider: "google" | "apple") {
     if (loading) return; // trava duplo clique
     if (!navigator.onLine) { setNotice("Login novo precisa de internet. Conecte-se e tente de novo."); return; }
@@ -46,14 +50,24 @@ export default function LoginPage() {
     const ativo = provider === "google" ? GOOGLE_ATIVO : APPLE_ATIVO;
     if (!ativo) { setNotice(`Login com ${nome} ainda não ativado — usa e-mail por enquanto.`); return; }
     const { error: oauthError } = await createSupabaseBrowserClient().auth.signInWithOAuth({
-      provider, options: { redirectTo: window.location.origin + "/auth/callback" },
+      provider,
+      options: {
+        redirectTo: window.location.origin + "/auth/callback",
+        // Aparelho compartilhado da equipe: sempre deixar escolher a conta.
+        ...(provider === "google" ? { queryParams: { prompt: "select_account" } } : {}),
+      },
     });
     if (oauthError) setNotice(`Não foi possível entrar com ${nome}. Usa e-mail por enquanto.`);
   }
 
   // Passe de uso único vindo do BancoImob (mesmo login): ?sso=<token_hash>
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get("erro")) {
+    const erroOAuth = new URLSearchParams(window.location.search).get("erro");
+    if (erroOAuth === "sem-acesso") {
+      setError("Essa conta não está liberada no BancoLead. Entra com o e-mail da equipe ou pede liberação ao admin.");
+    } else if (erroOAuth === "cancelado") {
+      setError("Login social cancelado. Tenta de novo ou usa e-mail e senha.");
+    } else if (erroOAuth) {
       setError("Não foi possível concluir o login social. Usa e-mail por enquanto.");
     }
     const tokenHash = new URLSearchParams(window.location.search).get("sso");
