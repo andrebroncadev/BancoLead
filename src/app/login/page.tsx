@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
@@ -10,6 +10,19 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+
+  // Passe de uso único vindo do BancoImob (mesmo login): ?sso=<token_hash>
+  useEffect(() => {
+    const tokenHash = new URLSearchParams(window.location.search).get("sso");
+    if (!tokenHash) return;
+    setLoading(true);
+    createSupabaseBrowserClient().auth.verifyOtp({ token_hash: tokenHash, type: "magiclink" })
+      .then(({ error: otpError }) => {
+        if (otpError) { setError("Esse passe de entrada expirou. Entre com e-mail e senha."); setLoading(false); return; }
+        router.replace("/"); router.refresh();
+      })
+      .catch(() => { setError("Esse passe de entrada expirou. Entre com e-mail e senha."); setLoading(false); });
+  }, [router]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

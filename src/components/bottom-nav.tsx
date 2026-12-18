@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { signOut } from "@/app/actions";
+import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
 /**
  * Navegação inferior igual à do BancoImob (estilo Instagram): Leads,
@@ -18,7 +19,34 @@ function applyTheme(theme: "light" | "dark") {
   if (meta) meta.setAttribute("content", theme === "dark" ? "#222326" : "#f7f5ef");
 }
 
-export function BottomNav({ view, userEmail }: { view: "leads" | "finalizados" | "minha-ia"; userEmail: string }) {
+/** Atalho pro BancoImob já logado: pede um passe de uso único ao backend
+ * do BI (mesmo Supabase Auth) e abre o BI com ele. Se falhar, abre o
+ * endereço normal e o login é pedido lá. */
+export function BancoImobSsoLink({ className, children }: { className?: string; children: React.ReactNode }) {
+  async function go(e: React.MouseEvent) {
+    e.preventDefault();
+    const win = window.open("", "_blank");
+    try {
+      const supabase = createSupabaseBrowserClient();
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session?.access_token) throw new Error("sem sessão");
+      const r = await fetch("https://bancoimob-bronca.vercel.app/api/contract-handoff?action=sso", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + session.access_token },
+        body: JSON.stringify({ target: "bancoimob" }),
+      });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok || !data.url) throw new Error("passe recusado");
+      if (win) win.location.href = data.url; else window.location.href = data.url;
+    } catch {
+      if (win) win.location.href = "https://bancoimob-bronca.vercel.app/";
+      else window.location.href = "https://bancoimob-bronca.vercel.app/";
+    }
+  }
+  return <a href="https://bancoimob-bronca.vercel.app/" target="_blank" rel="noreferrer" className={className} onClick={go}>{children}</a>;
+}
+
+export function BottomNav({ view, userEmail, userPhoto }: { view: "leads" | "finalizados" | "minha-ia"; userEmail: string; userPhoto?: string | null }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [theme, setTheme] = useState<"light" | "dark">("light");
 
@@ -48,8 +76,8 @@ export function BottomNav({ view, userEmail }: { view: "leads" | "finalizados" |
     <>
       {menuOpen && (
         <div className="profile-menu" role="menu">
-          <div className="profile-menu-email">{userEmail}</div>
-          <a href="https://bancoimob-bronca.vercel.app/" target="_blank" rel="noreferrer">≈ BancoImob ↗</a>
+          <div className="profile-menu-head">{userPhoto?<img className="profile-menu-photo" src={userPhoto} alt=""/>:null}<div className="profile-menu-email">{userEmail}</div></div>
+          <BancoImobSsoLink>≈ BancoImob ↗</BancoImobSsoLink>
           <button type="button" onClick={toggleTheme}>{theme === "dark" ? "☀ Modo claro" : "☾ Modo escuro"}</button>
           <form action={signOut}><button type="submit" className="danger-text">Sair ↗</button></form>
         </div>
@@ -64,7 +92,7 @@ export function BottomNav({ view, userEmail }: { view: "leads" | "finalizados" |
         ))}
         <button type="button" className={menuOpen ? "nav nav-profile active" : "nav nav-profile"}
           aria-haspopup="true" aria-expanded={menuOpen} onClick={() => setMenuOpen((v) => !v)}>
-          <span className="user-mini" aria-hidden="true">{initial}</span>Perfil
+          <span className={userPhoto?"user-mini has-photo":"user-mini"} aria-hidden="true">{userPhoto?<img src={userPhoto} alt=""/>:initial}</span>Perfil
         </button>
       </nav>
     </>

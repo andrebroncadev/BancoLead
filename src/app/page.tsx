@@ -3,7 +3,7 @@ import Link from "next/link";
 import { AiTraining } from "@/components/ai-training";
 import { LeadForm } from "@/components/lead-form";
 import { TenantWorkspace } from "@/components/tenant-workspace";
-import { BottomNav } from "@/components/bottom-nav";
+import { BottomNav, BancoImobSsoLink } from "@/components/bottom-nav";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { countQualifiedFields, priceLabel, sortForConsultation } from "@/lib/consulta";
 import { ANDRE_CORRETOR_ID, isAdminEmail, ownerLabelFromEmail, parseIaTreino } from "@/lib/equipe";
@@ -158,13 +158,21 @@ async function ownerInfoById(
   return map;
 }
 
-export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
+export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ view?: string; sso?: string }> }) {
   const requestedView = (await searchParams).view;
   const view = requestedView === "finalizados" ? "finalizados" : requestedView === "minha-ia" ? "minha-ia" : "leads";
   const supabase = await createSupabaseServerClient();
   const { data: { user } } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
+  if (!user) { const sso = (await searchParams).sso; redirect(sso ? "/login?sso=" + encodeURIComponent(sso) : "/login"); }
   const isAdmin = isAdminEmail(user.email);
+  // Mesma foto de perfil do BancoImob: mare_broker_profiles.photo_url.
+  let userPhoto: string | null = null;
+  try {
+    const { data: brokerProfile } = await supabase.from("mare_broker_profiles").select("photo_url").eq("user_id", user.id).maybeSingle();
+    userPhoto = (brokerProfile as { photo_url?: string | null } | null)?.photo_url
+      || (typeof user.user_metadata?.avatar_url === "string" ? user.user_metadata.avatar_url : null)
+      || (typeof user.user_metadata?.photo_url === "string" ? user.user_metadata.photo_url : null);
+  } catch { userPhoto = null; }
   // Conta da equipe sem membership entra no workspace existente (se o RLS deixar).
   await ensureWorkspaceId(supabase, user).catch(() => undefined);
 
@@ -261,7 +269,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         <div className="content">
           <div className="topbar">
             <Link className="logo" href="/"><span className="logo-mark" aria-hidden="true">≈</span><span><b>BancoLead</b><small>LOCAÇÃO DE TEMPORADA</small></span></Link>
-            <div className="topbar-actions"><LeadForm/><a className="bancoimob-link" href="https://bancoimob-bronca.vercel.app/" target="_blank" rel="noreferrer">BancoImob ↗</a></div>
+            <div className="topbar-actions"><LeadForm/><BancoImobSsoLink className="bancoimob-link">BancoImob ↗</BancoImobSsoLink></div>
           </div>
           <div className="heading"><div><small className="kicker">{view === "minha-ia" ? "TREINO" : "CONSULTA"}</small><h1>{view === "finalizados" ? "Pedidos finalizados" : view === "minha-ia" ? "Treino" : "Leads"}</h1></div></div>
           {view === "minha-ia" ? (
@@ -275,7 +283,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           <footer className="app-footer">BancoLead <span>·</span> {visibleTenants.length} lead{visibleTenants.length === 1 ? "" : "s"} <span>·</span> {recommendations.length} recomendaç{recommendations.length === 1 ? "ão" : "ões"} do robô <span>·</span> Catálogo do BancoImob</footer>
         </div>
       </section>
-      <BottomNav view={view} userEmail={user.email || ""} />
+      <BottomNav view={view} userEmail={user.email || ""} userPhoto={userPhoto} />
     </main>
   );
 }

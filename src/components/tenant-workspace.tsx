@@ -37,6 +37,21 @@ type Recommendation = {
   };
 };
 
+
+/* Ícones simples do menu ⋯ (SVG currentColor, claro/escuro). */
+const ico = (path: React.ReactNode) => (
+  <svg className="menu-ico" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{path}</svg>
+);
+const IconWhatsApp = () => (
+  <svg className="menu-ico wa" viewBox="0 0 24 24" width="17" height="17" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm5.2 14.2c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .2-3.4-.7-2.9-1.2-4.7-4.1-4.9-4.3-.1-.2-1.1-1.5-1.1-2.9s.7-2 1-2.3c.2-.3.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.9 2.1c.1.2.1.4 0 .6l-.4.6-.4.5c-.1.1-.3.3-.1.6.2.3.8 1.4 1.8 2.2 1.2 1.1 2.3 1.5 2.6 1.6.3.1.5.1.7-.1l1-1.2c.2-.3.4-.2.7-.1l2.1 1c.3.2.5.3.6.4 0 .1 0 .7-.2 1.2Z"/></svg>
+);
+const IconPencil = () => ico(<><path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></>);
+const IconSparkles = () => ico(<><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/><circle cx="12" cy="12" r="3"/></>);
+const IconSliders = () => ico(<><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h13M21 18h-1"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="19" cy="18" r="2"/></>);
+const IconBot = () => ico(<><rect x="4" y="8" width="16" height="12" rx="2"/><path d="M12 8V4M8 4h8"/><circle cx="9" cy="14" r="1" fill="currentColor"/><circle cx="15" cy="14" r="1" fill="currentColor"/></>);
+const IconCheck = () => ico(<><circle cx="12" cy="12" r="9"/><path d="m8.5 12.5 2.5 2.5 4.5-5"/></>);
+const IconReopen = () => ico(<><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></>);
+
 const formatDateTime = (value: string | null) => {
   if (!value) return null;
   const date = new Date(value);
@@ -279,12 +294,12 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
           <span className="tenant-menu-wrap">
             <button className="tenant-menu-btn" type="button" aria-label={`Opções de ${tenant.name}`} aria-expanded={menuId===tenant.id} onClick={()=>openMenu(tenant)}>⋯</button>
             {menuId===tenant.id&&<span className="tenant-menu" role="menu">
-              <button type="button" onClick={()=>openForm("edit",tenant)}>Editar o lead</button>
-              {wa&&<a href={wa} target="_blank" rel="noreferrer" role="menuitem">Conversar no WhatsApp</a>}
-              {tenant.profileId&&<button type="button" disabled={busy} onClick={()=>{setMenuId("");match(tenant.profileId);}}>Atualizar recomendações</button>}
-              <button type="button" onClick={()=>openForm("features",tenant)}>Adicionar características</button>
-              <button type="button" disabled={busy} onClick={()=>toggleBot(tenant)}>{botState[tenant.id]?"Pausar bot":"Ativar bot"}</button>
-              <button type="button" disabled={busy} onClick={()=>toggleFinished(tenant)}>{tenant.finished?"Reabrir pedido":"Pedido finalizado"}</button>
+              <button type="button" onClick={()=>openForm("edit",tenant)}><IconPencil/>Editar o lead</button>
+              {wa&&<a href={wa} target="_blank" rel="noreferrer" role="menuitem"><IconWhatsApp/>Conversar no WhatsApp</a>}
+              {tenant.profileId&&<button type="button" disabled={busy} onClick={()=>{setMenuId("");match(tenant.profileId);}}><IconSparkles/>Atualizar recomendações</button>}
+              <button type="button" onClick={()=>openForm("features",tenant)}><IconSliders/>Adicionar características</button>
+              <button type="button" disabled={busy} onClick={()=>toggleBot(tenant)}><IconBot/>{botState[tenant.id]?"Pausar bot":"Ativar bot"}</button>
+              <button type="button" disabled={busy} onClick={()=>toggleFinished(tenant)}>{tenant.finished?<><IconReopen/>Reabrir pedido</>:<><IconCheck/>Pedido finalizado</>}</button>
             </span>}
           </span>
         </article>;})}
@@ -322,18 +337,18 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
             <ul>{messages.map((item,i)=><li key={i} className={item.role==="cliente"?"msg-client":"msg-agent"}><span>{item.role==="cliente"?"Cliente":"Atendente"}</span><p>{item.message}</p></li>)}</ul>
           </div>}
         </>}
-        <div className="criteria-summary">
-          {selected.locations.length>0&&<div><small>LOCALIZAÇÃO</small><strong>{selected.locations.join(", ")}</strong></div>}
-          {selected.guests!=null&&<div><small>HÓSPEDES</small><strong>{selected.guests} pessoas</strong></div>}
+        <div className="lead-highlights">
+          {(()=>{const g=selected.guests ?? (whatsapp?.adultos!=null?whatsapp.adultos+(whatsapp.criancas||0):null);return g!=null&&<div><small>HÓSPEDES</small><strong>{g} pessoa{g===1?"":"s"}</strong></div>;})()}
           {(selected.checkin||selected.checkout)&&<div><small>PERÍODO</small><strong>{formatDateBR(selected.checkin)||"—"} até {formatDateBR(selected.checkout)||"—"}</strong></div>}
           {tenantBudget(selected)&&<div><small>ORÇAMENTO</small><strong>{tenantBudget(selected)}</strong></div>}
+        </div>
+        <div className="criteria-summary">
+          {selected.locations.length>0&&<div><small>LOCALIZAÇÃO</small><strong>{selected.locations.join(", ")}</strong></div>}
           {selected.bedrooms!=null&&<div><small>DORMITÓRIOS</small><strong>A partir de {selected.bedrooms}</strong></div>}
           {selected.suites!=null&&<div><small>SUÍTES</small><strong>A partir de {selected.suites}</strong></div>}
           {selected.beachDistance!=null&&<div><small>PRAIA</small><strong>{selected.beachDistance===0?"Pé na areia":`Até ${selected.beachDistance} m`}</strong></div>}
         </div>
         {Object.entries(selected.amenities||{}).filter(([,v])=>v).length>0&&<div className="tenant-amenities">{Object.entries(selected.amenities).filter(([,v])=>v).map(([k])=><span key={k}>{({piscina:"Piscina",churrasqueira:"Churrasqueira",area_gourmet:"Área gourmet",servico_praia:"Serviço de praia"} as Record<string,string>)[k]||k}</span>)}</div>}
-        {selected.preferences&&<div className="tenant-notes"><small>OBSERVAÇÕES DA DEMANDA</small><p>{selected.preferences}</p></div>}
-        {selected.notes&&<div className="tenant-notes"><small>OBSERVAÇÕES DO CONTATO</small><p>{selected.notes}</p></div>}
         <div className="match-results">
           <div className="section-title"><div><h2>Imóveis recomendados pelo robô</h2><small>Do catálogo do BancoImob, dentro do orçamento primeiro</small></div><span className="result-count">{current.length}</span></div>
           {error&&<div className="notice error" role="alert">{error}</div>}
