@@ -10,7 +10,7 @@ import { ElasticRoot } from "@/components/elastic";
 // depois de confirmar o provider Google ativo no Supabase
 // (Authentication > Providers) e as Redirect URLs com
 // https://bancolead-bronca.vercel.app/auth/callback, troque só isto:
-const GOOGLE_ATIVO = false;
+const GOOGLE_ATIVO = true;
 // Apple segue só visual com aviso honesto (exigiria conta paga).
 const APPLE_ATIVO = false;
 // ──────────────────────────────────────────────────────────────────────
