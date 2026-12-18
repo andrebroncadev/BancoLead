@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { getBotActive, getBotGlobal, getBotStates, setBotActive, setBotAll, setLeadFinished, updateLead, updateLeadCharacteristics } from "@/app/actions";
 import { anuncioUrl, budgetLabel, formatDateBR, formatPeriodBR, relativeActivity, stripAnnouncementLink, whatsappUrl } from "@/lib/consulta";
 
@@ -111,9 +111,53 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
   const [formKind,setFormKind]=useState<"edit"|"features"|null>(null);
   const [formTenantId,setFormTenantId]=useState("");
   const [form,setForm]=useState<Record<string,string|boolean>>({});
-  const selectTenant=(id:string)=>{
-    setSelectedId(id);setError("");setNotice("");setMenuId("");setDetailOpen(true);
+  const [modalOrigin,setModalOrigin]=useState({x:"50%",y:"100%"});
+  const [pulseId,setPulseId]=useState("");
+  const pulse=(id:string)=>{setPulseId(id);window.setTimeout(()=>setPulseId(cur=>cur===id?"":cur),420);};
+  const selectTenant=(id:string,el?:HTMLElement|null)=>{
+    if(el){const r=el.getBoundingClientRect();setModalOrigin({x:`${Math.round(((r.left+r.width/2)/window.innerWidth)*100)}%`,y:`${Math.round(((r.top+r.height/2)/window.innerHeight)*100)}%`});}
+    setSelectedId(id);setError("");setNotice("");setMenuId("");setSwipeOpen(null);setDetailOpen(true);
   };
+  /* Slide options (igual e-mail): arrastar o lead revela WhatsApp (direita)
+   * e Pedido finalizado/Reabrir (esquerda). Deslize curto assenta aberto com
+   * elástico; deslize longo executa. O menu ⋯ continua com tudo. */
+  const [swipeDx,setSwipeDx]=useState<{id:string,dx:number}|null>(null);
+  const [swipeOpen,setSwipeOpen]=useState<{id:string,dir:1|-1}|null>(null);
+  const dragRef=useRef<{id:string,sx:number,sy:number,dx:number,active:boolean,decided:boolean}|null>(null);
+  const suppressClickRef=useRef(false);
+  const rubber=(dx:number)=>{const lim=120;return Math.abs(dx)<=lim?dx:Math.sign(dx)*(lim+(Math.abs(dx)-lim)*0.32);};
+  function swipeHandlers(tenant:Tenant,wa:string|null){
+    return {
+      onPointerDown:(e:React.PointerEvent)=>{
+        if((e.target as HTMLElement).closest(".tenant-menu-wrap,.bot-switch,a"))return;
+        if(e.pointerType==="mouse"&&e.button!==0)return;
+        dragRef.current={id:tenant.id,sx:e.clientX,sy:e.clientY,dx:0,active:true,decided:false};
+      },
+      onPointerMove:(e:React.PointerEvent)=>{
+        const d=dragRef.current;if(!d||!d.active||d.id!==tenant.id)return;
+        const mx=e.clientX-d.sx,my=e.clientY-d.sy;
+        if(!d.decided){
+          if(Math.abs(mx)<10)return;
+          if(Math.abs(my)>Math.abs(mx)){d.active=false;setSwipeDx(null);return;}
+          d.decided=true;suppressClickRef.current=true;
+          try{(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);}catch{/* ok */}
+        }
+        d.dx=mx;setSwipeDx({id:tenant.id,dx:rubber(mx)});
+      },
+      onPointerUp:()=>{
+        const d=dragRef.current;dragRef.current=null;setSwipeDx(null);
+        window.setTimeout(()=>{suppressClickRef.current=false;},60);
+        if(!d||!d.decided)return;
+        const w=window.innerWidth||360;
+        if(d.dx>w*0.42){setSwipeOpen(null);if(wa)window.open(wa,"_blank","noopener");return;}
+        if(d.dx<-w*0.42){setSwipeOpen(null);if(tenant.finished||window.confirm(`Marcar o pedido de ${tenant.name} como finalizado?`))toggleFinished(tenant);return;}
+        if(d.dx>64&&wa)setSwipeOpen({id:tenant.id,dir:1});
+        else if(d.dx<-64)setSwipeOpen({id:tenant.id,dir:-1});
+        else setSwipeOpen(null);
+      },
+      onPointerCancel:()=>{dragRef.current=null;setSwipeDx(null);},
+    };
+  }
   const [recommendations,setRecommendations]=useState(initialRecommendations);
   const [query,setQuery]=useState("");
   const [busy,setBusy]=useState(false);
@@ -145,7 +189,7 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
         : `Bot desligado em todas as conversas (${r.alterados??0} pausada${(r.alterados??0)===1?"":"s"}).`;
       if(r.falhas){setError(`${resumo} Mas ${r.falhas} não salvou — confira as chavinhas e tente de novo.`);return;}
       if(!check.error&&check.active!==next){setError("O estado do bot não mudou no banco. Tente de novo; se repetir, me manda esta mensagem.");return;}
-      setNotice(resumo);
+      pulse("global");setNotice(resumo);
     }catch{
       setError("Não consegui mudar o estado do bot agora. Recarregue a página e tente de novo.");
     }finally{setBotGlobalBusy(false);}
@@ -258,6 +302,7 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
       // Relê do banco: a chavinha mostra o estado gravado, não o clique.
       const check=await getBotActive(phone).catch(()=>null);
       setBotState(prev=>({...prev,[tenant.id]:check?check.active:next}));
+      pulse(tenant.id);
       setNotice(next
         ? (botGlobal===false
             ? `Bot de ${tenant.name} ligado na chavinha, mas o bot geral está desligado: só responde quando você ligar o geral.`
@@ -337,8 +382,9 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
 
   return <div className="tenant-workspace">
     <section className="tenant-list-panel">
-      <div className="section-title"><div><h2>{view==="finalizados"?"Pedidos finalizados":"Leads"}</h2></div>{isAdmin&&view!=="finalizados"&&<span className="bot-global-control"><span className="bot-global-label">{botGlobalBusy?"Salvando…":"Bot (todas)"}</span><BotSwitch large on={botGlobal===true} busy={botGlobalBusy} disabled={botGlobal===null} label={botGlobal?"Desligar o bot de todos os leads":"Ligar o bot para todos os leads"} onToggle={toggleBotGlobal}/></span>}</div>
+      <div className="section-title"><div><h2>{view==="finalizados"?"Pedidos finalizados":"Leads"}</h2></div>{isAdmin&&view!=="finalizados"&&<span className={`bot-global-control${pulseId==="global"?" ux-pulse":""}`}><span className="bot-global-label">{botGlobalBusy?"Salvando…":"Bot (todas)"}</span><BotSwitch large on={botGlobal===true} busy={botGlobalBusy} disabled={botGlobal===null} label={botGlobal?"Desligar o bot de todos os leads":"Ligar o bot para todos os leads"} onToggle={toggleBotGlobal}/></span>}</div>
       {view!=="finalizados"&&botGlobal!==null&&<p className="bot-global-state">{botGlobal?"● Bot ligado para todos os leads elegíveis":"○ Bot geral desligado — nenhuma conversa responde"}</p>}
+      {menuId&&<button type="button" className="menu-scrim" aria-label="Fechar menu" onClick={()=>setMenuId("")}/>}
       {error&&!detailOpen&&!formKind&&<div className="notice error" role="alert">{error}</div>}
       {notice&&!detailOpen&&<div className="notice" role="status">{notice}</div>}
       <div className="toolbar tenant-search"><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Buscar lead, telefone ou praia…"/></div>
@@ -346,12 +392,18 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
         {visible.map(tenant=>{
           const wa=whatsappUrl(tenant.phone||tenant.whatsapp?.phone);
           const activity=relativeActivity(tenant.lastActivityAt);
-          return <article className={selectedId===tenant.id?"tenant-item active":"tenant-item"} key={tenant.id}>
-          <button className="tenant-select" type="button" onClick={()=>selectTenant(tenant.id)}>
+          const dxNow=swipeDx?.id===tenant.id?swipeDx.dx:(swipeOpen?.id===tenant.id?swipeOpen.dir*92:0);
+          return <div className={`swipe-wrap${dxNow>10?" show-wa":""}${dxNow<-10?" show-finish":""}`} key={tenant.id}>
+          <span className="swipe-bg swipe-bg-wa" aria-hidden="true"><IconWhatsApp/>WhatsApp</span>
+          <span className="swipe-bg swipe-bg-finish" aria-hidden="true">{tenant.finished?<><IconReopen/>Reabrir</>:<><IconCheck/>Finalizar</>}</span>
+          <article className={selectedId===tenant.id?"tenant-item active":"tenant-item"}
+            style={{transform:dxNow?`translateX(${dxNow}px)`:"none",transition:swipeDx?.id===tenant.id?"none":"transform .34s cubic-bezier(.22,1.36,.36,1)"}}
+            {...swipeHandlers(tenant,wa)}>
+          <button className="tenant-select" type="button" onClick={(e)=>{if(suppressClickRef.current)return;if(swipeOpen?.id===tenant.id){setSwipeOpen(null);return;}selectTenant(tenant.id,e.currentTarget.closest("article"));}}>
             <span className="tenant-avatar">{tenant.name.trim().slice(0,1).toUpperCase()}</span>
             <span className="tenant-summary"><strong>{tenant.name}{tenant.whatsapp && tenant.whatsapp.nomeConfirmado === false ? " · nome não confirmado" : ""}{activity?` · ${activity}`:""}</strong><small>{tenantSummaryLine(tenant)}</small>{(tenant.ownerLabel||tenant.aviso)&&<span className="tenant-badges">{tenant.ownerLabel&&<span className="owner-badge">Cliente de {tenant.ownerLabel}</span>}{tenant.aviso&&<span className="aviso-badge">⚑ Qualificado{tenant.aviso.imovel?` · ${tenant.aviso.imovel}`:""}</span>}</span>}</span>
           </button>
-          <span className="tenant-bot-control">
+          <span className={`tenant-bot-control${pulseId===tenant.id?" ux-pulse":""}`}>
             <BotSwitch on={!!botState[tenant.id]} dim={botGlobal===false} busy={botBusyId===tenant.id}
               disabled={tenant.finished||!validBotPhone(tenantPhone(tenant))||botGlobalBusy}
               label={tenant.finished?`Bot de ${tenant.name} desligado (pedido finalizado)`:!validBotPhone(tenantPhone(tenant))?`Bot de ${tenant.name} desligado (telefone incompleto)`:botState[tenant.id]?`Desligar o bot de ${tenant.name}`:`Ligar o bot de ${tenant.name}`}
@@ -368,13 +420,13 @@ export function TenantWorkspace({ tenants, initialRecommendations, view = "leads
               <button type="button" disabled={busy} onClick={()=>toggleFinished(tenant)}>{tenant.finished?<><IconReopen/>Reabrir pedido</>:<><IconCheck/>Pedido finalizado</>}</button>
             </span>}
           </span>
-        </article>;})}
+        </article></div>;})}
         {!visible.length&&<p className="empty compact">Nenhum lead encontrado.</p>}
       </div>
     </section>
 
     {detailOpen&&selected&&<div className="lead-modal-backdrop" onClick={()=>setDetailOpen(false)}>
-    <section className="tenant-detail-panel lead-modal" role="dialog" aria-modal="true" aria-label={`Resumo de ${selected.name}`} onClick={e=>e.stopPropagation()}>
+    <section className="tenant-detail-panel lead-modal" style={{"--ux-ox":modalOrigin.x,"--ux-oy":modalOrigin.y} as React.CSSProperties} role="dialog" aria-modal="true" aria-label={`Resumo de ${selected.name}`} onClick={e=>e.stopPropagation()}>
       <button className="lead-modal-close" type="button" aria-label="Fechar resumo" onClick={()=>setDetailOpen(false)}>×</button>
       <>
         <div className="tenant-detail-head">

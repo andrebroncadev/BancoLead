@@ -284,3 +284,73 @@ html[data-theme="dark"] .fab-new{background:var(--theme-gold,#d2b46b);color:#1a1
 .detail-bot-label{display:grid;gap:1px;font-size:12px;font-weight:800;color:var(--theme-text);text-align:right}
 .detail-bot-label small{font-size:10px;font-weight:600;color:var(--theme-muted)}
 @media(max-width:700px){.detail-bot-control{justify-content:space-between;width:100%}.detail-bot-label{text-align:left}}
+
+/* ===== Leva UX/movimento (2026-12-17): expandir cartão, blur de ícone,
+ * elástico, backdrop, skeleton, Fitts, Hick, pulso, interrompível, swipe.
+ * Só transform/opacity/filter; respeita prefers-reduced-motion. */
+:root{--ux-spring:cubic-bezier(.22,1.36,.36,1);--ux-out:cubic-bezier(.22,1,.36,1)}
+/* 4. Fundo escurece com fade quando popup/menu abre; tocar fora fecha */
+.lead-modal-backdrop{animation:ux-fade .22s var(--ux-out)}
+.menu-scrim{position:fixed;inset:0;z-index:39;border:0;padding:0;background:rgba(18,28,40,.34);cursor:pointer;animation:ux-fade .2s var(--ux-out)}
+.profile-scrim{z-index:44}
+.fab-scrim{z-index:34}
+@keyframes ux-fade{from{opacity:0}to{opacity:1}}
+/* 1. Popup cresce a partir do cartão tocado (origem via --ux-ox/--ux-oy) */
+.lead-modal{transform-origin:var(--ux-ox,50%) var(--ux-oy,100%);animation:ux-expand .34s var(--ux-spring)}
+@keyframes ux-expand{from{opacity:.4;transform:translateY(26px) scale(.94)}to{opacity:1;transform:none}}
+.tenant-menu,.profile-menu{transform-origin:bottom right;animation:ux-pop .22s var(--ux-spring)}
+.tenant-menu{transform-origin:top right}
+@keyframes ux-pop{from{opacity:0;transform:translateY(6px) scale(.96)}to{opacity:1;transform:none}}
+.lead-fab-form{transform-origin:bottom right;animation:ux-expand .3s var(--ux-spring)}
+/* 9. Movimento interrompível: tudo é transition/animation por estado;
+ * tocar de novo reverte na hora, sem travar a tela. */
+.tenant-item,.tenant-menu-btn,.btn,.fab-new,.bottom-nav .nav{transition:transform .18s var(--ux-out),background-color .18s ease,opacity .18s ease}
+.tenant-item:active{transform:scale(.992)}
+.btn:active,.fab-new:active{transform:scale(.96)}
+/* 3. Elástico nas listas: overscroll contido + itens assentando com spring */
+.tenant-list,.lead-modal,.tenant-form{overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scroll-behavior:smooth}
+.tenant-item{animation:ux-settle .32s var(--ux-spring)}
+@keyframes ux-settle{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+/* 10. Slide options no lead (igual e-mail); ⋯ continua existindo */
+.swipe-wrap{position:relative;border-radius:11px;overflow:hidden}
+.swipe-bg{position:absolute;top:0;bottom:0;width:46%;display:flex;align-items:center;gap:8px;padding:0 18px;font-weight:800;font-size:13px;opacity:0;transition:opacity .16s ease;pointer-events:none}
+.swipe-bg svg{flex:0 0 auto}
+.swipe-bg-wa{left:0;justify-content:flex-start;background:#dff2e3;color:#17663a}
+.swipe-bg-finish{right:0;justify-content:flex-end;background:#f3ecdc;color:var(--theme-navy)}
+html[data-theme="dark"] .swipe-bg-wa{background:#12351f;color:#7fd39a}
+html[data-theme="dark"] .swipe-bg-finish{background:#383a3f;color:var(--theme-gold)}
+.swipe-wrap.show-wa .swipe-bg-wa,.swipe-wrap.show-finish .swipe-bg-finish{opacity:1}
+.swipe-wrap .tenant-item{position:relative;z-index:1;background:var(--theme-surface);touch-action:pan-y;will-change:transform}
+.swipe-wrap .tenant-item.active{background:var(--theme-surface-2)}
+/* 2. Ícone desfoca antes de virar outro (I/O da chavinha, FAB +/×) */
+.bot-switch-io{transition:color .16s ease,filter .16s ease,opacity .16s ease}
+.bot-switch.busy .bot-switch-knob,.bot-switch.busy .bot-switch-io{filter:blur(2px);opacity:.55}
+.bot-switch-knob{transition:left .22s var(--ux-spring),filter .16s ease,opacity .16s ease}
+.fab-new .fab-ico{display:inline-block;transition:filter .16s ease,transform .22s var(--ux-spring),opacity .16s ease}
+.fab-new.open .fab-ico{transform:rotate(45deg)}
+/* 8. Pulso curto ao confirmar (salvou/ativou/copiou) */
+@keyframes ux-pulse{0%{transform:scale(1)}35%{transform:scale(1.07)}100%{transform:scale(1)}}
+.ux-pulse{animation:ux-pulse .38s var(--ux-spring)}
+.notice{animation:ux-expand .3s var(--ux-spring);transform-origin:top center}
+/* 5. Esqueleto de página leve, CSS puro */
+.skeleton{border-radius:12px;background:linear-gradient(100deg,var(--theme-surface-2) 40%,var(--theme-surface-3) 50%,var(--theme-surface-2) 60%);background-size:200% 100%;animation:ux-shimmer 1.15s linear infinite}
+@keyframes ux-shimmer{from{background-position:120% 0}to{background-position:-80% 0}}
+.skeleton-list{display:grid;gap:8px}
+.skeleton-row{height:64px}
+.skeleton-title{height:34px;width:min(220px,60%);margin-bottom:16px}
+/* 6. Lei de Fitts: alvo de toque >=44px sem crescer o desenho */
+.tenant-menu-btn{width:44px;height:44px}
+.lead-modal-close{width:44px;height:44px}
+.bot-switch{padding:10px 6px;min-height:44px}
+.tenant-menu button,.tenant-menu a,.profile-menu a,.profile-menu button{min-height:44px}
+.btn,.primary-button{min-height:44px}
+.bottom-nav .nav{min-height:52px}
+.tenant-select{min-height:48px}
+/* 7. Lei de Hick: ação principal em destaque, secundárias no ⋯;
+ * menu com separação visual da ação destrutiva/final */
+.tenant-menu button:last-child{border-top:1px solid var(--theme-line);margin-top:4px;padding-top:13px}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
+  .skeleton{animation:none}
+}
+.swipe-wrap:has(.tenant-menu){z-index:41}

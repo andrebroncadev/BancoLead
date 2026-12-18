@@ -74,6 +74,7 @@ export function BottomNav({ view, userEmail, userPhoto }: { view: "leads" | "fin
 
   return (
     <>
+      {menuOpen && <button type="button" className="menu-scrim profile-scrim" aria-label="Fechar menu de perfil" onClick={() => setMenuOpen(false)} />}
       {menuOpen && (
         <div className="profile-menu" role="menu">
           <div className="profile-menu-head">{userPhoto?<img className="profile-menu-photo" src={userPhoto} alt=""/>:null}<div className="profile-menu-email">{userEmail}</div></div>
