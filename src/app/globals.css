@@ -962,3 +962,52 @@ html[data-theme="dark"] .terms-text h3{color:var(--theme-gold)}
 .push-row-text small{font-size:11px;font-weight:600;color:var(--theme-muted);line-height:1.35}
 .profile-menu .push-row .bot-switch{width:auto;padding:6px;flex:none}
 .profile-menu .push-row .bot-switch:hover{background:transparent}
+
+/* Dashboard comercial (funil fechei x nao fechei) */
+.dash{display:grid;gap:14px;max-width:860px}
+.dash-selo{margin:0;font-size:12px;color:var(--theme-muted)}
+.dash-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.dash-cards article{background:var(--theme-surface);border:1px solid var(--theme-line);border-radius:15px;padding:14px 16px}
+.dash-cards strong{display:block;font:800 30px Manrope;color:var(--theme-navy)}
+html[data-theme="dark"] .dash-cards strong{color:var(--theme-text)}
+.dash-cards span{font-size:12px;color:var(--theme-muted)}
+.dash-green{color:var(--theme-green)!important}.dash-red{color:var(--theme-red)!important}
+.dash-panel{background:var(--theme-surface);border:1px solid var(--theme-line);border-radius:15px;padding:18px}
+.dash-panel h2{font:800 17px Manrope;color:var(--theme-navy);margin:0 0 8px}
+html[data-theme="dark"] .dash-panel h2{color:var(--theme-text)}
+.dash-panel h3{font:800 13px Manrope;color:var(--theme-text);margin:18px 0 8px}
+.dash-sub{font-size:13px;line-height:1.6;color:var(--theme-muted);margin:6px 0 0}
+.dash-funil{display:grid;gap:10px;margin-top:12px}
+.dash-funil-bar{display:flex;align-items:center;gap:10px;min-height:44px;padding:8px 14px;border-radius:12px;background:var(--theme-navy);color:#fff}
+.dash-funil-etapa:nth-child(2) .dash-funil-bar{background:var(--theme-navy-2)}
+.dash-funil-etapa:nth-child(3) .dash-funil-bar{background:var(--theme-gold);color:#241a05}
+.dash-funil-etapa:nth-child(4) .dash-funil-bar{background:var(--theme-green)}
+.dash-funil-bar b{font:800 20px Manrope}
+.dash-funil-bar span{font-size:13px;font-weight:700}
+.dash-funil-etapa small{display:block;margin-top:4px;font-size:12px;color:var(--theme-muted)}
+.dash-bar-row{display:grid;grid-template-columns:minmax(110px,170px) 1fr 34px;gap:10px;align-items:center;margin:7px 0;font-size:13px}
+.dash-bar-track{background:var(--theme-surface-2);border-radius:999px;height:14px;overflow:hidden}
+.dash-bar-track i{display:block;height:100%;border-radius:999px;background:var(--theme-gold)}
+.dash-bar-track i.dash-fill-red{background:var(--theme-red)}
+.dash-bar-track i.dash-fill-green{background:var(--theme-green)}
+.dash-versus{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.dash-versus>div{border:1px solid var(--theme-line);border-radius:13px;padding:14px;background:var(--theme-surface-2)}
+.dash-versus strong{display:block;font:800 32px Manrope}
+.dash-versus-fechou strong{color:var(--theme-green)}
+.dash-versus-nao strong{color:var(--theme-red)}
+.dash-versus span{font-weight:800;font-size:13px}
+.dash-versus small{display:block;margin-top:5px;font-size:12px;line-height:1.5;color:var(--theme-muted)}
+.dash-ultimo{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.dash-ultimo>div{border:1px solid var(--theme-line);border-radius:13px;padding:14px}
+.dash-ultimo strong{display:block;font:800 30px Manrope;color:var(--theme-navy)}
+html[data-theme="dark"] .dash-ultimo strong{color:var(--theme-text)}
+.dash-ultimo span{font-size:12px;color:var(--theme-muted);line-height:1.5}
+.dash-lista{margin:0;padding-left:18px;display:grid;gap:6px;font-size:13px;line-height:1.55}
+.dash-ativos{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.dash-ativos li{border:1px solid var(--theme-line);border-radius:12px;padding:11px 13px;background:var(--theme-surface-2)}
+.dash-ativo-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.dash-ativo-top small{margin-left:auto;color:var(--theme-muted);font-size:12px}
+.dash-tag{background:var(--theme-navy);color:#fff;border-radius:999px;padding:2px 9px;font-size:11px;font-weight:800}
+html[data-theme="dark"] .dash-tag{background:var(--theme-surface-3);color:var(--theme-text)}
+.dash-ativos p{margin:5px 0 0;font-size:13px;line-height:1.55;color:var(--theme-muted)}
+@media(max-width:560px){.dash-bar-row{grid-template-columns:104px 1fr 30px}.dash-funil-bar span{font-size:12px}}

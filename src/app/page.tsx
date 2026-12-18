@@ -31,6 +31,7 @@ const AiTraining = dynamic(
   ) },
 );
 import { LeadForm } from "@/components/lead-form";
+import { DashboardComercial } from "@/components/dashboard-comercial";
 import { TenantWorkspace } from "@/components/tenant-workspace";
 import { BottomNav } from "@/components/bottom-nav";
 import { OfflineShell } from "@/components/offline-shell";
@@ -221,7 +222,7 @@ async function fetchAllRows<T>(
 
 export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ view?: string; sso?: string; lead?: string }> }) {
   const requestedView = (await searchParams).view;
-  const view = requestedView === "finalizados" ? "finalizados" : requestedView === "minha-ia" ? "minha-ia" : "leads";
+  const view = requestedView === "finalizados" ? "finalizados" : requestedView === "minha-ia" ? "minha-ia" : requestedView === "dashboard" ? "dashboard" : "leads";
   const supabase = await createSupabaseServerClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) { const sso = (await searchParams).sso; redirect(sso ? "/login?sso=" + encodeURIComponent(sso) : "/login"); }
@@ -352,10 +353,12 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             <Link className="logo" href="/"><span className="logo-mark" aria-hidden="true">≈</span><span><b>BancoLead</b><small>LOCAÇÃO DE TEMPORADA</small></span></Link>
             
           </div>
-          <div className="heading"><div><small className="kicker">{view === "minha-ia" ? "TREINO" : "CONSULTA"}</small><h1>{view === "finalizados" ? "Pedidos finalizados" : view === "minha-ia" ? "Treino" : "Leads"}</h1></div></div>
+          <div className="heading"><div><small className="kicker">{view === "minha-ia" ? "TREINO" : view === "dashboard" ? "ATIVIDADE COMERCIAL" : "CONSULTA"}</small><h1>{view === "finalizados" ? "Pedidos finalizados" : view === "minha-ia" ? "Treino" : view === "dashboard" ? "Dashboard" : "Leads"}</h1></div></div>
           <div className="view-enter" key={view}>
           {view === "minha-ia" ? (
             <section id="minha-ia"><AiTraining initial={parseIaTreino(user.user_metadata?.ia_treino)} accountLabel={user.email || "sua conta"} /></section>
+          ) : view === "dashboard" ? (
+            <section id="dashboard"><DashboardComercial live={{ total: tenants.length, ativos: tenants.filter((t) => !t.finished).length, finalizados: tenants.filter((t) => t.finished).length }} /></section>
           ) : (
             <>
               {profilesError&&<div className="notice error">Não foi possível carregar os perfis de temporada. Verifique o acesso ao workspace.</div>}

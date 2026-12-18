@@ -1,0 +1,299 @@
+{
+ "atualizadoEm": "18/12/2026",
+ "fonte": "scan WhatsApp + TemporadaLivre",
+ "temporadalivreConsultas": 323,
+ "whatsappConversasLead": 116,
+ "whatsappLidas": 113,
+ "mensagensArquivadas": 4991,
+ "ativos": 21,
+ "fechou": 1,
+ "naoFechou": 94,
+ "valorFechado": 18000,
+ "fechadoDetalhe": {
+  "nome": "Gabriel Magrini",
+  "valor": "R$ 18.000",
+  "detalhe": "entrada de R$ 6.000 paga, restante até 21/12, contrato Clicksign"
+ },
+ "estagios": [
+  [
+   "Finalizado sem fechar",
+   83
+  ],
+  [
+   "Sem resposta",
+   14
+  ],
+  [
+   "Qualificando",
+   8
+  ],
+  [
+   "Aguardando grupo",
+   3
+  ],
+  [
+   "Qualificado",
+   2
+  ],
+  [
+   "Novo",
+   2
+  ],
+  [
+   "Fechou",
+   1
+  ]
+ ],
+ "motivosPerda": [
+  [
+   "Sem resposta",
+   46
+  ],
+  [
+   "Outro",
+   21
+  ],
+  [
+   "Preço",
+   14
+  ],
+  [
+   "Desistiu",
+   7
+  ],
+  [
+   "Grupo não aprovou",
+   3
+  ],
+  [
+   "Indisponível",
+   2
+  ],
+  [
+   "Data",
+   1
+  ]
+ ],
+ "ultimoAFalar": {
+  "andre": 84,
+  "cliente": 29
+ },
+ "origem": {
+  "ambos": 104,
+  "soWhatsapp": 9
+ },
+ "porMes": [
+  [
+   "set/2026",
+   12
+  ],
+  [
+   "out/2026",
+   49
+  ],
+  [
+   "nov/2026",
+   22
+  ],
+  [
+   "dez/2026",
+   30
+  ]
+ ],
+ "aguardandoVoce": [
+  {
+   "nome": "Francisco Vedovatto",
+   "situacao": "Grupo não aprovou mudar para 18–21/01. Precisa de opção em 17–20/01 dentro de R$ 5–7 mil."
+  },
+  {
+   "nome": "Elaine",
+   "situacao": "Gostou do imóvel, mas ficou fora do orçamento. Grupo confirma datas de março/2027."
+  },
+  {
+   "nome": "Marcela Pestana",
+   "situacao": "Proposta de R$ 20.000 no réveillon aguardando retorno do proprietário sobre as crianças."
+  }
+ ],
+ "propostasAguardandoGrupo": [
+  "Renata — Four Waves, R$ 20.000, vendo com o grupo",
+  "Rafael — R$ 10.000 + faxina, set/2027",
+  "Gabriela Afonso — opção de 05–09/01/2027 com o grupo",
+  "Elaine — março/2027, grupo confirmando"
+ ],
+ "limite14Dias": [
+  "Claudinei",
+  "Fausto",
+  "André Abud",
+  "Ingrid Lorraine"
+ ],
+ "ativosLista": [
+  {
+   "nome": "Renata",
+   "estagio": "aguardando_grupo",
+   "ultima": "2026-12-18",
+   "ultimoAFalar": "ANDRE",
+   "origem": "ambos",
+   "situacao": "Carnaval 05–10/02/2027, proposta Four Waves de R$ 20.000 enviada, vendo com o grupo"
+  },
+  {
+   "nome": "Jessica Vittorello",
+   "estagio": "qualificando",
+   "ultima": "2026-12-17",
+   "ultimoAFalar": "ANDRE",
+   "origem": "ambos",
+   "situacao": "Desistiu do réveillon, cogita data depois do ano novo (~R$ 12 mil)"
+  },
+  {
+   "nome": "Francisco Vedovatto",
+   "estagio": "qualificando",
+   "ultima": "2026-12-17",
+   "ultimoAFalar": "CONTATO",
+   "origem": "ambos",
+   "situacao": "17–20/01, 6 adultos + 3 crianças, R$ 5–7 mil — precisa de opção nessas datas"
+  },
+  {
+   "nome": "Gisele Nieva",
+   "estagio": "qualificando",
+   "ultima": "2026-12-17",
+   "ultimoAFalar": "ANDRE",
+   "origem": "ambos",
+   "situacao": "04–08/01, 7 pessoas, pediu opção de bom custo"
+  },
+  {
+   "nome": "Alexandre Raszl Peres",
+   "estagio": "qualificando",
+   "ultima": "2026-12-17",
+   "ultimoAFalar": "CONTATO",
+   "origem": "ambos",
+   "situacao": "21–25/01, conversa em andamento"
+  },
+  {
+   "nome": "Edney Donizeti Euzebio",
+   "estagio": "qualificando",
+   "ultima": "2026-12-16",
+   "ultimoAFalar": "ANDRE",
+   "origem": "ambos",
+   "situacao": "Out/2027, casa de 5 quartos (telefone corrigido no cadastro)"
+  },
+  {
+   "nome": "Rafael",
+   "estagio": "aguardando_grupo",
+   "ultima": "2026-12-16",
+   "ultimoAFalar": "ANDRE",
+   "origem": "ambos",
+   "situacao": "Set/2027, proposta de R$ 10.000 + faxina aguardando o grupo"
+  },
+  {
+   "nome": "Bruno Amaral",
+   "estagio": "qualificado",
+   "ultima": "2026-12-15",
+   "ultimoAFalar": "ANDRE",
+   "origem": "ambos",
+   "situacao": "Jan/2027, proposta de R$ 8.000 × orçamento de R$ 7.000"
+  },
+  {
+   "nome": "Lais Fuzeta",
+   "estagio": "novo",
+   "ultima": "2026-12-14",
+   "ultimoAFalar": "ANDRE",
+   "origem": "whatsapp",
+   "situacao": "Pediu reserva pelo anúncio, ainda sem período declarado"
+  },
+  {
+   "nome": "Sibele",
+   "estagio": "qualificando",
+   "ultima": "2026-12-13",
+   "ultimoAFalar": "CONTATO",
+   "origem": "ambos",
+   "situacao": "Réveillon, conversa em andamento"
+  },
+  {
+   "nome": "Miriam Abur",
+   "estagio": "sem_resposta",
+   "ultima": "2026-12-12",
+   "ultimoAFalar": "ANDRE",
+   "origem": "ambos",
+   "situacao": "Réveillon, sem resposta no WhatsApp"
+  },
+  {
+   "nome": "Fernanda Ferreira",
+   "estagio": "novo",
+   "ultima": "2026-12-10",
+   "ultimoAFalar": "ANDRE",
+   "origem": "ambos",
+   "situacao": "Abertura em 10/12, sem resposta ainda"
+  },
+  {
+   "nome": "Gismere",
+   "estagio": "sem_resposta",
+   "ultima": "2026-12-10",
+   "ultimoAFalar": "ANDRE",
+   "origem": "ambos",
+   "situacao": "Réveillon, sem resposta no WhatsApp"
+  },
+  {
+   "nome": "Elaine",
+   "estagio": "aguardando_grupo",
+   "ultima": "2026-12-09",
+   "ultimoAFalar": "CONTATO",
+   "origem": "ambos",
+   "situacao": "Mar/2027, aguardando o grupo confirmar quem vai e as datas"
+  },
+  {
+   "nome": "Marcela Pestana",
+   "estagio": "qualificado",
+   "ultima": "2026-12-09",
+   "ultimoAFalar": "CONTATO",
+   "origem": "ambos",
+   "situacao": "Réveillon, R$ 18–20 mil, proposta aguardando retorno do proprietário"
+  },
+  {
+   "nome": "Juliana Tavares",
+   "estagio": "qualificando",
+   "ultima": "2026-12-07",
+   "ultimoAFalar": "ANDRE",
+   "origem": "ambos",
+   "situacao": "03–08/01, 10 pessoas, aguardando passar orçamento"
+  },
+  {
+   "nome": "Gabriela Afonso",
+   "estagio": "aguardando_grupo",
+   "ultima": "2026-12-05",
+   "ultimoAFalar": "ANDRE",
+   "origem": "ambos",
+   "situacao": "Jan/2027 a partir de 03/01, aguardando o grupo"
+  },
+  {
+   "nome": "Claudinei",
+   "estagio": "sem_resposta",
+   "ultima": "2026-12-04",
+   "ultimoAFalar": "ANDRE",
+   "origem": "ambos",
+   "situacao": "30/01–02/02/2027, sem resposta (limite dos 14 dias)"
+  },
+  {
+   "nome": "Fausto",
+   "estagio": "qualificando",
+   "ultima": "2026-12-04",
+   "ultimoAFalar": "ANDRE",
+   "origem": "ambos",
+   "situacao": "Réveillon, 8 pessoas (limite dos 14 dias)"
+  },
+  {
+   "nome": "André Abud",
+   "estagio": "qualificando",
+   "ultima": "2026-12-04",
+   "ultimoAFalar": "ANDRE",
+   "origem": "ambos",
+   "situacao": "Jan/2027, ~R$ 20 mil por 6 diárias (limite dos 14 dias)"
+  },
+  {
+   "nome": "Ingrid Lorraine",
+   "estagio": "qualificando",
+   "ultima": "2026-12-04",
+   "ultimoAFalar": "ANDRE",
+   "origem": "ambos",
+   "situacao": "Réveillon, teto de R$ 50 mil (limite dos 14 dias)"
+  }
+ ]
+}

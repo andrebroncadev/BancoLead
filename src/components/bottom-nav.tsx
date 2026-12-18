@@ -57,7 +57,7 @@ function hapticBall() { try { navigator.vibrate?.(8); } catch { /* sem haptic */
 /* useLayoutEffect no cliente (mede antes de pintar), useEffect no SSR. */
 const useIsoLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
-export function BottomNav({ view, userEmail, userPhoto, accountId = "" }: { view: "leads" | "finalizados" | "minha-ia"; userEmail: string; userPhoto?: string | null; accountId?: string }) {
+export function BottomNav({ view, userEmail, userPhoto, accountId = "" }: { view: "leads" | "finalizados" | "dashboard" | "minha-ia"; userEmail: string; userPhoto?: string | null; accountId?: string }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuClosing, setMenuClosing] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
@@ -128,8 +128,8 @@ export function BottomNav({ view, userEmail, userPhoto, accountId = "" }: { view
   const pillAnimRef = useRef<Animation | null>(null);
   const [pill, setPill] = useState<{ x: number; w: number; animate: boolean } | null>(null);
   const [pendingIndex, setPendingIndex] = useState<number | null>(null);
-  const viewIndex = view === "finalizados" ? 1 : view === "minha-ia" ? 2 : 0;
-  const pillIndex = menuOpen ? 3 : pendingIndex ?? viewIndex;
+  const viewIndex = view === "finalizados" ? 1 : view === "dashboard" ? 2 : view === "minha-ia" ? 3 : 0;
+  const pillIndex = menuOpen ? 4 : pendingIndex ?? viewIndex;
   const measurePill = (index: number) => {
     const nav = navRef.current, item = itemRefs.current[index];
     if (!nav || !item) return null;
@@ -280,6 +280,7 @@ export function BottomNav({ view, userEmail, userPhoto, accountId = "" }: { view
   const items = [
     { id: "leads", label: "Leads", icon: "◉", href: "/" },
     { id: "finalizados", label: "Finalizados", icon: "✓", href: "/?view=finalizados" },
+    { id: "dashboard", label: "Dashboard", icon: "▥", href: "/?view=dashboard" },
     { id: "minha-ia", label: "Treino", icon: "✦", href: "/?view=minha-ia" },
   ] as const;
 
@@ -343,7 +344,7 @@ export function BottomNav({ view, userEmail, userPhoto, accountId = "" }: { view
             : <span aria-hidden="true">{items[viewIndex].icon}</span>}
         </button>
         <button type="button" className={menuOpen ? "nav nav-profile active" : "nav nav-profile"}
-          ref={(el) => { itemRefs.current[3] = el; }}
+          ref={(el) => { itemRefs.current[4] = el; }}
           aria-haspopup="true" aria-expanded={menuOpen} tabIndex={isBall ? -1 : undefined} aria-hidden={isBall || undefined} onClick={toggleProfile}>
           <span className={userPhoto?"user-mini has-photo":"user-mini"} aria-hidden="true">{userPhoto?<img src={userPhoto} alt="" decoding="async"/>:initial}</span>Perfil
         </button>
