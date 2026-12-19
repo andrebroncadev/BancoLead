@@ -416,9 +416,18 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
     };
   }
   const [query,setQuery]=useState("");
+  const [mobileView,setMobileView]=useState<"list"|"table">("list");
+  useEffect(()=>{
+    try{const saved=localStorage.getItem("bl-mobile-view");if(saved==="table"||saved==="list")setMobileView(saved);}catch{/* padrão */}
+  },[]);
+  const chooseMobileView=(mode:"list"|"table")=>{
+    setMobileView(mode);
+    try{localStorage.setItem("bl-mobile-view",mode);}catch{/* ok */}
+    haptic(5);
+  };
   /* Ordenação igual gerenciador de arquivos (pedido do Andre): tocar
    * numa opção ordena; tocar de novo na mesma inverte cima/baixo. */
-  type SortKey="atividade"|"periodo"|"pessoas"|"mensagem"|"qualificacao";
+  type SortKey="atividade"|"periodo"|"pessoas"|"mensagem"|"qualificacao"|"nome";
   const [sortKey,setSortKey]=useState<SortKey>("atividade");
   const [sortDir,setSortDir]=useState<1|-1>(1);
   useEffect(()=>{
@@ -586,6 +595,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
   const visible=useMemo(()=>{
     const guestsOf=(t:Tenant)=>t.guests ?? (t.whatsapp?.adultos!=null?t.whatsapp.adultos+(t.whatsapp.criancas||0):null);
     const valueOf=(t:Tenant):number|null=>{
+      if(sortKey==="nome")return null;
       if(sortKey==="periodo")return t.checkin?new Date(t.checkin+"T12:00:00").getTime():null;
       if(sortKey==="pessoas")return guestsOf(t);
       if(sortKey==="mensagem"){const at=markedAt[t.id]||t.lastMessageSentAt;return at?new Date(at).getTime():null;}
@@ -596,8 +606,9 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
      * mensagem/qualificação/atividade do maior pro menor (recente e
      * mais qualificado primeiro). Inverter troca o sentido. Sem valor
      * vai pro fim nos dois sentidos. */
-    const base=sortKey==="periodo"||sortKey==="pessoas"?1:-1;
+    const base=sortKey==="periodo"||sortKey==="pessoas"||sortKey==="nome"?1:-1;
     return [...visibleFiltered].sort((a,b)=>{
+      if(sortKey==="nome")return a.name.localeCompare(b.name,"pt-BR",{sensitivity:"base"})*sortDir;
       const va=valueOf(a),vb=valueOf(b);
       if(va==null&&vb==null)return a.name.localeCompare(b.name,"pt-BR");
       if(va==null)return 1;
@@ -1087,13 +1098,17 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
           ⏰ {stale.length} cliente{stale.length===1?"":"s"} sem mensagem marcada há mais de 2 dias — tocar para ver os mais esquecidos primeiro.
         </button>:null;})()}
       {query.trim()&&<p className="search-count" role="status">{visible.length===0?"Nenhum lead para essa busca":`${visible.length} de ${tenants.length-hiddenIds.size} lead${visible.length===1?"":"s"}`}</p>}
+      <div className="mobile-view-toggle" role="group" aria-label="Visualização dos leads">
+        <button type="button" className={mobileView==="table"?"active":""} aria-pressed={mobileView==="table"} onClick={()=>chooseMobileView("table")}>Tabela</button>
+        <button type="button" className={mobileView==="list"?"active":""} aria-pressed={mobileView==="list"} onClick={()=>chooseMobileView("list")}>Lista</button>
+      </div>
       <div className="sort-bar" role="group" aria-label="Ordenar leads">
         <span className="sort-label">Ordenar:</span>
-        {([["atividade","Atividade"],["periodo","Período"],["pessoas","Pessoas"],["mensagem","Última mensagem"],["qualificacao","Qualificação"]] as [SortKey,string][]).map(([key,label])=>
+        {([["atividade","Atividade"],["periodo","Período"],["pessoas","Pessoas"],["mensagem","Última mensagem"],["qualificacao","Qualificação"],["nome","A–Z"]] as [SortKey,string][]).map(([key,label])=>
           <button key={key} type="button" className={`sort-chip${sortKey===key?" active":""}`} aria-pressed={sortKey===key}
             onClick={()=>chooseSort(key)}>{label}{sortKey===key?(sortDir===1?" ↑":" ↓"):""}</button>)}
       </div>
-      <div className="tenant-list">
+      <div className={`tenant-list ${mobileView==="table"?"is-table":"is-list"}`}>
         {visible.slice(0,renderCount).map(tenant=>{
           const wa=whatsappUrl(tenant.phone||tenant.whatsapp?.phone);
           const activity=relativeActivity(tenant.lastActivityAt);
@@ -1151,7 +1166,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
       <button type="button" className={`menu-scrim tenant-menu-scrim${menuClosing?" closing":""}`} aria-label="Fechar menu" onClick={closeMenu}/>
       <span className={`tenant-menu tenant-menu-fixed${menuPos.up?" up":""}${menuClosing?" closing":""}`} role="menu" aria-label={`Opções de ${tenant.name}`}
         style={{left:menuPos.left,top:menuPos.top,bottom:menuPos.bottom,maxHeight:menuPos.maxHeight,transformOrigin:`${menuPos.ox}px ${menuPos.oy}`}}>
-        <button type="button" onClick={()=>{closeMenu();markMessage(tenant);}}><IconWhatsApp/>Marcar mensagem enviada agora</button>
+        <button type="button" onClick={()=>{closeMenu();markMessage(tenant);}}><IconCheck/>Marcar mensagem enviada agora</button>
         <button type="button" onClick={()=>openForm("edit",tenant)}><IconPencil/>Editar o lead</button>
         {wa&&<button type="button" role="menuitem" onClick={()=>openWaBriefing(tenant)}><IconWhatsApp/>Conversar no WhatsApp</button>}
         {tenant.profileId&&<button type="button" disabled={busy} onClick={()=>{closeMenu();match(tenant.profileId);}}><IconSparkles/>Atualizar recomendações</button>}
