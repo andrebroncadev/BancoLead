@@ -17,7 +17,8 @@ import { PushToggle } from "@/components/push-toggle";
 const THEME_KEY = "bronca-unified-theme";
 const UI_SCALE_KEY = "bronca-ui-scale";
 const UI_SCALE_VALUES = ["0.9", "1", "1.1"] as const;
-function applyUiScale(value: string) { const scale = UI_SCALE_VALUES.includes(value as any) ? value : "1"; document.documentElement.style.zoom = scale; try { localStorage.setItem(UI_SCALE_KEY, scale); } catch { /* preferência local indisponível */ } }
+function isUiScale(value: string): value is typeof UI_SCALE_VALUES[number] { return (UI_SCALE_VALUES as readonly string[]).includes(value); }
+function applyUiScale(value: string) { const scale = isUiScale(value) ? value : "1"; document.documentElement.style.zoom = scale; try { localStorage.setItem(UI_SCALE_KEY, scale); } catch { /* preferência local indisponível */ } }
 
 function applyTheme(theme: "light" | "dark") {
   document.documentElement.dataset.theme = theme;
@@ -102,12 +103,12 @@ export function BottomNav({ view, userEmail, userPhoto, accountId = "" }: { view
   const [uiScale, setUiScale] = useState("1");
   useEffect(() => {
     let saved = "1"; try { saved = localStorage.getItem(UI_SCALE_KEY) || "1"; } catch { /* padrão */ }
-    if (!UI_SCALE_VALUES.includes(saved as any)) saved = "1";
+    if (!isUiScale(saved)) saved = "1";
     setUiScale(saved); document.documentElement.style.zoom = saved;
-    const sync = (event: StorageEvent) => { if (event.key === UI_SCALE_KEY && event.newValue) { const next = UI_SCALE_VALUES.includes(event.newValue as any) ? event.newValue : "1"; setUiScale(next); document.documentElement.style.zoom = next; } };
+    const sync = (event: StorageEvent) => { if (event.key === UI_SCALE_KEY && event.newValue) { const next = isUiScale(event.newValue) ? event.newValue : "1"; setUiScale(next); document.documentElement.style.zoom = next; } };
     window.addEventListener("storage", sync); return () => window.removeEventListener("storage", sync);
   }, []);
-  const chooseUiScale = (value: string) => { const next = UI_SCALE_VALUES.includes(value as any) ? value : "1"; setUiScale(next); applyUiScale(next); };
+  const chooseUiScale = (value: string) => { const next = isUiScale(value) ? value : "1"; setUiScale(next); applyUiScale(next); };
   /* Ilha pílula -> bolinha: sem toque NELA por ~5s, encolhe para uma
    * bolinha com o ícone da aba atual; tocar na bolinha abre a pílula.
    * Rolagem da página não reseta o timer (senão nunca encolhe) e menu de
