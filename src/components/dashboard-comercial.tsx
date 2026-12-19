@@ -66,7 +66,7 @@ export function DashboardComercial({ live }: { live: { total: number; ativos: nu
           ))}
         </div>
         <h3>Em que estágio os 113 leads lidos estão</h3>
-        {dados.estagios.map(([label, valor]) => (
+        <div className="dash-bar-chart">{dados.estagios.map(([label, valor]) => (
           <Barra key={label as string} label={label as string} valor={valor as number} max={maxEstagio} tom={label === "Fechou" ? "dash-fill-green" : label === "Finalizado sem fechar" ? "dash-fill-red" : ""} />
         ))}
       </section>
@@ -78,7 +78,7 @@ export function DashboardComercial({ live }: { live: { total: number; ativos: nu
           <div className="dash-versus-nao"><strong>{dados.naoFechou}</strong><span>não fechou</span><small>pedidos encerrados sem reserva</small></div>
         </div>
         <h3>Onde você perde mais cliente</h3>
-        {dados.motivosPerda.map(([label, valor]) => (
+        <div className="dash-bar-chart">{dados.motivosPerda.map(([label, valor]) => (
           <Barra key={label as string} label={label as string} valor={valor as number} max={maxMotivo} tom={label === "Sem resposta" ? "dash-fill-red" : ""} />
         ))}
         <p className="dash-sub">Sem resposta é metade das perdas: {dados.motivosPerda[0][1]} de {dados.naoFechou} ({pct(dados.motivosPerda[0][1] as number, dados.naoFechou)}%). Preço derrubou {dados.motivosPerda[2][1]}.</p>
@@ -106,7 +106,7 @@ export function DashboardComercial({ live }: { live: { total: number; ativos: nu
       <section className="dash-panel">
         <h2>Atividade e origem</h2>
         <h3>Última interação por mês</h3>
-        {dados.porMes.map(([label, valor]) => (
+        <div className="dash-bar-chart">{dados.porMes.map(([label, valor]) => (
           <Barra key={label as string} label={label as string} valor={valor as number} max={maxMes} />
         ))}
         <h3>De onde veio o lead</h3>
