@@ -105,6 +105,8 @@ export function BottomNav({ view, userEmail, userPhoto, accountId = "" }: { view
   const ballTimerRef = useRef<number | undefined>(undefined);
   const armBallTimer = () => {
     window.clearTimeout(ballTimerRef.current);
+    // No celular, a navegação permanece aberta: a pílula é a referência principal de navegação.
+    if (window.matchMedia("(max-width: 700px)").matches) { setIsBall(false); return; }
     ballTimerRef.current = window.setTimeout(() => setIsBall(true), 5000);
   };
   const wakeIsland = () => { setIsBall(false); armBallTimer(); };
