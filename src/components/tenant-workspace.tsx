@@ -451,7 +451,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
     const t=window.setInterval(()=>setNowTick(Date.now()),30000);
     return ()=>window.clearInterval(t);
   },[]);
-  const lastSentOf=(tenant:Tenant)=>markedAt[tenant.id]||tenant.lastMessageSentAt||null;
+  const lastSentOf=(tenant:Tenant)=>Object.prototype.hasOwnProperty.call(markedAt,tenant.id)?(markedAt[tenant.id]||null):(tenant.lastMessageSentAt||null);
   async function markMessage(tenant:Tenant){
     const existing=lastSentOf(tenant);
     const revoke=!!existing;
@@ -461,7 +461,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
     if(!navigator.onLine){setNotice(revoke?`Marcação de ${tenant.name} desfeita neste aparelho. A sincronização depende de conexão.`:`Marcado: mensagem para ${tenant.name} agora (sem conexão — vale neste aparelho até sincronizar).`);return;}
     try{
       const r=await markLastMessageSent(tenant.id, revoke);
-      if(r.error){setMarkedAt(prev=>({...prev,[tenant.id]:previous||""));setError(r.error);return;}
+      if(r.error){setMarkedAt(prev=>{const next={...prev};if(previous)next[tenant.id]=previous;else delete next[tenant.id];return next;});setError(r.error);return;}
       if(!revoke&&r.at)setMarkedAt(prev=>({...prev,[tenant.id]:r.at as string}));
       setNotice(revoke?`Marcação de ${tenant.name} desfeita.`:`Marcado: última mensagem para ${tenant.name} agora.`);
     }catch{setMarkedAt(prev=>({...prev,[tenant.id]:previous||""));setError("Não consegui atualizar a marcação. Tente de novo.");}
