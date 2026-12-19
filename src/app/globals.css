@@ -1195,3 +1195,45 @@ html[data-theme="dark"] .sent-chip.fresh{background:#10331f;color:#7fd39a}
   .bottom-nav.is-ball{width:68px;height:68px}
   .content{padding-bottom:128px}
 }
+
+
+/* Escala mobile definitiva: cards em largura total e ilha de navegação fixa. */
+@media(max-width:700px){
+  .tenant-list,.tenant-list.is-table,.tenant-list.is-list{
+    display:grid!important;grid-template-columns:minmax(0,1fr)!important;
+    gap:14px!important;max-height:none!important;overflow:visible!important
+  }
+  .tenant-list .swipe-wrap{width:100%!important;min-width:0!important;border:0!important;border-radius:20px!important;overflow:hidden}
+  .tenant-list .tenant-item{
+    display:grid!important;grid-template-columns:minmax(0,1fr) auto!important;
+    grid-template-areas:"select menu" "bot bot"!important;
+    align-items:start!important;gap:14px!important;
+    width:100%!important;min-height:166px!important;height:auto!important;
+    padding:18px 16px!important;border:1px solid var(--theme-line)!important;
+    border-radius:20px!important;background:var(--theme-surface)!important
+  }
+  .tenant-list .tenant-select{grid-area:select!important;align-items:flex-start!important;gap:13px!important;min-width:0!important;width:100%!important}
+  .tenant-list .tenant-avatar{width:58px!important;height:58px!important;flex:0 0 58px!important;font-size:22px!important}
+  .tenant-list .tenant-summary{min-width:0!important;flex:1!important}
+  .tenant-list .tenant-summary strong{font-size:19px!important;line-height:1.35!important;white-space:normal!important;overflow-wrap:anywhere!important}
+  .tenant-list .tenant-summary small{font-size:15px!important;line-height:1.5!important;white-space:normal!important;margin-top:5px!important}
+  .tenant-list .tenant-badges{display:flex!important;flex-wrap:wrap!important;gap:8px!important;margin-top:10px!important}
+  .tenant-list .sent-chip{min-height:42px!important;padding:8px 12px!important;font-size:13px!important;white-space:normal!important;text-align:left!important}
+  .tenant-list .owner-badge,.tenant-list .aviso-badge{font-size:12px!important;padding:6px 9px!important}
+  .tenant-list .tenant-bot-control{grid-area:bot!important;display:flex!important;flex-direction:row!important;align-items:center!important;justify-content:flex-start!important;gap:12px!important;min-width:0!important;padding-top:12px!important;border-top:1px solid var(--theme-line)!important}
+  .tenant-list .bot-switch{transform:scale(1.12)!important;transform-origin:left center!important;min-height:46px!important}
+  .tenant-list .tenant-bot-control small{font-size:12px!important}
+  .tenant-list .tenant-menu-wrap{grid-area:menu!important;margin:0!important}
+  .tenant-list .tenant-menu-btn{width:50px!important;height:50px!important;font-size:26px!important}
+  .bottom-nav{
+    width:calc(100% - 20px)!important;max-width:680px!important;
+    height:102px!important;padding:9px!important;border-radius:30px!important;
+    bottom:calc(10px + env(safe-area-inset-bottom,0px))!important
+  }
+  .bottom-nav .nav{min-height:82px!important;gap:7px!important;font-size:14px!important;border-radius:22px!important}
+  .bottom-nav .nav>span:not(.user-mini){font-size:30px!important}
+  .nav-pill{top:9px!important;bottom:9px!important;border-radius:23px!important}
+  .bottom-nav.is-ball{width:102px!important;height:102px!important;border-radius:30px!important}
+  .content{padding-left:14px!important;padding-right:14px!important;padding-bottom:142px!important}
+  .tenant-list-panel{padding:18px 14px!important}
+}
