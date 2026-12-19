@@ -108,10 +108,12 @@ export function DashboardComercial({ live }: { live: { total: number; ativos: nu
         <h3>Última interação por mês</h3>
         <div className="dash-bar-chart">{dados.porMes.map(([label, valor]) => (
           <Barra key={label as string} label={label as string} valor={valor as number} max={maxMes} />
-        ))}
+        ))}</div>
         <h3>De onde veio o lead</h3>
-        <Barra label="TemporadaLivre + WhatsApp" valor={dados.origem.ambos} max={dados.origem.ambos} />
-        <Barra label="Só WhatsApp" valor={dados.origem.soWhatsapp} max={dados.origem.ambos} />
+        <div className="dash-bar-chart">
+          <Barra label="TemporadaLivre + WhatsApp" valor={dados.origem.ambos} max={dados.origem.ambos} />
+          <Barra label="Só WhatsApp" valor={dados.origem.soWhatsapp} max={dados.origem.ambos} />
+        </div>
         <p className="dash-sub">Quase todo lead nasce no TemporadaLivre e continua no WhatsApp: {dados.origem.ambos} de {dados.whatsappLidas} ({pct(dados.origem.ambos, dados.whatsappLidas)}%).</p>
       </section>
 
