@@ -349,13 +349,35 @@ export async function setLeadFinished(
   if (!leadId) return { error: "Lead não identificado." };
   const { lead, error: accessError } = await leadAccess(supabase, user, leadId);
   if (!lead) return { error: accessError };
-  const { data, error } = await supabase
-    .from("lead_search_profiles")
-    .update({ status: finished ? "finalizado" : "ativo" })
-    .eq("lead_id", leadId)
-    .eq("workspace_id", lead.workspace_id)
-    .select("id");
-  if (error || !data?.length) return { error: "Não foi possível arquivar o pedido. Verifique as permissões." };
+  const status = finished ? "finalizado" : "ativo";
+  // Perfis do lead SEM filtrar por workspace: perfil antigo pode estar com
+  // workspace divergente do lead, e o update filtrado voltava 0 linhas —
+  // era o "Verifique as permissões" ao finalizar (Marilda/Pontes, 18/12).
+  // Quem pode mexer já foi conferido no leadAccess (dono ou admin).
+  const { data: profiles } = await supabase
+    .from("lead_search_profiles").select("id").eq("lead_id", leadId);
+  if (profiles?.length) {
+    const { data, error } = await supabase
+      .from("lead_search_profiles").update({ status }).eq("lead_id", leadId).select("id");
+    if (error) return { error: `Não foi possível arquivar o pedido (${error.message}).` };
+    if (!data?.length) {
+      return { error: "Não foi possível arquivar o pedido: o perfil de busca existe, mas o banco não deixou atualizar (permissão/RLS do lead_search_profiles)." };
+    }
+  } else {
+    // Lead sem perfil de busca (importado/antigo): cria o perfil já com o
+    // status, senão finalizar nunca sai do lugar.
+    const base = {
+      workspace_id: lead.workspace_id, lead_id: leadId, modalidade: "temporada",
+      localizacoes: [] as string[], comodidades: {}, regras: {}, status,
+    };
+    let { error } = await supabase.from("lead_search_profiles")
+      .insert({ ...base, created_by: lead.created_by ?? user.id });
+    if (error && lead.created_by && lead.created_by !== user.id) {
+      ({ error } = await supabase.from("lead_search_profiles")
+        .insert({ ...base, created_by: user.id }));
+    }
+    if (error) return { error: `Não foi possível arquivar o pedido (${error.message}).` };
+  }
   if (finished && botPhone(phoneRaw)) {
     // Pedido encerrado não recebe resposta automática.
     await setBotActive(phoneRaw, false).catch(() => undefined);
