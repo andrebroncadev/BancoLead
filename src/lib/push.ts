@@ -104,7 +104,7 @@ async function loadSubscriptions(client: SupabaseClient): Promise<SubscriptionRo
 }
 
 async function sendToRow(
-  client: SupabaseClient,
+  client: SupabaseClient | null,
   row: SubscriptionRow,
   payload: PushPayload,
   ttlSeconds: number,
@@ -118,7 +118,7 @@ async function sendToRow(
     return true;
   } catch (err) {
     const status = (err as { statusCode?: number })?.statusCode;
-    if (status === 404 || status === 410) {
+    if (client && (status === 404 || status === 410)) {
       // Assinatura morta (app desinstalado/permissão revogada): limpa.
       await client.from("push_subscriptions").delete()
         .eq("app", PUSH_APP).eq("endpoint", row.endpoint)
@@ -141,6 +141,8 @@ export type NotifyLeadEventInput = {
   url?: string;
   /** Sessão de quem disparou (quando não há service_role). */
   userClient?: SupabaseClient | null;
+  /** Assinaturas encaminhadas pelo BancoImob em chamada server-to-server autenticada. */
+  forwardedSubscriptions?: SubscriptionRow[];
 };
 
 const DEFAULT_TEXT: Record<Exclude<PushEventType, "teste">, (name: string) => { title: string; body: string }> = {
@@ -155,10 +157,10 @@ export async function notifyLeadEvent(input: NotifyLeadEventInput): Promise<{ se
   try {
     if (!vapidConfigured()) return { sent: 0, reason: "vapid_nao_configurado" };
     const client = pushServiceClient() || input.userClient || null;
-    if (!client) return { sent: 0, reason: "sem_cliente_supabase" };
-
-    const rows = await loadSubscriptions(client);
-    if (!rows.length) return { sent: 0, reason: "sem_assinaturas_ou_tabela" };
+    const rows = Array.isArray(input.forwardedSubscriptions)
+      ? input.forwardedSubscriptions
+      : client ? await loadSubscriptions(client) : [];
+    if (!rows.length) return { sent: 0, reason: client ? "sem_assinaturas_ou_tabela" : "sem_cliente_supabase" };
 
     const recipients = rows.filter((row) => {
       if (input.actorId && row.user_id === input.actorId) return false;
