@@ -208,6 +208,8 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
     }).filter(t=>view==="finalizados"?t.finished:!t.finished);
   },[baseTenants,pendingOps,view]);
   const [selectedId,setSelectedId]=useState("");
+  const [previewImage,setPreviewImage]=useState<string|null>(null);
+  useEffect(()=>{if(!previewImage)return;const close=(e:KeyboardEvent)=>{if(e.key==="Escape")setPreviewImage(null);};window.addEventListener("keydown",close);return()=>window.removeEventListener("keydown",close);},[previewImage]);
   /* Toque na notificação push abre direto o lead (/?lead=<id>): abre o
    * detalhe uma vez e limpa o parâmetro da URL. */
   const deepLinkDoneRef=useRef(false);
@@ -1230,7 +1232,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
           {notice&&<div className="notice notice-ok" role="status" key={notice}><span className="notice-check" aria-hidden="true">✓</span>{notice}</div>}
           {matchBusy&&<div aria-busy="true" aria-label="Analisando imóveis"><div className="skeleton skeleton-match"/><div className="skeleton skeleton-match"/></div>}
           {current.map(item=><article className="match-card" key={item.id}>
-            <div className="match-cover">{item.property?.cover?<img src={item.property.cover} alt="" loading="lazy" decoding="async"/>:<span>≈ BancoImob</span>}<b>{item.compatibility_score}%</b></div>
+            <div className="match-cover" role={item.property?.cover?"button":undefined} tabIndex={item.property?.cover?0:undefined} aria-label={item.property?.cover?"Ampliar foto do imóvel":undefined} onClick={()=>item.property?.cover&&setPreviewImage(item.property.cover)} onKeyDown={e=>{if(item.property?.cover&&(e.key==="Enter"||e.key===" ")){e.preventDefault();setPreviewImage(item.property.cover);}}}>{item.property?.cover?<img src={item.property.cover} alt="" loading="lazy" decoding="async"/>:<span>≈ BancoImob</span>}<b>{item.compatibility_score}%</b></div>
             <div className="match-card-body">
               <div className="match-card-title"><div><small>{item.property?.codigo||"IMÓVEL"} · {item.property?.bairro||item.property?.cidade||"Litoral Norte"}</small><h3>{item.property?.titulo||"Imóvel do catálogo"}</h3></div><a href={anuncioUrl(item.property_id)} target="_blank" rel="noreferrer">Ver anúncio ↗</a></div>
               <p className="match-price">{item.priceLabel?<strong>{item.priceLabel}</strong>:<strong>Preço a confirmar</strong>}{item.budgetStatus&&<span className={`budget-badge ${item.budgetStatus}`}>{item.budgetStatus==="dentro"?"Dentro do orçamento":item.budgetStatus==="acima"?"Acima do orçamento":"Preço a confirmar"}</span>}</p>
@@ -1246,6 +1248,8 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
       </>
     </section>
     </div>}
+
+    {previewImage&&<div className="property-photo-backdrop" role="dialog" aria-modal="true" aria-label="Foto do imóvel ampliada" onClick={()=>setPreviewImage(null)}><div className="property-photo-dialog" onClick={e=>e.stopPropagation()}><button type="button" className="property-photo-close" aria-label="Fechar foto" onClick={()=>setPreviewImage(null)}>×</button><img src={previewImage} alt="Foto do imóvel" /></div></div>}
 
     {undoToast&&<div className="undo-toast" role="status">
       <span>{undoToast.toFinished?`Pedido de ${undoToast.tenant.name} finalizado.`:`Pedido de ${undoToast.tenant.name} reaberto.`}</span>
