@@ -362,9 +362,20 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
   const dragRef=useRef<{id:string,pointerId:number,sx:number,sy:number,dx:number,active:boolean,decided:boolean}|null>(null);
   const suppressClickRef=useRef(false);
   const rubber=(dx:number)=>{const lim=120;return Math.abs(dx)<=lim?dx:Math.sign(dx)*(lim+(Math.abs(dx)-lim)*0.32);};
+  /* Telinha de briefing antes do WhatsApp (pedido do Andre): tocar em
+   * conversar abre o perfil do cliente — período, pessoas e orçamento —
+   * e só o segundo toque, no botão do modal, abre a conversa. */
+  const [waBriefingId,setWaBriefingId]=useState<string|null>(null);
+  const openWaBriefing=(tenant:Tenant)=>{closeMenu();setSwipeOpen(null);setWaBriefingId(tenant.id);};
+  useEffect(()=>{
+    if(!waBriefingId)return;
+    const onKey=(e:KeyboardEvent)=>{if(e.key==="Escape")setWaBriefingId(null);};
+    window.addEventListener("keydown",onKey);
+    return ()=>window.removeEventListener("keydown",onKey);
+  },[waBriefingId]);
   function runSwipeAction(tenant:Tenant,wa:string|null,dir:1|-1){
     setSwipeOpen(null);
-    if(dir===-1){ if(wa&&!navigator.onLine){setError("WhatsApp precisa de internet. Sem conexão, a conversa não abre.");return;} if(wa)window.open(wa,"_blank","noopener"); return; }
+    if(dir===-1){ if(wa)openWaBriefing(tenant); return; }
     if(tenant.finished||window.confirm(`Marcar o pedido de ${tenant.name} como finalizado?`))toggleFinished(tenant);
   }
   function swipeHandlers(tenant:Tenant,wa:string|null){
@@ -1008,7 +1019,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
       <span className={`tenant-menu tenant-menu-fixed${menuPos.up?" up":""}${menuClosing?" closing":""}`} role="menu" aria-label={`Opções de ${tenant.name}`}
         style={{left:menuPos.left,top:menuPos.top,bottom:menuPos.bottom,maxHeight:menuPos.maxHeight,transformOrigin:`${menuPos.ox}px ${menuPos.oy}`}}>
         <button type="button" onClick={()=>openForm("edit",tenant)}><IconPencil/>Editar o lead</button>
-        {wa&&<a href={wa} target="_blank" rel="noreferrer" role="menuitem" onClick={closeMenu}><IconWhatsApp/>Conversar no WhatsApp</a>}
+        {wa&&<button type="button" role="menuitem" onClick={()=>openWaBriefing(tenant)}><IconWhatsApp/>Conversar no WhatsApp</button>}
         {tenant.profileId&&<button type="button" disabled={busy} onClick={()=>{closeMenu();match(tenant.profileId);}}><IconSparkles/>Atualizar recomendações</button>}
         <button type="button" onClick={()=>openForm("features",tenant)}><IconSliders/>Adicionar características</button>
         <button type="button" disabled={busy} onClick={()=>toggleFinished(tenant)}>{tenant.finished?<><IconReopen/>Reabrir pedido</>:<><IconCheck/>Pedido finalizado</>}</button>
@@ -1091,6 +1102,32 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
       <span>{undoToast.toFinished?`Pedido de ${undoToast.tenant.name} finalizado.`:`Pedido de ${undoToast.tenant.name} reaberto.`}</span>
       <button type="button" disabled={busy} onClick={undoFinished}>Desfazer</button>
     </div>}
+
+    {waBriefingId&&(()=>{const tenant=tenants.find(t=>t.id===waBriefingId);if(!tenant)return null;
+      const wa=whatsappUrl(tenant.phone||tenant.whatsapp?.phone);
+      const w=tenant.whatsapp;
+      const guests=tenant.guests ?? (w?.adultos!=null?w.adultos+(w.criancas||0):null);
+      const people=w?.adultos!=null?`${w.adultos} adulto${w.adultos===1?"":"s"}${w.criancas?` + ${w.criancas} criança${w.criancas===1?"":"s"}`:""}`:guests!=null?`${guests} pessoa${guests===1?"":"s"}`:null;
+      const period=(tenant.checkin||tenant.checkout)?`${formatDateBR(tenant.checkin)||"—"} → ${formatDateBR(tenant.checkout)||"—"}`:null;
+      const budget=tenantBudget(tenant);
+      const prioritario=(tenant.notes||"").trimStart().startsWith("⭐");
+      const nota=(tenant.notes||"").replace(/^⭐\s*PRIORITÁRIO[^\n]*\n?/,"").split("\n").map(l=>l.trim()).find(Boolean)||null;
+      return <div className="lead-modal-backdrop" onClick={()=>setWaBriefingId(null)}>
+      <section className="lead-modal wa-briefing-modal" role="dialog" aria-modal="true" aria-label={`Perfil de ${tenant.name} antes do WhatsApp`} onClick={e=>e.stopPropagation()}>
+        <button className="lead-modal-close" type="button" aria-label="Fechar" onClick={()=>setWaBriefingId(null)}>×</button>
+        <span className="kicker">ANTES DE CONVERSAR</span>
+        <h2>{prioritario?"⭐ ":""}{tenant.name}</h2>
+        {tenant.title&&<p className="wa-briefing-title">{tenant.title}</p>}
+        <div className="lead-highlights wa-briefing-highlights">
+          <div><small>PERÍODO</small><strong>{period||"Não informado"}</strong></div>
+          <div><small>PESSOAS</small><strong>{people||"Não informado"}</strong></div>
+          <div><small>ORÇAMENTO</small><strong>{budget||"Ainda não qualificado"}</strong></div>
+        </div>
+        {nota&&<p className="wa-briefing-note">{nota}</p>}
+        {wa?<button type="button" className="btn wa-main wa-briefing-open" onClick={()=>{if(!navigator.onLine){setError("WhatsApp precisa de internet. Sem conexão, a conversa não abre.");return;}window.open(wa,"_blank","noopener");setWaBriefingId(null);}}><IconWhatsApp/>Abrir WhatsApp</button>
+        :<p className="wa-briefing-note">Telefone não informado ou incompleto — corrija no menu ⋯ → Editar o lead.</p>}
+      </section>
+      </div>;})()}
 
     {formKind&&<div className={`lead-modal-backdrop${formClosing?" closing":""}`} onClick={closeForm}>
       <section className={`lead-modal lead-form-modal${formClosing?" closing":""}`} role="dialog" aria-modal="true" onClick={e=>e.stopPropagation()}>

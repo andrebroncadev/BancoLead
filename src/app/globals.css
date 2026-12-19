@@ -1021,3 +1021,13 @@ html[data-theme="dark"] .dash-tag{background:var(--theme-surface-3);color:var(--
 .nav-pill{top:6px;bottom:6px;border-radius:18px}
 .bottom-nav.is-ball{width:62px;height:62px;padding:0}
 .profile-menu{right:max(12px,calc(50% - 298px));bottom:calc(92px + env(safe-area-inset-bottom,0px))}
+
+/* Telinha de briefing antes do WhatsApp (perfil do cliente) */
+.wa-briefing-modal{width:min(520px,100vw)}
+.wa-briefing-modal h2{font:800 20px Manrope,sans-serif;color:var(--theme-navy);margin:2px 0 4px}
+html[data-theme="dark"] .wa-briefing-modal h2{color:var(--theme-text)}
+.wa-briefing-title{margin:0 0 4px;color:var(--theme-muted);font-size:13px}
+.wa-briefing-highlights{padding-top:12px}
+.wa-briefing-note{margin:14px 0 0;color:var(--theme-muted);font-size:13px;line-height:1.45}
+.wa-briefing-open{width:100%;min-height:58px;margin-top:18px;font-size:16px;display:flex;align-items:center;justify-content:center;gap:8px}
+.wa-briefing-open .menu-ico{width:20px;height:20px}
