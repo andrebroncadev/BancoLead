@@ -15,6 +15,9 @@ import { PushToggle } from "@/components/push-toggle";
  * BancoImob ('bronca-unified-theme'), então acompanha entre os dois.
  */
 const THEME_KEY = "bronca-unified-theme";
+const UI_SCALE_KEY = "bronca-ui-scale";
+const UI_SCALE_VALUES = ["0.9", "1", "1.1"] as const;
+function applyUiScale(value: string) { const scale = UI_SCALE_VALUES.includes(value as any) ? value : "1"; document.documentElement.style.zoom = scale; try { localStorage.setItem(UI_SCALE_KEY, scale); } catch { /* preferência local indisponível */ } }
 
 function applyTheme(theme: "light" | "dark") {
   document.documentElement.dataset.theme = theme;
@@ -96,6 +99,15 @@ export function BottomNav({ view, userEmail, userPhoto, accountId = "" }: { view
     window.clearTimeout(menuTimerRef.current); setMenuClosing(false); setMenuOpen(true);
   };
   const [theme, setTheme] = useState<"light" | "dark">("light");
+  const [uiScale, setUiScale] = useState("1");
+  useEffect(() => {
+    let saved = "1"; try { saved = localStorage.getItem(UI_SCALE_KEY) || "1"; } catch { /* padrão */ }
+    if (!UI_SCALE_VALUES.includes(saved as any)) saved = "1";
+    setUiScale(saved); document.documentElement.style.zoom = saved;
+    const sync = (event: StorageEvent) => { if (event.key === UI_SCALE_KEY && event.newValue) { const next = UI_SCALE_VALUES.includes(event.newValue as any) ? event.newValue : "1"; setUiScale(next); document.documentElement.style.zoom = next; } };
+    window.addEventListener("storage", sync); return () => window.removeEventListener("storage", sync);
+  }, []);
+  const chooseUiScale = (value: string) => { const next = UI_SCALE_VALUES.includes(value as any) ? value : "1"; setUiScale(next); applyUiScale(next); };
   /* Ilha pílula -> bolinha: sem toque NELA por ~5s, encolhe para uma
    * bolinha com o ícone da aba atual; tocar na bolinha abre a pílula.
    * Rolagem da página não reseta o timer (senão nunca encolhe) e menu de
@@ -295,6 +307,8 @@ export function BottomNav({ view, userEmail, userPhoto, accountId = "" }: { view
           {/* Ferramentas por último, lá embaixo perto do polegar — mesma ordem do BancoImob. */}
           <div className="tools-group" role="presentation">Conta</div>
           <button type="button" onClick={e => toggleTheme(e.currentTarget)}><span className="icon-swap" key={theme} aria-hidden="true">{theme === "dark" ? "☀" : "☾"}</span>{theme === "dark" ? " Modo claro" : " Modo escuro"}</button>
+          <div className="tools-group" role="presentation">Conta e sistemas</div>
+          <div className="ui-scale-setting"><span>Tamanho da interface</span><div role="group" aria-label="Tamanho da interface">{[["0.9","Pequeno"],["1","Padrão"],["1.1","Grande"]].map(([value,label]) => <button key={value} type="button" className={uiScale===value?"active":""} aria-pressed={uiScale===value} onClick={() => chooseUiScale(value)}>{label}</button>)}</div></div>
           <PushToggle />
           <button type="button" onClick={() => { closeProfile(); setInfoOpen(true); }}>ⓘ Info</button>
           <div className="tools-group" role="presentation">Ferramentas</div>
