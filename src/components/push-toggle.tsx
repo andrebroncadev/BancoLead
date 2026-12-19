@@ -109,9 +109,14 @@ export function PushToggle() {
         setHint("Não consegui registrar o app neste aparelho.");
         return;
       }
-      const sub = await reg.pushManager.subscribe({
+      const key = urlBase64ToUint8Array(config.publicKey);
+      let existing = await reg.pushManager.getSubscription().catch(() => null);
+      const sameKey = existing?.options?.applicationServerKey
+        && new Uint8Array(existing.options.applicationServerKey).join(",") === key.join(",");
+      if (existing && !sameKey) { await existing.unsubscribe().catch(() => false); existing = null; }
+      const sub = existing || await reg.pushManager.subscribe({
         userVisibleOnly: true,
-        applicationServerKey: urlBase64ToUint8Array(config.publicKey) as BufferSource,
+        applicationServerKey: key as BufferSource,
       });
       const saved = await saveOnServer(sub);
       if (!saved.ok) {
@@ -124,8 +129,9 @@ export function PushToggle() {
       }
       setState("on");
       setHint("Ativado. Mandei um aviso de teste para este aparelho.");
-    } catch {
-      setHint("Não consegui ativar agora. Tente de novo.");
+    } catch (error) {
+      const e = error as { name?: string; message?: string };
+      setHint("O navegador recusou registrar o push (" + (e?.name || "erro") + ": " + (e?.message || "") + "). Feche e reabra o app e tente de novo.");
     } finally {
       setBusy(false);
     }
