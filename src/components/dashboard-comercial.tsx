@@ -20,10 +20,10 @@ function pct(parte: number, total: number) {
 
 function Barra({ label, valor, max, tom = "" }: { label: string; valor: number; max: number; tom?: string }) {
   return (
-    <div className="dash-bar-row">
+    <div className="dash-bar-item">
+      <b className="dash-bar-value">{valor}</b>
+      <span className="dash-bar-track-vertical"><i className={tom} style={{ height: `${max ? Math.max(3, (valor / max) * 100) : 0}%` }} /></span>
       <span className="dash-bar-label">{label}</span>
-      <span className="dash-bar-track"><i className={tom} style={{ width: `${max ? Math.max(2, (valor / max) * 100) : 0}%` }} /></span>
-      <b>{valor}</b>
     </div>
   );
 }
