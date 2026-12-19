@@ -453,15 +453,18 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
   },[]);
   const lastSentOf=(tenant:Tenant)=>markedAt[tenant.id]||tenant.lastMessageSentAt||null;
   async function markMessage(tenant:Tenant){
-    const at=new Date().toISOString();
-    setMarkedAt(prev=>({...prev,[tenant.id]:at}));haptic(10);
-    if(!navigator.onLine){setNotice(`Marcado: mensagem para ${tenant.name} agora (sem conexão — vale neste aparelho até sincronizar).`);return;}
+    const existing=lastSentOf(tenant);
+    const revoke=!!existing;
+    const previous=existing;
+    const at=revoke?null:new Date().toISOString();
+    setMarkedAt(prev=>({...prev,[tenant.id]:at||""}));haptic(10);
+    if(!navigator.onLine){setNotice(revoke?`Marcação de ${tenant.name} desfeita neste aparelho. A sincronização depende de conexão.`:`Marcado: mensagem para ${tenant.name} agora (sem conexão — vale neste aparelho até sincronizar).`);return;}
     try{
-      const r=await markLastMessageSent(tenant.id);
-      if(r.error){setError(r.error);return;}
-      if(r.at)setMarkedAt(prev=>({...prev,[tenant.id]:r.at as string}));
-      setNotice(`Marcado: última mensagem para ${tenant.name} agora.`);
-    }catch{setError("Não consegui marcar agora. Tente de novo.");}
+      const r=await markLastMessageSent(tenant.id, revoke);
+      if(r.error){setMarkedAt(prev=>({...prev,[tenant.id]:previous||""));setError(r.error);return;}
+      if(!revoke&&r.at)setMarkedAt(prev=>({...prev,[tenant.id]:r.at as string}));
+      setNotice(revoke?`Marcação de ${tenant.name} desfeita.`:`Marcado: última mensagem para ${tenant.name} agora.`);
+    }catch{setMarkedAt(prev=>({...prev,[tenant.id]:previous||""));setError("Não consegui atualizar a marcação. Tente de novo.");}
   }
   const sentLabel=(tenant:Tenant)=>{
     const at=lastSentOf(tenant);
@@ -1097,7 +1100,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
         return stale.length>0&&view!=="finalizados"?<button type="button" className="notice stale-notice" onClick={()=>{setSortKey("mensagem");setSortDir(-1);}}>
           ⏰ {stale.length} cliente{stale.length===1?"":"s"} sem mensagem marcada há mais de 2 dias — tocar para ver os mais esquecidos primeiro.
         </button>:null;})()}
-      {query.trim()&&<p className="search-count" role="status">{visible.length===0?"Nenhum lead para essa busca":`${visible.length} de ${tenants.length-hiddenIds.size} lead${visible.length===1?"":"s"}`}</p>}
+      
       <div className="mobile-view-toggle" role="group" aria-label="Visualização dos leads">
         <button type="button" className={mobileView==="table"?"active":""} aria-pressed={mobileView==="table"} onClick={()=>chooseMobileView("table")}>Tabela</button>
         <button type="button" className={mobileView==="list"?"active":""} aria-pressed={mobileView==="list"} onClick={()=>chooseMobileView("list")}>Lista</button>
@@ -1124,10 +1127,10 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
             <span className="tenant-avatar">{tenant.name.trim().slice(0,1).toUpperCase()}</span>
             <span className="tenant-summary"><strong><Highlight text={tenant.name} query={query}/>{tenant.whatsapp && tenant.whatsapp.nomeConfirmado === false ? " · nome não confirmado" : ""}{activity?` · ${activity}`:""}</strong><small><Highlight text={tenantSummaryLine(tenant)} query={query}/></small><span className="tenant-badges">
               <span role="button" tabIndex={0} className={`sent-chip${sentFresh(tenant)?" fresh":""}`}
-                aria-label={`Marcar mensagem enviada agora para ${tenant.name}`}
+                aria-label={lastSentOf(tenant)?`Desfazer marcação de mensagem para ${tenant.name}`:`Marcar mensagem enviada agora para ${tenant.name}`}
                 onClick={(e)=>{e.stopPropagation();markMessage(tenant);}}
                 onKeyDown={(e)=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();markMessage(tenant);}}}>
-                {sentLabel(tenant)?`✆ ${sentLabel(tenant)}`:"✆ Marcar mensagem"}
+                {sentLabel(tenant)?`✓ ${sentLabel(tenant)}`:"✓ Marcar como respondida"}
               </span>
               {tenant.ownerLabel&&<span className="owner-badge">Cliente {tenant.ownerLabel}</span>}
               {tenant.aviso&&<span className="aviso-badge">⚑ Qualificado{tenant.aviso?.imovel?` · ${tenant.aviso.imovel}`:""}</span>}
