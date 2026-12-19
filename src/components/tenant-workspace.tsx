@@ -429,7 +429,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
   };
   /* Ordenação igual gerenciador de arquivos (pedido do Andre): tocar
    * numa opção ordena; tocar de novo na mesma inverte cima/baixo. */
-  type SortKey="atividade"|"periodo"|"pessoas"|"mensagem"|"qualificacao"|"nome";
+  type SortKey="atividade"|"periodo"|"pessoas"|"mensagem"|"qualificacao"|"nome"|"orcamento";
   const [sortKey,setSortKey]=useState<SortKey>("atividade");
   const [sortDir,setSortDir]=useState<1|-1>(1);
   useEffect(()=>{
@@ -605,13 +605,14 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
       if(sortKey==="pessoas")return guestsOf(t);
       if(sortKey==="mensagem"){const at=markedAt[t.id]||t.lastMessageSentAt;return at?new Date(at).getTime():null;}
       if(sortKey==="qualificacao")return t.qualifiedFields;
+      if(sortKey==="orcamento")return t.whatsapp?.orcamentoValor??t.budget??null;
       return t.lastActivityAt?new Date(t.lastActivityAt).getTime():null;
     };
     /* Padrão de cada critério: período/pessoas do menor pro maior;
      * mensagem/qualificação/atividade do maior pro menor (recente e
      * mais qualificado primeiro). Inverter troca o sentido. Sem valor
      * vai pro fim nos dois sentidos. */
-    const base=sortKey==="periodo"||sortKey==="pessoas"||sortKey==="nome"?1:-1;
+    const base=sortKey==="periodo"||sortKey==="pessoas"||sortKey==="nome"||sortKey==="orcamento"?1:-1;
     return [...visibleFiltered].sort((a,b)=>{
       if(sortKey==="nome")return a.name.localeCompare(b.name,"pt-BR",{sensitivity:"base"})*sortDir;
       const va=valueOf(a),vb=valueOf(b);
@@ -1106,7 +1107,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
       </div>
       <div className="sort-bar" role="group" aria-label="Ordenar leads">
         <span className="sort-label">Ordenar:</span>
-        {([["atividade","Atividade"],["periodo","Período"],["pessoas","Pessoas"],["mensagem","Última mensagem"],["qualificacao","Qualificação"],["nome","A–Z"]] as [SortKey,string][]).map(([key,label])=>
+        {([["atividade","Atividade"],["periodo","Período"],["pessoas","Pessoas"],["mensagem","Última mensagem"],["qualificacao","Qualificação"],["orcamento","Orçamento"],["nome","A–Z"]] as [SortKey,string][]).map(([key,label])=>
           <button key={key} type="button" className={`sort-chip${sortKey===key?" active":""}`} aria-pressed={sortKey===key}
             onClick={()=>chooseSort(key)}>{label}{sortKey===key?(sortDir===1?" ↑":" ↓"):""}</button>)}
       </div>
