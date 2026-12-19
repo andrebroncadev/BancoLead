@@ -72,15 +72,22 @@ export function PushToggle() {
         return;
       }
       const reg = await registration();
+      if (reg) await navigator.serviceWorker.ready.catch(() => undefined);
       const sub = reg ? await reg.pushManager.getSubscription().catch(() => null) : null;
       if (cancelled) return;
       if (sub) {
-        setState("on");
-        // Mesmo aparelho, outra conta: reassina para quem está logado.
+        // Estado "ligado" só depois de confirmar a assinatura no servidor.
         if (!syncedRef.current) {
           syncedRef.current = true;
-          saveOnServer(sub).catch(() => undefined);
+          const saved = await saveOnServer(sub).catch(() => ({ ok: false, error: "falha" }));
+          if (cancelled) return;
+          if (!saved.ok) {
+            setState("off");
+            setHint("A assinatura existe no navegador, mas não foi sincronizada com a conta. Toque para tentar novamente.");
+            return;
+          }
         }
+        setState("on");
       } else {
         setState("off");
       }
@@ -109,6 +116,7 @@ export function PushToggle() {
         setHint("Não consegui registrar o app neste aparelho.");
         return;
       }
+      await navigator.serviceWorker.ready;
       const key = urlBase64ToUint8Array(config.publicKey);
       let existing = await reg.pushManager.getSubscription().catch(() => null);
       const sameKey = existing?.options?.applicationServerKey
@@ -128,7 +136,9 @@ export function PushToggle() {
         return;
       }
       setState("on");
-      setHint("Ativado. Mandei um aviso de teste para este aparelho.");
+      setHint(saved.created
+        ? "Ativado. A notificação de teste foi enviada para este aparelho."
+        : "Ativado neste aparelho.");
     } catch (error) {
       const e = error as { name?: string; message?: string };
       setHint("O navegador recusou registrar o push (" + (e?.name || "erro") + ": " + (e?.message || "") + "). Feche e reabra o app e tente de novo.");
