@@ -110,7 +110,7 @@ export function BottomNav({ view, userEmail, userPhoto, accountId = "" }: { view
     window.clearTimeout(menuTimerRef.current); setMenuClosing(false); setMenuOpen(true);
   };
   const [theme, setTheme] = useState<"light" | "dark">("light");
-  const [uiScale, setUiScale] = useState("1");
+  const [uiScale, setUiScale] = useState("0.8");
   useEffect(() => {
     let saved = "0.8"; try { saved = localStorage.getItem(UI_SCALE_KEY) || "0.8"; } catch { /* padrão */ }
     if (saved === "1.1") saved = "1";\n    if (!isUiScale(saved)) saved = "0.8";
@@ -320,8 +320,7 @@ export function BottomNav({ view, userEmail, userPhoto, accountId = "" }: { view
           <div className="ui-scale-setting"><div className="ui-scale-heading"><span>Tamanho da interface</span><strong>{UI_SCALE_OPTIONS.find(option => option.value === uiScale)?.label || "Médio"}</strong></div><div className="ui-scale-slider-wrap"><input type="range" min="0" max="4" step="1" value={Math.max(0, UI_SCALE_OPTIONS.findIndex(option => option.value === uiScale))} aria-label="Tamanho da interface" onChange={event => chooseUiScale(UI_SCALE_OPTIONS[Number(event.currentTarget.value)]?.value || "0.8")} /><div className="ui-scale-ticks" aria-hidden="true">{UI_SCALE_OPTIONS.map((option,index) => <span key={option.value} className={option.value === uiScale ? "active" : ""}>{option.label}</span>)}</div></div></div>
           <PushToggle />
           <button type="button" onClick={() => { closeProfile(); setInfoOpen(true); }}>ⓘ Info</button>
-          <BancoImobSsoLink>≈ BancoImob ↗</BancoImobSsoLink>
-          <a href="https://contrato-generator-bronca.vercel.app/" target="_blank" rel="noreferrer">✎ Contratos (CG) ↗</a>
+
         </div>
       )}
       {infoOpen && (
@@ -338,10 +337,7 @@ export function BottomNav({ view, userEmail, userPhoto, accountId = "" }: { view
             <p className="info-email">{userEmail}</p>
             <p className="info-text">Aqui ficam os clientes que procuram casa pra temporada. Você cadastra o lead, manda a primeira mensagem no WhatsApp se apresentando e ativa o bot no lead — aí a IA continua a conversa no seu nome, pergunta datas, pessoas e orçamento e mostra as casas que combinam.</p>
             <p className="info-text">Quando o cliente está pronto, ele ganha o selo de qualificado no lead. Aí é com você: fechar, gerar o contrato e finalizar o pedido. O jeito de atender você ajusta na tela Treino.</p>
-            <div className="info-links">
-              <BancoImobSsoLink className="info-link">≈ BancoImob ↗</BancoImobSsoLink>
-              <a className="info-link" href="https://contrato-generator-bronca.vercel.app/" target="_blank" rel="noreferrer">✎ Contratos (CG) ↗</a>
-            </div>
+
           </section>
         </div>
       )}
