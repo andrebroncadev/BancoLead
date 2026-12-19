@@ -1367,3 +1367,10 @@ html[data-theme="dark"] .sent-chip.fresh{background:#10331f;color:#7fd39a}
   .bottom-nav.is-ball .nav-pill { opacity:1 !important; }
   .content { padding-bottom:calc(112px + env(safe-area-inset-bottom,0px)) !important; }
 }
+
+
+/* Preferência de escala compartilhada com o BancoImob. */
+.ui-scale-setting{padding:8px 10px 12px;border-bottom:1px solid var(--theme-line);margin-bottom:5px}.ui-scale-setting>span{display:block;font-size:11px;font-weight:800;color:var(--theme-muted);margin:0 0 8px}.ui-scale-setting>div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}.ui-scale-setting button{min-width:0;padding:8px 4px;border:1px solid var(--theme-line);border-radius:9px;background:var(--theme-surface-2);color:var(--theme-text);font-size:11px;font-weight:700}.ui-scale-setting button.active{background:var(--theme-navy);border-color:var(--theme-navy);color:#fff}
+.match-cover{cursor:zoom-in}.match-cover:focus-visible{outline:3px solid var(--theme-navy);outline-offset:3px}
+.property-photo-backdrop{position:fixed;inset:0;z-index:120;background:rgba(8,12,18,.94);display:flex;align-items:center;justify-content:center;padding:18px}.property-photo-dialog{position:relative;width:min(1100px,100%);height:min(88dvh,850px);display:flex;align-items:center;justify-content:center}.property-photo-dialog img{display:block;max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain;border-radius:10px}.property-photo-close{position:absolute;top:8px;right:8px;z-index:2;width:44px;height:44px;border:1px solid #ffffff55;border-radius:50%;background:#15191fcc;color:#fff;font-size:27px;line-height:1}
+@media(max-width:700px){.property-photo-backdrop{padding:10px}.property-photo-dialog{height:84dvh}.property-photo-close{top:4px;right:4px}}
