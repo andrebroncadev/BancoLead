@@ -54,6 +54,26 @@ export async function POST(request: Request) {
     }
   }
 
+  // O BancoImob encaminha as assinaturas BL por este canal protegido
+  // porque a chave de serviço não fica duplicada no projeto BancoLead.
+  const forwardedSubscriptions = Array.isArray(body.subscriptions)
+    ? body.subscriptions.slice(0, 100).flatMap((item) => {
+        if (!item || typeof item !== "object") return [];
+        const row = item as Record<string, unknown>;
+        const endpoint = str(row.endpoint, 2048);
+        const p256dh = str(row.p256dh, 512);
+        const auth = str(row.auth, 512);
+        if (!endpoint?.startsWith("https://") || !p256dh || !auth) return [];
+        return [{
+          endpoint,
+          p256dh,
+          auth,
+          user_id: str(row.user_id, 64),
+          user_email: str(row.user_email, 160),
+        }];
+      })
+    : undefined;
+
   const result = await notifyLeadEvent({
     type,
     leadId,
@@ -63,6 +83,7 @@ export async function POST(request: Request) {
     title: str(body.title, 80) || undefined,
     body: str(body.body, 180) || undefined,
     url: str(body.url, 300) || undefined,
+    forwardedSubscriptions,
   });
   return NextResponse.json({ ok: true, sent: result.sent, ...(result.reason ? { reason: result.reason } : {}) });
 }
