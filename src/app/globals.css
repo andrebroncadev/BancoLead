@@ -1145,3 +1145,53 @@ html[data-theme="dark"] .sent-chip.fresh{background:#10331f;color:#7fd39a}
 @media(max-width:370px){
   .tenant-list.is-table{grid-template-columns:minmax(0,1fr)}
 }
+
+
+/* Mobile: escala de cards e navegação alinhada à referência visual do BancoImob. */
+@media(max-width:700px){
+  .tenant-list{grid-template-columns:minmax(0,1fr)!important;gap:12px!important}
+  .tenant-list.is-table{grid-template-columns:minmax(0,1fr)!important;gap:12px!important;border:0!important}
+  .tenant-list.is-table .swipe-wrap,
+  .tenant-list.is-list .swipe-wrap{width:100%;min-width:0;border:0;border-radius:18px;overflow:hidden}
+  .tenant-list.is-table .tenant-item,
+  .tenant-list.is-list .tenant-item{
+    display:grid;grid-template-columns:minmax(0,1fr) auto auto;
+    grid-template-areas:"select bot menu";
+    align-items:center;gap:12px;min-height:126px;height:auto;
+    padding:16px 14px;border:1px solid var(--theme-line);
+    border-radius:18px;background:var(--theme-surface)
+  }
+  .tenant-list.is-table .tenant-select,
+  .tenant-list.is-list .tenant-select{grid-area:select;align-items:flex-start;gap:12px;min-width:0}
+  .tenant-list.is-table .tenant-avatar,
+  .tenant-list.is-list .tenant-avatar{width:52px;height:52px;flex-basis:52px;font-size:20px}
+  .tenant-list.is-table .tenant-summary strong,
+  .tenant-list.is-list .tenant-summary strong{font-size:17px;line-height:1.35;white-space:normal;overflow-wrap:anywhere}
+  .tenant-list.is-table .tenant-summary small,
+  .tenant-list.is-list .tenant-summary small{font-size:14px;line-height:1.45;white-space:normal}
+  .tenant-list.is-table .tenant-badges,
+  .tenant-list.is-list .tenant-badges{gap:7px;margin-top:8px}
+  .tenant-list.is-table .sent-chip,
+  .tenant-list.is-list .sent-chip{min-height:38px;padding:6px 10px;font-size:12px;white-space:normal;text-align:left}
+  .tenant-list.is-table .owner-badge,.tenant-list.is-table .aviso-badge,
+  .tenant-list.is-list .owner-badge,.tenant-list.is-list .aviso-badge{font-size:11px;padding:5px 8px}
+  .tenant-list.is-table .tenant-bot-control,
+  .tenant-list.is-list .tenant-bot-control{grid-area:bot;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;min-width:58px;padding:0;border:0}
+  .tenant-list.is-table .bot-switch,
+  .tenant-list.is-list .bot-switch{transform:none;min-height:42px;padding:5px}
+  .tenant-list.is-table .tenant-bot-control small,
+  .tenant-list.is-list .tenant-bot-control small{font-size:10px;line-height:1.2;text-align:center}
+  .tenant-list.is-table .tenant-menu-wrap,
+  .tenant-list.is-list .tenant-menu-wrap{grid-area:menu;margin:0}
+  .tenant-list.is-table .tenant-menu-btn,
+  .tenant-list.is-list .tenant-menu-btn{width:46px;height:46px;font-size:23px}
+  .bottom-nav{
+    width:min(680px,calc(100% - 20px));height:94px;
+    padding:8px;border-radius:28px;bottom:calc(10px + env(safe-area-inset-bottom,0px))
+  }
+  .bottom-nav .nav{min-height:78px;gap:6px;font-size:13px;border-radius:20px}
+  .bottom-nav .nav>span:not(.user-mini){font-size:28px}
+  .nav-pill{top:8px;bottom:8px;border-radius:22px}
+  .bottom-nav.is-ball{width:68px;height:68px}
+  .content{padding-bottom:128px}
+}
