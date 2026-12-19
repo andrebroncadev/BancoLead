@@ -1096,10 +1096,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
         <input type="search" inputMode="search" enterKeyHint="search" autoComplete="off" aria-label="Buscar lead, telefone ou praia" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Buscar lead, telefone ou praia…"/>
         {query&&<button type="button" className="search-clear" aria-label="Limpar busca" onClick={()=>setQuery("")}>×</button>}
       </div>
-      {(()=>{const stale=tenants.filter(t=>!t.finished&&(()=>{const at=markedAt[t.id]||t.lastMessageSentAt;return !at||(nowTick-new Date(at).getTime())>48*3600000;})());
-        return stale.length>0&&view!=="finalizados"?<button type="button" className="notice stale-notice" onClick={()=>{setSortKey("mensagem");setSortDir(-1);}}>
-          ⏰ {stale.length} cliente{stale.length===1?"":"s"} sem mensagem marcada há mais de 2 dias — tocar para ver os mais esquecidos primeiro.
-        </button>:null;})()}
+
       
       <div className="mobile-view-toggle" role="group" aria-label="Visualização dos leads">
         <button type="button" className={mobileView==="table"?"active":""} aria-pressed={mobileView==="table"} onClick={()=>chooseMobileView("table")}>Tabela</button>
