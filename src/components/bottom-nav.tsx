@@ -16,9 +16,19 @@ import { PushToggle } from "@/components/push-toggle";
  */
 const THEME_KEY = "bronca-unified-theme";
 const UI_SCALE_KEY = "bronca-ui-scale";
-const UI_SCALE_VALUES = ["0.9", "1", "1.1"] as const;
-function isUiScale(value: string): value is typeof UI_SCALE_VALUES[number] { return (UI_SCALE_VALUES as readonly string[]).includes(value); }
-function applyUiScale(value: string) { const scale = isUiScale(value) ? value : "1"; document.documentElement.style.zoom = scale; try { localStorage.setItem(UI_SCALE_KEY, scale); } catch { /* preferência local indisponível */ } }
+const UI_SCALE_OPTIONS = [
+  { value: "0.7", label: "Muito pequeno" },
+  { value: "0.8", label: "Pequeno" },
+  { value: "0.9", label: "Médio" },
+  { value: "1", label: "Grande" },
+  { value: "1.1", label: "Muito grande" },
+] as const;
+function isUiScale(value: string): value is typeof UI_SCALE_OPTIONS[number]["value"] { return UI_SCALE_OPTIONS.some(option => option.value === value); }
+function applyUiScale(value: string) {
+  const scale = isUiScale(value) ? value : "0.9";
+  document.body.style.zoom = scale;
+  try { localStorage.setItem(UI_SCALE_KEY, scale); } catch { /* preferência local indisponível */ }
+}
 
 function applyTheme(theme: "light" | "dark") {
   document.documentElement.dataset.theme = theme;
@@ -102,13 +112,13 @@ export function BottomNav({ view, userEmail, userPhoto, accountId = "" }: { view
   const [theme, setTheme] = useState<"light" | "dark">("light");
   const [uiScale, setUiScale] = useState("1");
   useEffect(() => {
-    let saved = "1"; try { saved = localStorage.getItem(UI_SCALE_KEY) || "1"; } catch { /* padrão */ }
-    if (!isUiScale(saved)) saved = "1";
-    setUiScale(saved); document.documentElement.style.zoom = saved;
-    const sync = (event: StorageEvent) => { if (event.key === UI_SCALE_KEY && event.newValue) { const next = isUiScale(event.newValue) ? event.newValue : "1"; setUiScale(next); document.documentElement.style.zoom = next; } };
+    let saved = "0.9"; try { saved = localStorage.getItem(UI_SCALE_KEY) || "0.9"; } catch { /* padrão */ }
+    if (!isUiScale(saved)) saved = "0.9";
+    setUiScale(saved); document.body.style.zoom = saved;
+    const sync = (event: StorageEvent) => { if (event.key === UI_SCALE_KEY && event.newValue) { const next = isUiScale(event.newValue) ? event.newValue : "0.9"; setUiScale(next); document.body.style.zoom = next; } };
     window.addEventListener("storage", sync); return () => window.removeEventListener("storage", sync);
   }, []);
-  const chooseUiScale = (value: string) => { const next = isUiScale(value) ? value : "1"; setUiScale(next); applyUiScale(next); };
+  const chooseUiScale = (value: string) => { const next = isUiScale(value) ? value : "0.9"; setUiScale(next); applyUiScale(next); };
   /* Ilha pílula -> bolinha: sem toque NELA por ~5s, encolhe para uma
    * bolinha com o ícone da aba atual; tocar na bolinha abre a pílula.
    * Rolagem da página não reseta o timer (senão nunca encolhe) e menu de
@@ -308,7 +318,7 @@ export function BottomNav({ view, userEmail, userPhoto, accountId = "" }: { view
           {/* Ferramentas por último, lá embaixo perto do polegar — mesma ordem do BancoImob. */}
           <div className="tools-group" role="presentation">Conta e sistemas</div>
           <button type="button" onClick={e => toggleTheme(e.currentTarget)}><span className="icon-swap" key={theme} aria-hidden="true">{theme === "dark" ? "☀" : "☾"}</span>{theme === "dark" ? " Modo claro" : " Modo escuro"}</button>
-          <div className="ui-scale-setting"><span>Tamanho da interface</span><div role="group" aria-label="Tamanho da interface">{[["0.9","Pequeno"],["1","Padrão"],["1.1","Grande"]].map(([value,label]) => <button key={value} type="button" className={uiScale===value?"active":""} aria-pressed={uiScale===value} onClick={() => chooseUiScale(value)}>{label}</button>)}</div></div>
+          <div className="ui-scale-setting"><div className="ui-scale-heading"><span>Tamanho da interface</span><strong>{UI_SCALE_OPTIONS.find(option => option.value === uiScale)?.label || "Médio"}</strong></div><div className="ui-scale-slider-wrap"><input type="range" min="0" max="4" step="1" value={Math.max(0, UI_SCALE_OPTIONS.findIndex(option => option.value === uiScale))} aria-label="Tamanho da interface" onChange={event => chooseUiScale(UI_SCALE_OPTIONS[Number(event.currentTarget.value)]?.value || "0.9")} /><div className="ui-scale-dots" aria-hidden="true">{UI_SCALE_OPTIONS.map((option,index) => <span key={option.value} className={option.value === uiScale ? "active" : ""} />)}</div><div className="ui-scale-ends"><small>Menor</small><small>Maior</small></div></div></div>
           <PushToggle />
           <button type="button" onClick={() => { closeProfile(); setInfoOpen(true); }}>ⓘ Info</button>
           <div className="tools-group" role="presentation">Ferramentas</div>
