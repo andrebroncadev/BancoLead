@@ -43,7 +43,7 @@ import { countQualifiedFields, priceLabel, sortForConsultation } from "@/lib/con
 import { ANDRE_CORRETOR_ID, isAdminEmail, isTeamEmail, ownerLabelFromEmail, parseIaTreino } from "@/lib/equipe";
 import { ensureWorkspaceId } from "@/lib/workspace";
 
-type Lead = { id: string; name: string; phone: string | null; email: string | null; title: string | null; notes: string | null; source: string | null; created_at: string | null; created_by: string | null };
+type Lead = { id: string; name: string; phone: string | null; email: string | null; title: string | null; notes: string | null; source: string | null; created_at: string | null; created_by: string | null; ultima_mensagem_enviada_em: string | null };
 type WhatsappMessage = { role: string; message: string };
 type WhatsappInfo = {
   conversationKey: string | null; phone: string | null; atualizadoEm: string | null;
@@ -251,7 +251,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   }
 
   const [leadsResult, profilesResult] = await Promise.all([
-    fetchAllRows<Lead>((from, to) => supabase.from("bancolead_leads").select("id,name,phone,email,title,notes,source,created_at,created_by").order("created_at", { ascending: false }).order("id").range(from, to)),
+    fetchAllRows<Lead>((from, to) => supabase.from("bancolead_leads").select("id,name,phone,email,title,notes,source,created_at,created_by,ultima_mensagem_enviada_em").order("created_at", { ascending: false }).order("id").range(from, to)),
     fetchAllRows<Profile>((from, to) => supabase.from("lead_search_profiles").select("id,lead_id,modalidade,localizacoes,status,hospedes,data_checkin,data_checkout,orcamento_min,orcamento_max,dormitorios_min,suites_min,distancia_praia_max_m,comodidades,observacoes,regras,updated_at").eq("modalidade", "temporada").order("updated_at", { ascending: false }).order("id").range(from, to)),
   ]);
   const profilesError = profilesResult.error;
@@ -297,6 +297,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       aviso: parseAviso(profile?.regras),
       acessoVinculo: parseAcessoVinculo(profile?.regras),
       updatedAt: profile?.updated_at ?? null,
+      lastMessageSentAt: lead.ultima_mensagem_enviada_em ?? null,
       lastActivityAt,
       finished: profile?.status === "finalizado",
       qualifiedFields: countQualifiedFields({

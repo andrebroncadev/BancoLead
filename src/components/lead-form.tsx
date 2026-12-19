@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createLead } from "@/app/actions";
+import { BudgetInput, PeoplePicker } from "@/components/people-budget-inputs";
 
 export function LeadForm() {
   const router = useRouter();
@@ -10,6 +11,9 @@ export function LeadForm() {
   const [message, setMessage] = useState("");
   const [open, setOpen] = useState(false);
   const [closing, setClosing] = useState(false);
+  const [adultos, setAdultos] = useState(2);
+  const [criancas, setCriancas] = useState(0);
+  const [orcamento, setOrcamento] = useState("");
   const closeTimerRef = useRef<number | undefined>(undefined);
   const closeForm = () => {
     if (!open || closing) return;
@@ -59,8 +63,11 @@ export function LeadForm() {
       <div className="form-section-title"><span>02</span><div><strong>O que procura?</strong><small>Critérios para cruzar com os imóveis do BancoImob</small></div></div>
       <label className="field"><span>Praias / bairros de interesse</span><input name="localizacoes" placeholder="Juquehy, Barra do Sahy, Camburi"/></label>
       <div className="field-grid">
-        <label className="field"><span>Orçamento máximo (R$)</span><input name="orcamento_max" type="number" inputMode="decimal" min="0" placeholder="Ex.: 25000"/></label>
-        <label className="field"><span>Quantidade de hóspedes</span><input name="hospedes" type="number" inputMode="numeric" min="1" placeholder="Ex.: 8"/></label>
+        <label className="field"><span>Orçamento máximo</span><BudgetInput value={orcamento} onChange={setOrcamento}/><input type="hidden" name="orcamento_max" value={orcamento}/></label>
+        <div className="field"><span>Quantidade de pessoas</span>
+          <PeoplePicker adultos={adultos} criancas={criancas} onChange={(a,c)=>{setAdultos(a);setCriancas(c);}}/>
+          <input type="hidden" name="hospedes" value={adultos+criancas}/>
+        </div>
         <label className="field"><span>Dormitórios mínimos</span><input name="dormitorios_min" type="number" inputMode="numeric" min="0" placeholder="Qualquer"/></label>
         <label className="field"><span>Suítes mínimas</span><input name="suites_min" type="number" inputMode="numeric" min="0" placeholder="Qualquer"/></label>
         <label className="field"><span>Check-in</span><input name="data_checkin" type="date"/></label>

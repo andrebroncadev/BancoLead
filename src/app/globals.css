@@ -1031,3 +1031,54 @@ html[data-theme="dark"] .wa-briefing-modal h2{color:var(--theme-text)}
 .wa-briefing-note{margin:14px 0 0;color:var(--theme-muted);font-size:13px;line-height:1.45}
 .wa-briefing-open{width:100%;min-height:58px;margin-top:18px;font-size:16px;display:flex;align-items:center;justify-content:center;gap:8px}
 .wa-briefing-open .menu-ico{width:20px;height:20px}
+
+/* ===== Pedidos do Andre (19/12/2026): tela maior no celular,
+ * ordenação, última mensagem, wheel pickers ===== */
+.sort-bar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0 0 10px}
+.sort-label{font-size:12px;font-weight:800;color:var(--theme-muted,#7a857c)}
+.sort-chip{min-height:40px;padding:0 13px;border-radius:999px;border:1px solid var(--theme-line,#e3d8bf);
+  background:var(--theme-surface,#fff);color:var(--theme-text,#304c40);font-size:13px;font-weight:700;cursor:pointer}
+.sort-chip.active{background:#17345b;border-color:#17345b;color:#f7f3e9}
+html[data-theme="dark"] .sort-chip.active{background:#e8cf96;border-color:#e8cf96;color:#14243f}
+.sent-chip{display:inline-flex;align-items:center;min-height:32px;padding:2px 10px;border-radius:999px;
+  background:var(--theme-surface-2,#f2eee4);color:var(--theme-muted,#6b7a6e);font-size:12px;font-weight:750;cursor:pointer}
+.sent-chip.fresh{background:#d9f2e2;color:#146c36}
+html[data-theme="dark"] .sent-chip.fresh{background:#10331f;color:#7fd39a}
+.stale-notice{display:block;width:100%;text-align:left;cursor:pointer;font:inherit}
+.people-picker{display:grid;gap:6px}
+.people-wheels{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.wheel-picker{display:grid;gap:4px}
+.wheel-label,.field-label{font-size:12px;font-weight:800;color:var(--theme-muted,#7a857c)}
+.wheel-window{position:relative;border:1px solid var(--theme-line,#e3d8bf);border-radius:14px;overflow:hidden;
+  background:var(--theme-surface,#fff)}
+.wheel-center{position:absolute;left:8px;right:8px;top:44px;height:44px;border-radius:10px;
+  background:rgba(180,147,80,.16);border:1px solid rgba(180,147,80,.45);pointer-events:none}
+.wheel-scroll{height:132px;overflow-y:auto;scroll-snap-type:y mandatory;scrollbar-width:none;
+  -webkit-mask-image:linear-gradient(transparent,#000 30%,#000 70%,transparent);
+  mask-image:linear-gradient(transparent,#000 30%,#000 70%,transparent)}
+.wheel-scroll::-webkit-scrollbar{display:none}
+.wheel-item{display:block;width:100%;border:0;background:transparent;scroll-snap-align:center;
+  font-size:19px;font-weight:650;color:var(--theme-muted,#8b9890);cursor:pointer}
+.wheel-item.selected{font-size:23px;font-weight:850;color:var(--theme-text,#17345b)}
+.people-result{margin:0;font-size:15px;font-weight:800;color:var(--theme-text,#17345b);text-align:center}
+@media(max-width:700px){
+  .content{padding:16px 10px 10px}
+  .tenant-list-panel{padding:14px 10px}
+  .section-title h2{font-size:21px}
+  .toolbar input,.tenant-search input{font-size:16px;min-height:52px}
+  .tenant-list{gap:10px;max-height:none}
+  .tenant-item{padding:14px 10px;gap:10px;border-radius:15px}
+  .tenant-avatar{width:50px;height:50px;flex-basis:50px;font-size:19px}
+  .tenant-summary strong{font-size:16.5px;line-height:1.3}
+  .tenant-summary small{font-size:14px;line-height:1.45;margin-top:3px}
+  .tenant-badges{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
+  .owner-badge,.aviso-badge{font-size:12px;padding:5px 9px}
+  .sent-chip{min-height:38px;font-size:13px;padding:4px 12px}
+  .sort-chip{min-height:46px;font-size:13.5px;padding:0 14px}
+  .tenant-menu-btn{width:48px;height:48px;font-size:22px}
+  .bot-global-label{font-size:14px}
+  .lead-form-grid label,.lead-form-grid .field-label{font-size:14px}
+  .lead-form-grid input,.lead-form-grid textarea,.lead-form-grid select{font-size:16px;min-height:52px}
+  .tenant-form .field>span{font-size:14px}
+  .tenant-form input,.tenant-form textarea{font-size:16px;min-height:52px}
+}

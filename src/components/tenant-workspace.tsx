@@ -4,7 +4,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { haptic } from "@/components/elastic";
-import { getBotActive, getBotStatesVerified, setBotActive, setBotAll, setLeadFinished, updateLead, updateLeadCharacteristics } from "@/app/actions";
+import { getBotActive, getBotStatesVerified, markLastMessageSent, setBotActive, setBotAll, setLeadFinished, updateLead, updateLeadCharacteristics } from "@/app/actions";
+import { BudgetInput, PeoplePicker } from "@/components/people-budget-inputs";
 import { anuncioUrl, budgetLabel, formatDateBR, formatPeriodBR, relativeActivity, stripAnnouncementLink, whatsappUrl } from "@/lib/consulta";
 import { OFFLINE_QUEUE_EVENT, enqueueOfflineOp, getOfflineSnapshot, listOfflineOps, saveOfflineSnapshot, type OfflineOp } from "@/lib/offline";
 
@@ -27,6 +28,7 @@ type Tenant = {
   aviso?: { texto: string; imovel: string | null; em: string | null };
   acessoVinculo?: { acessos: number; imoveis: number };
   updatedAt: string | null;
+  lastMessageSentAt?: string | null;
   lastActivityAt: string | null; qualifiedFields: number; finished: boolean;
   ownerLabel?: string | null;
 };
@@ -329,7 +331,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
   };
   const [formKind,setFormKind]=useState<"edit"|"features"|null>(null);
   const [formTenantId,setFormTenantId]=useState("");
-  const [form,setForm]=useState<Record<string,string|boolean>>({});
+  const [form,setForm]=useState<Record<string,string|boolean|number>>({});
   const [modalOrigin,setModalOrigin]=useState({x:"50%",y:"100%"});
   const [pulseId,setPulseId]=useState("");
   const pulse=(id:string)=>{setPulseId(id);window.setTimeout(()=>setPulseId(cur=>cur===id?"":cur),420);};
@@ -414,6 +416,92 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
     };
   }
   const [query,setQuery]=useState("");
+  /* Ordenação igual gerenciador de arquivos (pedido do Andre): tocar
+   * numa opção ordena; tocar de novo na mesma inverte cima/baixo. */
+  type SortKey="atividade"|"periodo"|"pessoas"|"mensagem"|"qualificacao";
+  const [sortKey,setSortKey]=useState<SortKey>("atividade");
+  const [sortDir,setSortDir]=useState<1|-1>(1);
+  useEffect(()=>{
+    try{
+      const saved=JSON.parse(localStorage.getItem("bl-sort")||"null");
+      if(saved?.key)setSortKey(saved.key);
+      if(saved?.dir)setSortDir(saved.dir);
+    }catch{/* padrão */}
+  },[]);
+  const chooseSort=(key:SortKey)=>{
+    const dir=key===sortKey?(sortDir===1?-1:1):1;
+    setSortKey(key);setSortDir(dir as 1|-1);
+    try{localStorage.setItem("bl-sort",JSON.stringify({key,dir}));}catch{/* ok */}
+    haptic(6);
+  };
+  /* Última mensagem enviada: marcação local otimista por cima do
+   * servidor + relógio de 30s para o verde de 10min apagar sozinho. */
+  const [markedAt,setMarkedAt]=useState<Record<string,string>>({});
+  const [nowTick,setNowTick]=useState(()=>Date.now());
+  useEffect(()=>{
+    const t=window.setInterval(()=>setNowTick(Date.now()),30000);
+    return ()=>window.clearInterval(t);
+  },[]);
+  const lastSentOf=(tenant:Tenant)=>markedAt[tenant.id]||tenant.lastMessageSentAt||null;
+  async function markMessage(tenant:Tenant){
+    const at=new Date().toISOString();
+    setMarkedAt(prev=>({...prev,[tenant.id]:at}));haptic(10);
+    if(!navigator.onLine){setNotice(`Marcado: mensagem para ${tenant.name} agora (sem conexão — vale neste aparelho até sincronizar).`);return;}
+    try{
+      const r=await markLastMessageSent(tenant.id);
+      if(r.error){setError(r.error);return;}
+      if(r.at)setMarkedAt(prev=>({...prev,[tenant.id]:r.at as string}));
+      setNotice(`Marcado: última mensagem para ${tenant.name} agora.`);
+    }catch{setError("Não consegui marcar agora. Tente de novo.");}
+  }
+  const sentLabel=(tenant:Tenant)=>{
+    const at=lastSentOf(tenant);
+    if(!at)return null;
+    const mins=Math.floor((nowTick-new Date(at).getTime())/60000);
+    if(mins<1)return "mensagem agora";
+    if(mins<60)return `mensagem há ${mins}min`;
+    const hours=Math.floor(mins/60);
+    if(hours<24)return `mensagem há ${hours}h`;
+    const days=Math.floor(hours/24);
+    return `mensagem há ${days}d`;
+  };
+  /* Aviso de retorno: ficou muito tempo sem entrar no BL. */
+  const [visitNotice,setVisitNotice]=useState("");
+  useEffect(()=>{
+    if(!accountId)return;
+    try{
+      const key=`bl-last-visit-${accountId}`;
+      const last=Number(localStorage.getItem(key)||0);
+      const now=Date.now();
+      if(last&&now-last>24*3600000){
+        const days=Math.floor((now-last)/86400000);
+        setVisitNotice(`Você ficou ${days>=1?`${days} dia${days===1?"":"s"}`:"mais de um dia"} sem entrar no BancoLead. Confira quem está esperando resposta.`);
+      }
+      localStorage.setItem(key,String(now));
+    }catch{/* ok */}
+  },[accountId]);
+  /* Notificação do aparelho (1x/dia) se há cliente esquecido e a
+   * permissão já foi dada no sino de notificações. */
+  useEffect(()=>{
+    if(!accountId||typeof Notification==="undefined"||Notification.permission!=="granted")return;
+    const stale=tenants.filter(t=>!t.finished&&(()=>{const at=markedAt[t.id]||t.lastMessageSentAt;return !at||(Date.now()-new Date(at).getTime())>48*3600000;})());
+    if(!stale.length)return;
+    try{
+      const key=`bl-stale-notified-${accountId}`;
+      const today=new Date().toDateString();
+      if(localStorage.getItem(key)===today)return;
+      localStorage.setItem(key,today);
+      navigator.serviceWorker?.ready.then(reg=>reg.showNotification("BancoLead — clientes esperando",{
+        body:`${stale.length} cliente${stale.length===1?"":"s"} sem mensagem marcada há mais de 2 dias.`,
+        tag:"bl-stale",
+      })).catch(()=>undefined);
+    }catch{/* ok */}
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[accountId,tenants.length]);
+  const sentFresh=(tenant:Tenant)=>{
+    const at=lastSentOf(tenant);
+    return !!at&&(nowTick-new Date(at).getTime())<10*60000;
+  };
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
   const [notice,setNotice]=useState("");
@@ -488,13 +576,36 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
   useEffect(()=>{setHiddenIds(new Set());},[tenants]);
   const normalizedQuery=normalizeSearch(query.trim());
   const queryDigits=query.replace(/\D/g,"");
-  const visible=tenants.filter(t=>{
+  const visibleFiltered=tenants.filter(t=>{
     if(hiddenIds.has(t.id))return false;
     if(!normalizedQuery)return true;
     const haystack=normalizeSearch([t.name,t.phone,t.email,t.title,...t.locations].join(" "));
     if(haystack.includes(normalizedQuery))return true;
     return queryDigits.length>=3&&(t.phone||"").replace(/\D/g,"").includes(queryDigits);
   });
+  const visible=useMemo(()=>{
+    const guestsOf=(t:Tenant)=>t.guests ?? (t.whatsapp?.adultos!=null?t.whatsapp.adultos+(t.whatsapp.criancas||0):null);
+    const valueOf=(t:Tenant):number|null=>{
+      if(sortKey==="periodo")return t.checkin?new Date(t.checkin+"T12:00:00").getTime():null;
+      if(sortKey==="pessoas")return guestsOf(t);
+      if(sortKey==="mensagem"){const at=markedAt[t.id]||t.lastMessageSentAt;return at?new Date(at).getTime():null;}
+      if(sortKey==="qualificacao")return t.qualifiedFields;
+      return t.lastActivityAt?new Date(t.lastActivityAt).getTime():null;
+    };
+    /* Padrão de cada critério: período/pessoas do menor pro maior;
+     * mensagem/qualificação/atividade do maior pro menor (recente e
+     * mais qualificado primeiro). Inverter troca o sentido. Sem valor
+     * vai pro fim nos dois sentidos. */
+    const base=sortKey==="periodo"||sortKey==="pessoas"?1:-1;
+    return [...visibleFiltered].sort((a,b)=>{
+      const va=valueOf(a),vb=valueOf(b);
+      if(va==null&&vb==null)return a.name.localeCompare(b.name,"pt-BR");
+      if(va==null)return 1;
+      if(vb==null)return -1;
+      return (va-vb)*base*sortDir||a.name.localeCompare(b.name,"pt-BR");
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[visibleFiltered.map(t=>t.id).join(","),sortKey,sortDir,markedAt]);
   const isWhatsapp = selected?.source === "whatsapp" || selected?.whatsapp != null;
   const whatsapp = selected?.whatsapp;
   const conversationKey = whatsapp?.conversationKey || null;
@@ -714,6 +825,8 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
       name:tenant.name,phone:tenant.phone||"",email:tenant.email||"",notes:tenant.notes||"",
     }:{
       locations:tenant.locations.join(", "),guests:tenant.guests?.toString()||"",
+      adultos:tenant.whatsapp?.adultos??(tenant.guests?Math.max(1,tenant.guests-(tenant.whatsapp?.criancas||0)):1),
+      criancas:tenant.whatsapp?.criancas??0,
       checkin:tenant.checkin||"",checkout:tenant.checkout||"",
       budget:tenant.budget?.toString()||"",bedrooms:tenant.bedrooms?.toString()||"",
       suites:tenant.suites?.toString()||"",beachDistance:tenant.beachDistance?.toString()||"",
@@ -962,13 +1075,24 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
     <section className={`tenant-list-panel${showAlpha?" has-alpha":""}`}>
       <div className="section-title"><div><h2>{view==="finalizados"?"Pedidos finalizados":"Leads"}</h2></div>{isAdmin&&view!=="finalizados"&&<span className={`bot-global-control${pulseId==="global"?" ux-pulse":""}`}><span className="bot-global-label">{botGlobalBusy?"Salvando…":"Bot (todas)"}</span><BotSwitch large on={botAllOn} busy={botGlobalBusy} disabled={!botStatesLoaded||!botEligible.length} label={botAllOn?"Desligar o bot de todos os leads":"Ligar o bot para todos os leads"} onToggle={toggleBotGlobal}/></span>}</div>
       {view!=="finalizados"&&botStatesLoaded&&botOnCount>0&&<p className="bot-global-state">{botAllOn?`● Bot ligado para todos os leads elegíveis (${botEligible.length})`:`● Bot ligado em ${botOnCount} de ${botEligible.length} conversas`}</p>}
+      {visitNotice&&<div className="notice" role="status">👋 {visitNotice}</div>}
       {error&&!detailOpen&&!formKind&&<div className="notice error" role="alert" key={error}>{error}</div>}
       {notice&&!detailOpen&&<div className="notice notice-ok" role="status" key={notice}><span className="notice-check" aria-hidden="true">✓</span>{notice}</div>}
       <div className="toolbar tenant-search">
         <input type="search" inputMode="search" enterKeyHint="search" autoComplete="off" aria-label="Buscar lead, telefone ou praia" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Buscar lead, telefone ou praia…"/>
         {query&&<button type="button" className="search-clear" aria-label="Limpar busca" onClick={()=>setQuery("")}>×</button>}
       </div>
+      {(()=>{const stale=tenants.filter(t=>!t.finished&&(()=>{const at=markedAt[t.id]||t.lastMessageSentAt;return !at||(nowTick-new Date(at).getTime())>48*3600000;})());
+        return stale.length>0&&view!=="finalizados"?<button type="button" className="notice stale-notice" onClick={()=>{setSortKey("mensagem");setSortDir(-1);}}>
+          ⏰ {stale.length} cliente{stale.length===1?"":"s"} sem mensagem marcada há mais de 2 dias — tocar para ver os mais esquecidos primeiro.
+        </button>:null;})()}
       {query.trim()&&<p className="search-count" role="status">{visible.length===0?"Nenhum lead para essa busca":`${visible.length} de ${tenants.length-hiddenIds.size} lead${visible.length===1?"":"s"}`}</p>}
+      <div className="sort-bar" role="group" aria-label="Ordenar leads">
+        <span className="sort-label">Ordenar:</span>
+        {([["atividade","Atividade"],["periodo","Período"],["pessoas","Pessoas"],["mensagem","Última mensagem"],["qualificacao","Qualificação"]] as [SortKey,string][]).map(([key,label])=>
+          <button key={key} type="button" className={`sort-chip${sortKey===key?" active":""}`} aria-pressed={sortKey===key}
+            onClick={()=>chooseSort(key)}>{label}{sortKey===key?(sortDir===1?" ↑":" ↓"):""}</button>)}
+      </div>
       <div className="tenant-list">
         {visible.slice(0,renderCount).map(tenant=>{
           const wa=whatsappUrl(tenant.phone||tenant.whatsapp?.phone);
@@ -983,7 +1107,16 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
             {...swipeHandlers(tenant,wa)}>
           <button className="tenant-select" type="button" onClick={(e)=>{if(suppressClickRef.current)return;if(swipeOpen?.id===tenant.id){setSwipeOpen(null);return;}selectTenant(tenant.id,e.currentTarget.closest("article"));}}>
             <span className="tenant-avatar">{tenant.name.trim().slice(0,1).toUpperCase()}</span>
-            <span className="tenant-summary"><strong><Highlight text={tenant.name} query={query}/>{tenant.whatsapp && tenant.whatsapp.nomeConfirmado === false ? " · nome não confirmado" : ""}{activity?` · ${activity}`:""}</strong><small><Highlight text={tenantSummaryLine(tenant)} query={query}/></small>{(tenant.ownerLabel||tenant.aviso)&&<span className="tenant-badges">{tenant.ownerLabel&&<span className="owner-badge">Cliente {tenant.ownerLabel}</span>}{tenant.aviso&&<span className="aviso-badge">⚑ Qualificado{tenant.aviso.imovel?` · ${tenant.aviso.imovel}`:""}</span>}</span>}</span>
+            <span className="tenant-summary"><strong><Highlight text={tenant.name} query={query}/>{tenant.whatsapp && tenant.whatsapp.nomeConfirmado === false ? " · nome não confirmado" : ""}{activity?` · ${activity}`:""}</strong><small><Highlight text={tenantSummaryLine(tenant)} query={query}/></small><span className="tenant-badges">
+              <span role="button" tabIndex={0} className={`sent-chip${sentFresh(tenant)?" fresh":""}`}
+                aria-label={`Marcar mensagem enviada agora para ${tenant.name}`}
+                onClick={(e)=>{e.stopPropagation();markMessage(tenant);}}
+                onKeyDown={(e)=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();markMessage(tenant);}}}>
+                {sentLabel(tenant)?`✆ ${sentLabel(tenant)}`:"✆ Marcar mensagem"}
+              </span>
+              {tenant.ownerLabel&&<span className="owner-badge">Cliente {tenant.ownerLabel}</span>}
+              {tenant.aviso&&<span className="aviso-badge">⚑ Qualificado{tenant.aviso?.imovel?` · ${tenant.aviso.imovel}`:""}</span>}
+            </span></span>
           </button>
           <span className={`tenant-bot-control${pulseId===tenant.id?" ux-pulse":""}`}>
             <BotSwitch on={!!botState[tenant.id]} busy={botBusyId===tenant.id||!botStatesLoaded}
@@ -1018,6 +1151,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
       <button type="button" className={`menu-scrim tenant-menu-scrim${menuClosing?" closing":""}`} aria-label="Fechar menu" onClick={closeMenu}/>
       <span className={`tenant-menu tenant-menu-fixed${menuPos.up?" up":""}${menuClosing?" closing":""}`} role="menu" aria-label={`Opções de ${tenant.name}`}
         style={{left:menuPos.left,top:menuPos.top,bottom:menuPos.bottom,maxHeight:menuPos.maxHeight,transformOrigin:`${menuPos.ox}px ${menuPos.oy}`}}>
+        <button type="button" onClick={()=>{closeMenu();markMessage(tenant);}}><IconWhatsApp/>Marcar mensagem enviada agora</button>
         <button type="button" onClick={()=>openForm("edit",tenant)}><IconPencil/>Editar o lead</button>
         {wa&&<button type="button" role="menuitem" onClick={()=>openWaBriefing(tenant)}><IconWhatsApp/>Conversar no WhatsApp</button>}
         {tenant.profileId&&<button type="button" disabled={busy} onClick={()=>{closeMenu();match(tenant.profileId);}}><IconSparkles/>Atualizar recomendações</button>}
@@ -1141,8 +1275,11 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
           <label className="wide">Observações<textarea rows={3} value={String(form.notes??"")} onChange={e=>setForm({...form,notes:e.target.value})}/></label>
         </div>:<div className="lead-form-grid">
           <label className="wide">Praias / localização (separadas por vírgula)<input value={String(form.locations??"")} onChange={e=>setForm({...form,locations:e.target.value})} placeholder="Juquehy, Barra do Una"/></label>
-          <label>Hóspedes<input inputMode="numeric" value={String(form.guests??"")} onChange={e=>setForm({...form,guests:e.target.value})}/></label>
-          <label>Orçamento total (R$)<input inputMode="decimal" value={String(form.budget??"")} onChange={e=>setForm({...form,budget:e.target.value})}/></label>
+          <div className="wide people-field"><span className="field-label">Quantidade de pessoas</span>
+            <PeoplePicker adultos={Number(form.adultos??1)||1} criancas={Number(form.criancas??0)||0}
+              onChange={(adultos,criancas)=>setForm({...form,adultos,criancas,guests:String(adultos+criancas)})}/>
+          </div>
+          <label>Orçamento total<BudgetInput value={String(form.budget??"")} onChange={v=>setForm({...form,budget:v})}/></label>
           <label>Check-in<input type="date" value={String(form.checkin??"")} onChange={e=>setForm({...form,checkin:e.target.value})}/></label>
           <label>Check-out<input type="date" value={String(form.checkout??"")} onChange={e=>setForm({...form,checkout:e.target.value})}/></label>
           <label>Dormitórios (mín.)<input inputMode="numeric" value={String(form.bedrooms??"")} onChange={e=>setForm({...form,bedrooms:e.target.value})}/></label>

@@ -278,6 +278,30 @@ export async function updateLead(
   return { success: true };
 }
 
+/** Marca "mandei mensagem agora" para o lead (botão no cartão do BL).
+ * Grava o instante; o cartão fica verde por 10 minutos. */
+export async function markLastMessageSent(
+  leadId: string,
+): Promise<{ success?: boolean; error?: string; at?: string }> {
+  const supabase = await createSupabaseServerClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return { error: "Sua sessão expirou. Entre novamente." };
+  if (!leadId) return { error: "Lead não informado." };
+  const { lead, error: accessError } = await leadAccess(supabase, user, leadId);
+  if (!lead) return { error: accessError };
+  const at = new Date().toISOString();
+  const { data, error } = await supabase
+    .from("bancolead_leads")
+    .update({ ultima_mensagem_enviada_em: at })
+    .eq("id", leadId)
+    .eq("workspace_id", lead.workspace_id)
+    .select("id")
+    .single();
+  if (error || !data) return { error: "Não foi possível marcar a mensagem. Tente de novo." };
+  revalidatePath("/");
+  return { success: true, at };
+}
+
 /** Adiciona/edita características da busca (menu ⋯ → Adicionar características). */
 export async function updateLeadCharacteristics(
   profileId: string,
