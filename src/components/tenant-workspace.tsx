@@ -418,11 +418,11 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
     };
   }
   const [query,setQuery]=useState("");
-  const [mobileView,setMobileView]=useState<"list"|"table">("list");
+  const [mobileView,setMobileView]=useState<"list"|"grid">("list");
   useEffect(()=>{
-    try{const saved=localStorage.getItem("bl-mobile-view");if(saved==="table"||saved==="list")setMobileView(saved);}catch{/* padrão */}
+    try{const saved=localStorage.getItem("bl-mobile-view");if(saved==="grid"||saved==="table"||saved==="list")setMobileView(saved==="table"?"grid":saved);}catch{/* padrão */}
   },[]);
-  const chooseMobileView=(mode:"list"|"table")=>{
+  const chooseMobileView=(mode:"list"|"grid")=>{
     setMobileView(mode);
     try{localStorage.setItem("bl-mobile-view",mode);}catch{/* ok */}
     haptic(5);
@@ -1101,7 +1101,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
 
       
       <div className="mobile-view-toggle" role="group" aria-label="Visualização dos leads">
-        <button type="button" className={mobileView==="table"?"active":""} aria-pressed={mobileView==="table"} onClick={()=>chooseMobileView("table")}>Tabela</button>
+        <button type="button" className={mobileView==="grid"?"active":""} aria-pressed={mobileView==="grid"} onClick={()=>chooseMobileView("grid")}>Grade</button>
         <button type="button" className={mobileView==="list"?"active":""} aria-pressed={mobileView==="list"} onClick={()=>chooseMobileView("list")}>Lista</button>
       </div>
       <div className="sort-bar" role="group" aria-label="Ordenar leads">
@@ -1110,7 +1110,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
           <button key={key} type="button" className={`sort-chip${sortKey===key?" active":""}`} aria-pressed={sortKey===key}
             onClick={()=>chooseSort(key)}>{label}{sortKey===key?(sortDir===1?" ↑":" ↓"):""}</button>)}
       </div>
-      <div className={`tenant-list ${mobileView==="table"?"is-table":"is-list"}`}>
+      <div className={`tenant-list ${mobileView==="grid"?"is-grid":"is-list"}`}>
         {visible.slice(0,renderCount).map(tenant=>{
           const wa=whatsappUrl(tenant.phone||tenant.whatsapp?.phone);
           const activity=relativeActivity(tenant.lastActivityAt);
