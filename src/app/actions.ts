@@ -282,6 +282,7 @@ export async function updateLead(
  * Grava o instante; o cartão fica verde por 10 minutos. */
 export async function markLastMessageSent(
   leadId: string,
+  revoke = false,
 ): Promise<{ success?: boolean; error?: string; at?: string }> {
   const supabase = await createSupabaseServerClient();
   const { data: { user } } = await supabase.auth.getUser();
@@ -292,14 +293,14 @@ export async function markLastMessageSent(
   const at = new Date().toISOString();
   const { data, error } = await supabase
     .from("bancolead_leads")
-    .update({ ultima_mensagem_enviada_em: at })
+    .update({ ultima_mensagem_enviada_em: revoke ? null : at })
     .eq("id", leadId)
     .eq("workspace_id", lead.workspace_id)
     .select("id")
     .single();
-  if (error || !data) return { error: "Não foi possível marcar a mensagem. Tente de novo." };
+  if (error || !data) return { error: "Não foi possível atualizar a marcação. Tente de novo." };
   revalidatePath("/");
-  return { success: true, at };
+  return { success: true, ...(revoke ? {} : { at }) };
 }
 
 /** Adiciona/edita características da busca (menu ⋯ → Adicionar características). */
