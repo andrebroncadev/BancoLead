@@ -1367,8 +1367,3 @@ html[data-theme="dark"] .sent-chip.fresh{background:#10331f;color:#7fd39a}
   .bottom-nav.is-ball .nav-pill { opacity:1 !important; }
   .content { padding-bottom:calc(112px + env(safe-area-inset-bottom,0px)) !important; }
 }
-
-@media (min-width: 701px) {
-  .content { max-width:1400px; margin:0 auto; padding:32px; }
-  .tenant-list { grid-template-columns:minmax(0,1fr) !important; }
-}
