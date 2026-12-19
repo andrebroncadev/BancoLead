@@ -38,7 +38,7 @@ async function registration(): Promise<ServiceWorkerRegistration | null> {
   return navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => null);
 }
 
-async function saveOnServer(sub: PushSubscription): Promise<{ ok: boolean; error?: string }> {
+async function saveOnServer(sub: PushSubscription): Promise<{ ok: boolean; error?: string; created?: boolean }> {
   const json = sub.toJSON();
   const response = await fetch("/api/push/subscribe", {
     method: "POST",
@@ -46,8 +46,8 @@ async function saveOnServer(sub: PushSubscription): Promise<{ ok: boolean; error
     body: JSON.stringify({ endpoint: json.endpoint, keys: json.keys }),
   }).catch(() => null);
   if (!response) return { ok: false, error: "sem_conexao" };
-  const data = (await response.json().catch(() => ({}))) as { ok?: boolean; error?: string };
-  return { ok: response.ok && data.ok === true, error: data.error };
+  const data = (await response.json().catch(() => ({}))) as { ok?: boolean; error?: string; created?: boolean };
+  return { ok: response.ok && data.ok === true, error: data.error, created: data.created === true };
 }
 
 export function PushToggle() {
