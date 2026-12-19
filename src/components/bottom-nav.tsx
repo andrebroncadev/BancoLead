@@ -113,7 +113,8 @@ export function BottomNav({ view, userEmail, userPhoto, accountId = "" }: { view
   const [uiScale, setUiScale] = useState("0.8");
   useEffect(() => {
     let saved = "0.8"; try { saved = localStorage.getItem(UI_SCALE_KEY) || "0.8"; } catch { /* padrão */ }
-    if (saved === "1.1") saved = "1";\n    if (!isUiScale(saved)) saved = "0.8";
+    if (saved === "1.1") saved = "1";
+    if (!isUiScale(saved)) saved = "0.8";
     setUiScale(saved); document.body.style.zoom = saved;
     const sync = (event: StorageEvent) => { if (event.key === UI_SCALE_KEY && event.newValue) { const next = event.newValue === "1.1" ? "1" : isUiScale(event.newValue) ? event.newValue : "0.8"; setUiScale(next); document.body.style.zoom = next; } };
     window.addEventListener("storage", sync); return () => window.removeEventListener("storage", sync);
