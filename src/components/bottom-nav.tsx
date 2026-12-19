@@ -315,13 +315,11 @@ export function BottomNav({ view, userEmail, userPhoto, accountId = "" }: { view
       {menuOpen && (
         <div className={`profile-menu${menuClosing ? " closing" : ""}`} role="menu">
           <div className="profile-menu-head">{userPhoto?<img className="profile-menu-photo" src={userPhoto} alt="" loading="lazy" decoding="async"/>:null}<div className="profile-menu-email">{userEmail}</div></div>
-          {/* Ferramentas por último, lá embaixo perto do polegar — mesma ordem do BancoImob. */}
           <div className="tools-group" role="presentation">Conta e sistemas</div>
           <button type="button" onClick={e => toggleTheme(e.currentTarget)}><span className="icon-swap" key={theme} aria-hidden="true">{theme === "dark" ? "☀" : "☾"}</span>{theme === "dark" ? " Modo claro" : " Modo escuro"}</button>
           <div className="ui-scale-setting"><div className="ui-scale-heading"><span>Tamanho da interface</span><strong>{UI_SCALE_OPTIONS.find(option => option.value === uiScale)?.label || "Médio"}</strong></div><div className="ui-scale-slider-wrap"><input type="range" min="0" max="4" step="1" value={Math.max(0, UI_SCALE_OPTIONS.findIndex(option => option.value === uiScale))} aria-label="Tamanho da interface" onChange={event => chooseUiScale(UI_SCALE_OPTIONS[Number(event.currentTarget.value)]?.value || "0.9")} /><div className="ui-scale-dots" aria-hidden="true">{UI_SCALE_OPTIONS.map((option,index) => <span key={option.value} className={option.value === uiScale ? "active" : ""} />)}</div><div className="ui-scale-ends"><small>Menor</small><small>Maior</small></div></div></div>
           <PushToggle />
           <button type="button" onClick={() => { closeProfile(); setInfoOpen(true); }}>ⓘ Info</button>
-          <div className="tools-group" role="presentation">Ferramentas</div>
           <BancoImobSsoLink>≈ BancoImob ↗</BancoImobSsoLink>
           <a href="https://contrato-generator-bronca.vercel.app/" target="_blank" rel="noreferrer">✎ Contratos (CG) ↗</a>
         </div>
