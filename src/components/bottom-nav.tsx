@@ -306,9 +306,8 @@ export function BottomNav({ view, userEmail, userPhoto, accountId = "" }: { view
         <div className={`profile-menu${menuClosing ? " closing" : ""}`} role="menu">
           <div className="profile-menu-head">{userPhoto?<img className="profile-menu-photo" src={userPhoto} alt="" loading="lazy" decoding="async"/>:null}<div className="profile-menu-email">{userEmail}</div></div>
           {/* Ferramentas por último, lá embaixo perto do polegar — mesma ordem do BancoImob. */}
-          <div className="tools-group" role="presentation">Conta</div>
-          <button type="button" onClick={e => toggleTheme(e.currentTarget)}><span className="icon-swap" key={theme} aria-hidden="true">{theme === "dark" ? "☀" : "☾"}</span>{theme === "dark" ? " Modo claro" : " Modo escuro"}</button>
           <div className="tools-group" role="presentation">Conta e sistemas</div>
+          <button type="button" onClick={e => toggleTheme(e.currentTarget)}><span className="icon-swap" key={theme} aria-hidden="true">{theme === "dark" ? "☀" : "☾"}</span>{theme === "dark" ? " Modo claro" : " Modo escuro"}</button>
           <div className="ui-scale-setting"><span>Tamanho da interface</span><div role="group" aria-label="Tamanho da interface">{[["0.9","Pequeno"],["1","Padrão"],["1.1","Grande"]].map(([value,label]) => <button key={value} type="button" className={uiScale===value?"active":""} aria-pressed={uiScale===value} onClick={() => chooseUiScale(value)}>{label}</button>)}</div></div>
           <PushToggle />
           <button type="button" onClick={() => { closeProfile(); setInfoOpen(true); }}>ⓘ Info</button>
