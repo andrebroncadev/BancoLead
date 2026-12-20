@@ -1582,3 +1582,9 @@ html[data-theme="dark"] .sent-chip.fresh{background:#10331f;color:#7fd39a}
     box-shadow:none;
   }
 }
+
+
+/* Retrato genérico por classificação simples do primeiro nome. */
+.tenant-avatar-photo{display:block;overflow:hidden;border-radius:50%;flex:0 0 34px;width:34px;height:34px;background:var(--theme-surface-2);border:1px solid var(--theme-line)}
+.tenant-avatar-photo.is-female{background:#eadbd6}
+.tenant-avatar-photo.is-male{background:#d9e3e9}
