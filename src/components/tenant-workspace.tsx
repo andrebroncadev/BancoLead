@@ -854,44 +854,43 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
     if(!panel)return;
     const handle=panel.querySelector<HTMLElement>(".lead-modal-drag-handle");
     if(!handle)return;
-    let gesture:{y:number;x:number;dy:number;active:boolean;pointerId:number}|null=null;
+    let gesture:{y:number;x:number;dy:number;active:boolean}|null=null;
     const restore=()=>{
       panel.style.transition="translate .18s ease-out";
       panel.style.translate="0 0";
       window.setTimeout(()=>{if(panel.isConnected)panel.style.transition="";},200);
     };
-    const onStart=(e:PointerEvent)=>{
-      if(e.pointerType==="mouse"||!e.isPrimary||panel.scrollTop>2)return;
-      gesture={y:e.clientY,x:e.clientX,dy:0,active:false,pointerId:e.pointerId};
-      try{handle.setPointerCapture(e.pointerId);}catch{}
+    const onStart=(e:TouchEvent)=>{
+      if(e.touches.length!==1||panel.scrollTop>2)return;
+      const touch=e.touches[0];
+      gesture={y:touch.clientY,x:touch.clientX,dy:0,active:false};
     };
-    const onMove=(e:PointerEvent)=>{
-      if(!gesture)return;
-      const dy=e.clientY-gesture.y,dx=e.clientX-gesture.x;
-      if(dy<0||Math.abs(dx)>Math.max(14,dy*.75))return;
-      if(dy>5){gesture.active=true;gesture.dy=dy;panel.style.transition="none";panel.style.translate=`0 ${Math.min(dy,180)}px`;}
+    const onMove=(e:TouchEvent)=>{
+      if(!gesture||e.touches.length!==1)return;
+      const touch=e.touches[0],dy=touch.clientY-gesture.y,dx=touch.clientX-gesture.x;
+      if(dy<0||Math.abs(dx)>Math.max(12,dy*.65))return;
+      if(dy>4){gesture.active=true;gesture.dy=dy;e.preventDefault();panel.style.transition="none";panel.style.translate=`0 ${Math.min(dy,220)}px`;}
     };
-    const onEnd=(e:PointerEvent,shouldClose:boolean)=>{
+    const onEnd=(shouldClose:boolean)=>{
       if(!gesture)return;
       const g=gesture;gesture=null;restore();
-      if(shouldClose&&g.active&&(g.dy>64||g.dy>36)){
+      if(shouldClose&&g.active&&g.dy>48){
         if(panel.classList.contains("lead-form-modal"))closeForm();
         else if(panel.classList.contains("tenant-detail-panel"))closeDetail();
         else if(panel.classList.contains("wa-briefing-modal"))setWaBriefingId(null);
       }
-      try{if(handle.hasPointerCapture(g.pointerId))handle.releasePointerCapture(g.pointerId);}catch{}
     };
-    const onUp=(e:PointerEvent)=>onEnd(e,true);
-    const onCancel=(e:PointerEvent)=>onEnd(e,false);
-    handle.addEventListener("pointerdown",onStart);
-    handle.addEventListener("pointermove",onMove);
-    handle.addEventListener("pointerup",onUp);
-    handle.addEventListener("pointercancel",onCancel);
+    const onTouchEnd=()=>onEnd(true);
+    const onTouchCancel=()=>onEnd(false);
+    handle.addEventListener("touchstart",onStart,{passive:true});
+    handle.addEventListener("touchmove",onMove,{passive:false});
+    handle.addEventListener("touchend",onTouchEnd,{passive:true});
+    handle.addEventListener("touchcancel",onTouchCancel,{passive:true});
     return ()=>{
-      handle.removeEventListener("pointerdown",onStart);
-      handle.removeEventListener("pointermove",onMove);
-      handle.removeEventListener("pointerup",onUp);
-      handle.removeEventListener("pointercancel",onCancel);
+      handle.removeEventListener("touchstart",onStart);
+      handle.removeEventListener("touchmove",onMove);
+      handle.removeEventListener("touchend",onTouchEnd);
+      handle.removeEventListener("touchcancel",onTouchCancel);
       panel.style.translate="";
       panel.style.transition="";
     };
