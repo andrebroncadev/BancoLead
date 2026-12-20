@@ -881,13 +881,17 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
       }
       try{if(handle.hasPointerCapture(g.pointerId))handle.releasePointerCapture(g.pointerId);}catch{}
     };
+    const onUp=(e:PointerEvent)=>onEnd(e,true);
+    const onCancel=(e:PointerEvent)=>onEnd(e,false);
     handle.addEventListener("pointerdown",onStart);
     handle.addEventListener("pointermove",onMove);
-    handle.addEventListener("pointerup",e=>onEnd(e,true));
-    handle.addEventListener("pointercancel",e=>onEnd(e,false));
+    handle.addEventListener("pointerup",onUp);
+    handle.addEventListener("pointercancel",onCancel);
     return ()=>{
       handle.removeEventListener("pointerdown",onStart);
       handle.removeEventListener("pointermove",onMove);
+      handle.removeEventListener("pointerup",onUp);
+      handle.removeEventListener("pointercancel",onCancel);
       panel.style.translate="";
       panel.style.transition="";
     };
