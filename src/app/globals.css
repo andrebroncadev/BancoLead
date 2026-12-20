@@ -1565,3 +1565,20 @@ html[data-theme="dark"] .sent-chip.fresh{background:#10331f;color:#7fd39a}
   .tenant-list.is-grid{grid-template-columns:minmax(0,1fr)!important}
   .tenant-list.is-grid .tenant-item{min-height:160px!important}
 }
+
+
+/* Refinamento visual compartilhado — mobile: mais respiro, menos sombra. */
+@media (max-width:700px){
+  .tenant-workspace{gap:18px}
+  .tenant-list-panel,.tenant-detail-panel{padding:15px}
+  .tenant-list{gap:9px}
+  .metrics{gap:10px}
+  .tenant-form,.blcal-panel,.info-modal,.terms-modal{box-shadow:none}
+  .info-backdrop,.terms-backdrop{align-items:flex-end;padding:0}
+  .info-modal,.terms-modal{
+    width:100%;max-width:none;max-height:92dvh;overflow:auto;
+    border-radius:18px 18px 0 0;
+    padding:18px 16px calc(18px + env(safe-area-inset-bottom,0px));
+    box-shadow:none;
+  }
+}
