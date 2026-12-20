@@ -844,6 +844,60 @@ function TenantWorkspace({ tenants: serverTenants, initialRecommendations, view 
     return ()=>window.removeEventListener("keydown",onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   },[detailOpen,formKind,detailClosing,formClosing]);
+
+  /* Fechar os bottom sheets com um arrasto para baixo iniciado no topo.
+   * Se o conteúdo interno estiver rolado, o gesto continua sendo rolagem,
+   * não fechamento. O mesmo comportamento vale para resumo, edição,
+   * características e briefing do WhatsApp. */
+  useEffect(()=>{
+    if(!detailOpen&&!formKind&&!waBriefingId)return;
+    const panels=[...document.querySelectorAll<HTMLElement>(".lead-modal")];
+    const panel=panels[panels.length-1];
+    if(!panel)return;
+    let gesture:{y:number;x:number;time:number;dy:number;active:boolean}|null=null;
+    const onStart=(e:TouchEvent)=>{
+      if(e.touches.length!==1)return;
+      const target=e.target as HTMLElement;
+      if(target.closest("input,textarea,select,button,a,[contenteditable='true']"))return;
+      const rect=panel.getBoundingClientRect(),touch=e.touches[0];
+      if(touch.clientY-rect.top>84||panel.scrollTop>2)return;
+      let el=target;
+      while(el&&el!==panel){
+        const style=window.getComputedStyle(el);
+        if(/auto|scroll/.test(style.overflowY)&&el.scrollHeight>el.clientHeight+2&&el.scrollTop>2)return;
+        el=el.parentElement as HTMLElement;
+      }
+      gesture={y:touch.clientY,x:touch.clientX,time:Date.now(),dy:0,active:false};
+    };
+    const onMove=(e:TouchEvent)=>{
+      if(!gesture||e.touches.length!==1)return;
+      const touch=e.touches[0],dy=touch.clientY-gesture.y,dx=touch.clientX-gesture.x;
+      if(dy<0||Math.abs(dx)>Math.max(18,dy*.8))return;
+      if(dy>10){gesture.active=true;gesture.dy=dy;e.preventDefault();panel.style.transition="none";panel.style.translate=`0 ${Math.min(dy,180)}px`;}
+    };
+    const onEnd=()=>{
+      if(!gesture)return;
+      const g=gesture;gesture=null;
+      panel.style.transition="translate .18s ease-out";panel.style.translate="0 0";
+      window.setTimeout(()=>{if(panel.isConnected)panel.style.transition="";},200);
+      if(!g.active||!(g.dy>88||(g.dy>38&&Date.now()-g.time<180)))return;
+      if(panel.classList.contains("lead-form-modal"))closeForm();
+      else if(panel.classList.contains("tenant-detail-panel"))closeDetail();
+      else if(panel.classList.contains("wa-briefing-modal"))setWaBriefingId(null);
+    };
+    panel.addEventListener("touchstart",onStart,{passive:true});
+    panel.addEventListener("touchmove",onMove,{passive:false});
+    panel.addEventListener("touchend",onEnd,{passive:true});
+    panel.addEventListener("touchcancel",onEnd,{passive:true});
+    return ()=>{
+      panel.removeEventListener("touchstart",onStart);
+      panel.removeEventListener("touchmove",onMove);
+      panel.removeEventListener("touchend",onEnd);
+      panel.removeEventListener("touchcancel",onEnd);
+      panel.style.translate="";
+      panel.style.transition="";
+    };
+  },[detailOpen,formKind,waBriefingId,detailClosing,formClosing]);
   useEffect(()=>{
     if(!menuId)return;
     const onKey=(e:KeyboardEvent)=>{if(e.key==="Escape")closeMenu();};
