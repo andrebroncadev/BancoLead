@@ -153,7 +153,25 @@ function Highlight({ text, query }: { text: string; query: string }) {
   return <>{text.slice(0, idx)}<mark className="search-mark">{text.slice(idx, idx + q.length)}</mark>{text.slice(idx + q.length)}</>;
 }
 
-export function TenantWorkspace({ tenants: serverTenants, initialRecommendations, view = "leads", isAdmin = false, accountId = "", initialLeadId = "" }: { tenants: Tenant[]; initialRecommendations: Recommendation[]; view?: "leads" | "finalizados"; isAdmin?: boolean; accountId?: string; initialLeadId?: string }) {
+export 
+const FEMALE_NAMES = new Set("ana andrea beatriz bianca bruna camila carolina clara eduarda elisa fernanda gabriela isabela juliana laura leticia luana luciana luiza mariana mayara milena paula renata sabrina sofia tatiana vanessa yasmin".split(" "));
+const MALE_NAMES = new Set("andre antonio arthur bruno caio daniel davi diego eduardo felipe gabriel gustavo henrique joao jose lucas luiz marcelo mateus miguel murilo pedro rafael ricardo rodrigo thiago victor vinicius".split(" "));
+function tenantGender(name: string): "female" | "male" {
+  const first = (name || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().split(/\s+/)[0]?.toLowerCase() || "";
+  if (FEMALE_NAMES.has(first)) return "female";
+  if (MALE_NAMES.has(first)) return "male";
+  return first.endsWith("a") ? "female" : "male";
+}
+function TenantPortrait({ name }: { name: string }) {
+  const female = tenantGender(name) === "female";
+  return <svg className={`tenant-avatar tenant-avatar-photo ${female ? "is-female" : "is-male"}`} viewBox="0 0 48 48" role="img" aria-label={female ? "Avatar feminino ilustrativo" : "Avatar masculino ilustrativo"}>
+    <circle cx="24" cy="24" r="24" fill={female ? "#eadbd6" : "#d9e3e9"}/>
+    <path d={female ? "M8 46c1-10 7-15 16-15s15 5 16 15" : "M8 46c1-10 7-15 16-15s15 5 16 15"} fill={female ? "#9d6c72" : "#526f86"}/>
+    {female ? <><path d="M12 24c-2-13 4-20 12-20s14 7 12 20l-2 10H14z" fill="#49352f"/><ellipse cx="24" cy="22" rx="10" ry="12" fill="#dcae91"/><path d="M14 19c0-10 5-14 11-14 7 0 11 5 11 13-4-1-7-4-9-7-3 4-7 7-13 8" fill="#49352f"/><path d="M19 24h1m8 0h1" stroke="#49352f" strokeWidth="1.8" strokeLinecap="round"/><path d="M21 29q3 2 6 0" fill="none" stroke="#9a5d5b" strokeWidth="1.3" strokeLinecap="round"/></> : <><path d="M13 19c0-9 4-14 11-14s11 5 11 14v5H13z" fill="#3e302b"/><ellipse cx="24" cy="23" rx="10" ry="12" fill="#c99578"/><path d="M14 18c2-7 6-10 11-10 5 0 9 3 10 9-5 0-9-2-12-5-2 3-5 5-9 6" fill="#3e302b"/><path d="M19 24h1m8 0h1" stroke="#49352f" strokeWidth="1.8" strokeLinecap="round"/><path d="M20 30q4 3 8 0" fill="none" stroke="#805449" strokeWidth="1.3" strokeLinecap="round"/></>}
+  </svg>;
+}
+
+function TenantWorkspace({ tenants: serverTenants, initialRecommendations, view = "leads", isAdmin = false, accountId = "", initialLeadId = "" }: { tenants: Tenant[]; initialRecommendations: Recommendation[]; view?: "leads" | "finalizados"; isAdmin?: boolean; accountId?: string; initialLeadId?: string }) {
   const router=useRouter();
   /* Pendências offline desta conta aplicadas por cima dos dados do
    * servidor/salvos: reabrir offline mostra a edição/chavinha/finalização
@@ -1124,7 +1142,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
             style={{transform:dxNow?`translateX(${dxNow}px)`:"none",transition:swipeDx?.id===tenant.id?"none":"transform .3s cubic-bezier(.22,1.18,.36,1)"}}
             {...swipeHandlers(tenant,wa)}>
           <button className="tenant-select" type="button" onClick={(e)=>{if(suppressClickRef.current)return;if(swipeOpen?.id===tenant.id){setSwipeOpen(null);return;}selectTenant(tenant.id,e.currentTarget.closest("article"));}}>
-            <span className="tenant-avatar">{tenant.name.trim().slice(0,1).toUpperCase()}</span>
+            <TenantPortrait name={tenant.name}/>
             <span className="tenant-summary"><strong><Highlight text={tenant.name} query={query}/>{tenant.whatsapp && tenant.whatsapp.nomeConfirmado === false ? " · nome não confirmado" : ""}{activity?` · ${activity}`:""}</strong><small><Highlight text={tenantSummaryLine(tenant)} query={query}/></small><span className="tenant-badges">
               <span role="button" tabIndex={0} className={`sent-chip${sentFresh(tenant)?" fresh":""}`}
                 aria-label={lastSentOf(tenant)?`Desfazer marcação de mensagem para ${tenant.name}`:`Marcar mensagem enviada agora para ${tenant.name}`}
