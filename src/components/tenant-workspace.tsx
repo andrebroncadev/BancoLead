@@ -171,7 +171,7 @@ function TenantPortrait({ name }: { name: string }) {
   </svg>;
 }
 
-function TenantWorkspace({ tenants: serverTenants, initialRecommendations, view = "leads", isAdmin = false, accountId = "", initialLeadId = "" }: { tenants: Tenant[]; initialRecommendations: Recommendation[]; view?: "leads" | "finalizados"; isAdmin?: boolean; accountId?: string; initialLeadId?: string }) {
+export function TenantWorkspace({ tenants: serverTenants, initialRecommendations, view = "leads", isAdmin = false, accountId = "", initialLeadId = "" }: { tenants: Tenant[]; initialRecommendations: Recommendation[]; view?: "leads" | "finalizados"; isAdmin?: boolean; accountId?: string; initialLeadId?: string }) {
   const router=useRouter();
   /* Pendências offline desta conta aplicadas por cima dos dados do
    * servidor/salvos: reabrir offline mostra a edição/chavinha/finalização
@@ -845,55 +845,49 @@ function TenantWorkspace({ tenants: serverTenants, initialRecommendations, view 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   },[detailOpen,formKind,detailClosing,formClosing]);
 
-  /* Fechar os bottom sheets com um arrasto para baixo iniciado no topo.
-   * Se o conteúdo interno estiver rolado, o gesto continua sendo rolagem,
-   * não fechamento. O mesmo comportamento vale para resumo, edição,
-   * características e briefing do WhatsApp. */
+  /* Arraste por uma alça dedicada: pointer capture funciona no Android
+   * sem o navegador converter o movimento em rolagem do conteúdo. */
   useEffect(()=>{
     if(!detailOpen&&!formKind&&!waBriefingId)return;
     const panels=[...document.querySelectorAll<HTMLElement>(".lead-modal")];
     const panel=panels[panels.length-1];
     if(!panel)return;
-    let gesture:{y:number;x:number;time:number;dy:number;active:boolean}|null=null;
-    const onStart=(e:TouchEvent)=>{
-      if(e.touches.length!==1)return;
-      const target=e.target as HTMLElement;
-      if(target.closest("input,textarea,select,button,a,[contenteditable='true']"))return;
-      const rect=panel.getBoundingClientRect(),touch=e.touches[0];
-      if(touch.clientY-rect.top>84||panel.scrollTop>2)return;
-      let el=target;
-      while(el&&el!==panel){
-        const style=window.getComputedStyle(el);
-        if(/auto|scroll/.test(style.overflowY)&&el.scrollHeight>el.clientHeight+2&&el.scrollTop>2)return;
-        el=el.parentElement as HTMLElement;
-      }
-      gesture={y:touch.clientY,x:touch.clientX,time:Date.now(),dy:0,active:false};
-    };
-    const onMove=(e:TouchEvent)=>{
-      if(!gesture||e.touches.length!==1)return;
-      const touch=e.touches[0],dy=touch.clientY-gesture.y,dx=touch.clientX-gesture.x;
-      if(dy<0||Math.abs(dx)>Math.max(18,dy*.8))return;
-      if(dy>10){gesture.active=true;gesture.dy=dy;e.preventDefault();panel.style.transition="none";panel.style.translate=`0 ${Math.min(dy,180)}px`;}
-    };
-    const onEnd=()=>{
-      if(!gesture)return;
-      const g=gesture;gesture=null;
-      panel.style.transition="translate .18s ease-out";panel.style.translate="0 0";
+    const handle=panel.querySelector<HTMLElement>(".lead-modal-drag-handle");
+    if(!handle)return;
+    let gesture:{y:number;x:number;dy:number;active:boolean;pointerId:number}|null=null;
+    const restore=()=>{
+      panel.style.transition="translate .18s ease-out";
+      panel.style.translate="0 0";
       window.setTimeout(()=>{if(panel.isConnected)panel.style.transition="";},200);
-      if(!g.active||!(g.dy>88||(g.dy>38&&Date.now()-g.time<180)))return;
-      if(panel.classList.contains("lead-form-modal"))closeForm();
-      else if(panel.classList.contains("tenant-detail-panel"))closeDetail();
-      else if(panel.classList.contains("wa-briefing-modal"))setWaBriefingId(null);
     };
-    panel.addEventListener("touchstart",onStart,{passive:true});
-    panel.addEventListener("touchmove",onMove,{passive:false});
-    panel.addEventListener("touchend",onEnd,{passive:true});
-    panel.addEventListener("touchcancel",onEnd,{passive:true});
+    const onStart=(e:PointerEvent)=>{
+      if(e.pointerType==="mouse"||!e.isPrimary||panel.scrollTop>2)return;
+      gesture={y:e.clientY,x:e.clientX,dy:0,active:false,pointerId:e.pointerId};
+      try{handle.setPointerCapture(e.pointerId);}catch{}
+    };
+    const onMove=(e:PointerEvent)=>{
+      if(!gesture)return;
+      const dy=e.clientY-gesture.y,dx=e.clientX-gesture.x;
+      if(dy<0||Math.abs(dx)>Math.max(14,dy*.75))return;
+      if(dy>5){gesture.active=true;gesture.dy=dy;panel.style.transition="none";panel.style.translate=`0 ${Math.min(dy,180)}px`;}
+    };
+    const onEnd=(e:PointerEvent,shouldClose:boolean)=>{
+      if(!gesture)return;
+      const g=gesture;gesture=null;restore();
+      if(shouldClose&&g.active&&(g.dy>64||g.dy>36)){
+        if(panel.classList.contains("lead-form-modal"))closeForm();
+        else if(panel.classList.contains("tenant-detail-panel"))closeDetail();
+        else if(panel.classList.contains("wa-briefing-modal"))setWaBriefingId(null);
+      }
+      try{if(handle.hasPointerCapture(g.pointerId))handle.releasePointerCapture(g.pointerId);}catch{}
+    };
+    handle.addEventListener("pointerdown",onStart);
+    handle.addEventListener("pointermove",onMove);
+    handle.addEventListener("pointerup",e=>onEnd(e,true));
+    handle.addEventListener("pointercancel",e=>onEnd(e,false));
     return ()=>{
-      panel.removeEventListener("touchstart",onStart);
-      panel.removeEventListener("touchmove",onMove);
-      panel.removeEventListener("touchend",onEnd);
-      panel.removeEventListener("touchcancel",onEnd);
+      handle.removeEventListener("pointerdown",onStart);
+      handle.removeEventListener("pointermove",onMove);
       panel.style.translate="";
       panel.style.transition="";
     };
@@ -1252,6 +1246,7 @@ function TenantWorkspace({ tenants: serverTenants, initialRecommendations, view 
 
     {detailOpen&&selected&&<div className={`lead-modal-backdrop${detailClosing?" closing":""}`} onClick={closeDetail}>
     <section ref={detailRef} className={`tenant-detail-panel lead-modal lead-modal-flip${detailClosing?" closing":""}`} style={{"--ux-ox":modalOrigin.x,"--ux-oy":modalOrigin.y} as React.CSSProperties} role="dialog" aria-modal="true" aria-label={`Resumo de ${selected.name}`} onClick={e=>e.stopPropagation()}>
+      <div className="lead-modal-drag-handle" aria-hidden="true"/>
       <button className="lead-modal-close" type="button" aria-label="Fechar resumo" onClick={closeDetail}>×</button>
       <>
         <div className="tenant-detail-head">
@@ -1340,6 +1335,7 @@ function TenantWorkspace({ tenants: serverTenants, initialRecommendations, view 
       const nota=(tenant.notes||"").replace(/^⭐\s*PRIORITÁRIO[^\n]*\n?/,"").split("\n").map(l=>l.trim()).find(Boolean)||null;
       return <div className="lead-modal-backdrop" onClick={()=>setWaBriefingId(null)}>
       <section className="lead-modal wa-briefing-modal" role="dialog" aria-modal="true" aria-label={`Perfil de ${tenant.name} antes do WhatsApp`} onClick={e=>e.stopPropagation()}>
+        <div className="lead-modal-drag-handle" aria-hidden="true"/>
         <button className="lead-modal-close" type="button" aria-label="Fechar" onClick={()=>setWaBriefingId(null)}>×</button>
         <span className="kicker">ANTES DE CONVERSAR</span>
         <h2>{prioritario?"⭐ ":""}{tenant.name}</h2>
@@ -1357,6 +1353,7 @@ function TenantWorkspace({ tenants: serverTenants, initialRecommendations, view 
 
     {formKind&&<div className={`lead-modal-backdrop${formClosing?" closing":""}`} onClick={closeForm}>
       <section className={`lead-modal lead-form-modal${formClosing?" closing":""}`} role="dialog" aria-modal="true" onClick={e=>e.stopPropagation()}>
+        <div className="lead-modal-drag-handle" aria-hidden="true"/>
         <button className="lead-modal-close" type="button" aria-label="Fechar" onClick={closeForm}>×</button>
         <h2>{formKind==="edit"?"Editar o lead":"Adicionar características"}</h2>
         {error&&<div className="notice error" role="alert" key={error}>{error}</div>}
