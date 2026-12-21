@@ -28,7 +28,7 @@ function Barra({ label, valor, max, tom = "" }: { label: string; valor: number; 
   );
 }
 
-export function DashboardComercial({ live }: { live: { total: number; ativos: number; finalizados: number } }) {
+export function DashboardComercial({ live }: { live: { total: number; ativos: number; finalizados: number; desfechos: Record<string, number> } }) {
   const encerrados = dados.fechou + dados.naoFechou;
   const funil = [
     { etapa: "Consultas no TemporadaLivre", valor: dados.temporadalivreConsultas, nota: "323 conversas na conta" },
@@ -40,6 +40,7 @@ export function DashboardComercial({ live }: { live: { total: number; ativos: nu
   const maxEstagio = Math.max(...dados.estagios.map(([, v]) => v as number));
   const maxMes = Math.max(...dados.porMes.map(([, v]) => v as number));
   const ultimoTotal = dados.ultimoAFalar.andre + dados.ultimoAFalar.cliente;
+  const desfechoLabels: Record<string,string> = { negocio_fechado: "Negócio fechado", desistiu_viagem: "Desistiu da viagem", fechou_outro_imovel: "Fechou outro imóvel", fechou_com_outro: "Fechou com outro corretor/imobiliária", sem_resposta: "Não respondeu mais", orcamento_incompativel: "Orçamento incompatível", sem_imovel_compativel: "Não encontrou imóvel adequado", datas_indisponiveis: "Datas indisponíveis", outro: "Outro motivo", nao_informado: "Sem desfecho registrado" };
 
   return (
     <div className="dash">
@@ -52,7 +53,13 @@ export function DashboardComercial({ live }: { live: { total: number; ativos: nu
         <article><strong>{live.total}</strong><span>cadastrados no BancoLead ({live.ativos} ativos, {live.finalizados} finalizados)</span></article>
       </div>
 
-      <section className="dash-panel">
+      <section <section className="dash-panel">
+        <h2>Desfecho dos pedidos finalizados no BancoLead</h2>
+        <p className="dash-sub">Resultados registrados no atendimento, atualizados conforme os pedidos são encerrados.</p>
+        {Object.entries(live.desfechos).length ? <ul className="dash-lista">{Object.entries(live.desfechos).sort((a,b)=>b[1]-a[1]).map(([key,value])=><li key={key}><b>{desfechoLabels[key] || key}</b> — {value} ({pct(value,live.finalizados)}%)</li>)}</ul> : <p className="dash-sub">Ainda não há pedidos finalizados com desfecho registrado.</p>}
+      </section>
+
+      className="dash-panel">
         <h2>Funil de venda</h2>
         <p className="dash-sub">Até onde o lead chega. O vazamento maior está entre a conversa e o fechamento: de {encerrados} pedidos encerrados, {dados.fechou} fechou ({pct(dados.fechou, encerrados)}%).</p>
         <div className="dash-funil">
