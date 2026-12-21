@@ -283,6 +283,7 @@ export async function updateLead(
 export async function markLastMessageSent(
   leadId: string,
   revoke = false,
+  status: "enviada" | "respondido" = "enviada",
 ): Promise<{ success?: boolean; error?: string; at?: string }> {
   const supabase = await createSupabaseServerClient();
   const { data: { user } } = await supabase.auth.getUser();
@@ -293,7 +294,7 @@ export async function markLastMessageSent(
   const at = new Date().toISOString();
   const { data, error } = await supabase
     .from("bancolead_leads")
-    .update({ ultima_mensagem_enviada_em: revoke ? null : at })
+    .update({ ultima_mensagem_enviada_em: revoke ? null : at, ultima_mensagem_status: revoke ? null : status })
     .eq("id", leadId)
     .eq("workspace_id", lead.workspace_id)
     .select("id")
@@ -371,6 +372,7 @@ export async function setLeadFinished(
   leadId: string,
   phoneRaw: string,
   finished: boolean,
+  outcome?: string,
 ): Promise<{ success?: boolean; error?: string }> {
   const supabase = await createSupabaseServerClient();
   const { data: { user } } = await supabase.auth.getUser();
@@ -379,6 +381,9 @@ export async function setLeadFinished(
   const { lead, error: accessError } = await leadAccess(supabase, user, leadId);
   if (!lead) return { error: accessError };
   const status = finished ? "finalizado" : "ativo";
+  const allowedOutcomes = new Set(["negocio_fechado","desistiu_viagem","fechou_outro_imovel","fechou_com_outro","sem_resposta","orcamento_incompativel","sem_imovel_compativel","datas_indisponiveis","outro"]);
+  if (finished && outcome && !allowedOutcomes.has(outcome)) return { error: "Desfecho inválido." };
+  const outcomeFields = finished ? (outcome ? { resultado_finalizacao: outcome, resultado_finalizacao_at: new Date().toISOString() } : {}) : { resultado_finalizacao: null, resultado_finalizacao_at: null };
   // Perfis do lead SEM filtrar por workspace: perfil antigo pode estar com
   // workspace divergente do lead, e o update filtrado voltava 0 linhas —
   // era o "Verifique as permissões" ao finalizar (Marilda/Pontes, 18/12).
@@ -387,7 +392,7 @@ export async function setLeadFinished(
     .from("lead_search_profiles").select("id").eq("lead_id", leadId);
   if (profiles?.length) {
     const { data, error } = await supabase
-      .from("lead_search_profiles").update({ status }).eq("lead_id", leadId).select("id");
+      .from("lead_search_profiles").update({ status, ...outcomeFields }).eq("lead_id", leadId).select("id");
     if (error) return { error: `Não foi possível arquivar o pedido (${error.message}).` };
     if (!data?.length) {
       return { error: "Não foi possível arquivar o pedido: o perfil de busca existe, mas o banco não deixou atualizar (permissão/RLS do lead_search_profiles)." };
@@ -397,7 +402,7 @@ export async function setLeadFinished(
     // status, senão finalizar nunca sai do lugar.
     const base = {
       workspace_id: lead.workspace_id, lead_id: leadId, modalidade: "temporada",
-      localizacoes: [] as string[], comodidades: {}, regras: {}, status,
+      localizacoes: [] as string[], comodidades: {}, regras: {}, status, ...outcomeFields,
     };
     let { error } = await supabase.from("lead_search_profiles")
       .insert({ ...base, created_by: lead.created_by ?? user.id });
