@@ -48,3 +48,12 @@
   }
   .lead-modal,.lead-fab-form,.profile-menu,.tenant-menu,.info-modal,.blcal-panel{overscroll-behavior:contain}
 }
+
+/* Ícones da navegação e puxador dos menus em telas de toque */
+.bottom-nav .nav svg,.bottom-nav .nav-ball svg{display:block;width:22px;height:22px;margin:auto}
+.menu-move-handle{display:none}
+@media(max-width:900px),(pointer:coarse){
+  .menu-move-handle{display:flex;align-items:center;justify-content:center;width:40px;height:30px;margin:0 auto 4px;padding:0;border:0;border-radius:8px;background:transparent;color:var(--theme-muted,#788391);font-size:23px;line-height:1;cursor:grab;touch-action:none;user-select:none}
+  .menu-move-handle:active{cursor:grabbing}
+  .menu-move-handle:focus-visible{outline:2px solid currentColor}
+}

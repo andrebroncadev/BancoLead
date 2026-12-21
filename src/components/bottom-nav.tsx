@@ -1,5 +1,7 @@
 "use client";
 
+import { NavIcon } from "@/components/nav-icon";
+import { useMovableMenu } from "@/lib/movable-menu";
 import { useSwipeDismiss } from "@/lib/swipe-dismiss";
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -159,6 +161,7 @@ export function BottomNav({ view, userEmail, userPhoto, accountId = "" }: { view
   const [pill, setPill] = useState<{ x: number; w: number; animate: boolean } | null>(null);
   const [pendingIndex, setPendingIndex] = useState<number | null>(null);
   const viewIndex = view === "finalizados" ? 1 : view === "dashboard" ? 2 : view === "minha-ia" ? 3 : 0;
+  useMovableMenu(profilePanelRef, menuOpen);
   useSwipeDismiss(profilePanelRef, closeProfile, menuOpen);
   useSwipeDismiss(infoPanelRef, () => setInfoOpen(false), infoOpen);
   const pillIndex = menuOpen ? 4 : pendingIndex ?? viewIndex;
@@ -329,6 +332,7 @@ export function BottomNav({ view, userEmail, userPhoto, accountId = "" }: { view
       {menuOpen && (
         <div ref={profilePanelRef} className={`profile-menu${menuClosing ? " closing" : ""}`} role="menu">
           <div className="swipe-dismiss-handle" aria-hidden="true"/>
+          <button type="button" className="menu-move-handle" aria-label="Arraste para mover o menu" title="Arraste para mover o menu">⠿</button>
           <div className="profile-menu-head">{userPhoto?<img className="profile-menu-photo" src={userPhoto} alt="" loading="lazy" decoding="async"/>:null}<div className="profile-menu-email">{userEmail}</div></div>
           <div className="tools-group" role="presentation">Conta</div>
           <button type="button" onClick={e => toggleTheme(e.currentTarget)}><span className="icon-swap" key={theme} aria-hidden="true">{theme === "dark" ? "☀" : "☾"}</span>{theme === "dark" ? " Modo claro" : " Modo escuro"}</button>
@@ -371,14 +375,14 @@ export function BottomNav({ view, userEmail, userPhoto, accountId = "" }: { view
             aria-current={view === item.id ? "page" : undefined}
             tabIndex={isBall ? -1 : undefined} aria-hidden={isBall || undefined}
             onClick={() => { if (menuOpen) closeProfile(); setPendingIndex(index); }}>
-            <span aria-hidden="true">{item.icon}</span>{item.label}
+            <span aria-hidden="true"><NavIcon id={item.id}/></span>{item.label}
           </Link>
         ))}
         <button type="button" className="nav-ball" aria-label="Abrir navegação" aria-hidden={!isBall} tabIndex={isBall ? 0 : -1}
           onClick={() => { wakeIsland(); hapticBall(); }}>
           {menuOpen
             ? <span className={userPhoto ? "user-mini has-photo" : "user-mini"} aria-hidden="true">{userPhoto ? <img src={userPhoto} alt="" decoding="async" /> : initial}</span>
-            : <span aria-hidden="true">{items[viewIndex].icon}</span>}
+            : <span aria-hidden="true"><NavIcon id={items[viewIndex].id}/></span>}
         </button>
         <button type="button" className={menuOpen ? "nav nav-profile active" : "nav nav-profile"}
           ref={(el) => { itemRefs.current[4] = el; }}

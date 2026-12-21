@@ -25,7 +25,7 @@ export function bindSwipeDismiss(panel: HTMLElement, close: () => void) {
     if (!matchMedia("(max-width: 900px), (pointer: coarse)").matches ||
         event.touches.length !== 1 || panel.scrollTop > 1) return;
     const target = event.target;
-    if (target instanceof Element && target.closest("input,textarea,select,[contenteditable],button,a")) return;
+    if (target instanceof Element && target.closest("input,textarea,select,[contenteditable],button,a,.menu-move-handle")) return;
     const touch = event.touches[0];
     gesture = { x: touch.clientX, y: touch.clientY, time: Date.now(), dy: 0, active: false };
   };
