@@ -67,6 +67,7 @@ export function LeadForm() {
         <div className="field"><span>Quantidade de pessoas</span>
           <PeoplePicker adultos={adultos} criancas={criancas} onChange={(a,c)=>{setAdultos(a);setCriancas(c);}}/>
           <input type="hidden" name="hospedes" value={adultos+criancas}/>
+          <input type="hidden" name="adultos" value={adultos}/><input type="hidden" name="criancas" value={criancas}/>
         </div>
         <label className="field"><span>Dormitórios mínimos</span><input name="dormitorios_min" type="number" inputMode="numeric" min="0" placeholder="Qualquer"/></label>
         <label className="field"><span>Suítes mínimas</span><input name="suites_min" type="number" inputMode="numeric" min="0" placeholder="Qualquer"/></label>

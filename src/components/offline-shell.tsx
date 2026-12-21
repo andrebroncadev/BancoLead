@@ -55,6 +55,8 @@ function featuresEquals(a: Record<string, unknown>, b: Record<string, unknown>) 
   const loc = (v: unknown) => normText(v).split(",").map((x) => x.trim()).filter(Boolean).join(", ");
   return loc(a.locations) === loc(b.locations)
     && normNum(a.guests) === normNum(b.guests)
+    && (b.adultos == null || normNum(a.adultos) === normNum(b.adultos))
+    && (b.criancas == null || Number(a.criancas) === Number(b.criancas))
     && normText(a.checkin) === normText(b.checkin)
     && normText(a.checkout) === normText(b.checkout)
     && normNum(a.budget) === normNum(b.budget)
@@ -178,6 +180,8 @@ async function syncOp(op: OfflineOp): Promise<SyncOutcome> {
   if (!featuresEquals(state.features, base)) return "conflict";
   const r = await updateLeadCharacteristics(String(op.payload.profileId || ""), {
     locations: normText(desired.locations), guests: normText(desired.guests),
+    ...(desired.adultos != null && desired.criancas != null
+      ? { adultos: Number(desired.adultos), criancas: Number(desired.criancas) } : {}),
     checkin: normText(desired.checkin), checkout: normText(desired.checkout),
     budget: normText(desired.budget), bedrooms: normText(desired.bedrooms),
     suites: normText(desired.suites), beachDistance: normText(desired.beachDistance),

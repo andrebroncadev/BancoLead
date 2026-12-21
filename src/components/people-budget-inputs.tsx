@@ -5,8 +5,8 @@ import { useEffect, useRef } from "react";
 /* Wheel picker (scroll picker) igual selecionar idade em jogo: coluna
  * rolável com snap, número do centro é o escolhido. Toque num número
  * também escolhe. */
-export function WheelPicker({ label, value, min, max, onChange }: {
-  label: string; value: number; min: number; max: number; onChange: (value: number) => void;
+export function WheelPicker({ label, value, min, max, onChange, formatValue }: {
+  label: string; value: number; min: number; max: number; onChange: (value: number) => void; formatValue?: (value: number) => string;
 }) {
   const ref = useRef<HTMLDivElement | null>(null);
   const itemH = 44;
@@ -47,7 +47,7 @@ export function WheelPicker({ label, value, min, max, onChange }: {
                 ref.current?.scrollTo({ top: (v - min) * itemH, behavior: "smooth" });
               }}
             >
-              {v}
+              {formatValue ? formatValue(v) : v}
             </button>
           ))}
           <div style={{ height: itemH }} aria-hidden="true" />
@@ -66,11 +66,11 @@ export function PeoplePicker({ adultos, criancas, onChange }: {
   return (
     <div className="people-picker">
       <div className="people-wheels">
-        <WheelPicker label="Adultos" value={adultos} min={1} max={30} onChange={(v) => onChange(v, criancas)} />
-        <WheelPicker label="Crianças" value={criancas} min={0} max={15} onChange={(v) => onChange(adultos, v)} />
+        <WheelPicker label="Adultos" value={adultos} min={1} max={99} formatValue={(v) => v === 99 ? "99 ou mais" : String(v)} onChange={(v) => onChange(v, criancas)} />
+        <WheelPicker label="Crianças" value={criancas} min={0} max={50} onChange={(v) => onChange(adultos, v)} />
       </div>
       <p className="people-result" role="status">
-        {total} pessoa{total === 1 ? "" : "s"}
+        {adultos >= 99 ? `A partir de ${total}` : total} pessoa{total === 1 ? "" : "s"}
         {criancas > 0 ? ` (${criancas} criança${criancas === 1 ? "" : "s"})` : ""}
       </p>
     </div>

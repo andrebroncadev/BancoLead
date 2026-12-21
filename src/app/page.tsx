@@ -288,6 +288,13 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     return {
       id: lead.id, name: lead.name, phone: lead.phone || whatsapp?.phone || null, email: lead.email, title: lead.title, notes: lead.notes,
       source: lead.source, createdAt: lead.created_at, ownerLabel: ownerLabelFor(lead),
+      people: (() => {
+        const rules = profile?.regras;
+        if (!rules || typeof rules !== "object") return undefined;
+        const r = rules as Record<string, unknown>;
+        const adultos = asNumber(r.adultos), criancas = asNumber(r.criancas);
+        return adultos != null && criancas != null ? { adultos, criancas } : undefined;
+      })(),
       profileId: profile?.id || "", locations: profile?.localizacoes || [], guests: profile?.hospedes ?? null,
       checkin: profile?.data_checkin ?? null, checkout: profile?.data_checkout ?? null, budget: profile?.orcamento_max ?? null,
       budgetMin: profile?.orcamento_min ?? null, bedrooms: profile?.dormitorios_min ?? null, suites: profile?.suites_min ?? null,

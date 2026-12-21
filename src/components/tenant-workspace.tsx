@@ -27,7 +27,7 @@ type Tenant = {
   locations: string[]; guests: number | null; checkin: string | null;
   checkout: string | null; budget: number | null; budgetMin: number | null; bedrooms: number | null;
   suites: number | null; beachDistance: number | null; amenities: Record<string, boolean>;
-  preferences: string | null; whatsapp?: WhatsappInfo;
+  preferences: string | null; whatsapp?: WhatsappInfo; people?: { adultos: number; criancas: number };
   aviso?: { texto: string; imovel: string | null; em: string | null };
   acessoVinculo?: { acessos: number; imoveis: number };
   updatedAt: string | null;
@@ -393,6 +393,10 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
    * conversar abre o perfil do cliente — período, pessoas e orçamento —
    * e só o segundo toque, no botão do modal, abre a conversa. */
   const [waBriefingId,setWaBriefingId]=useState<string|null>(null);
+  const waPanelRef=useRef<HTMLElement|null>(null);
+  const formPanelRef=useRef<HTMLElement|null>(null);
+  useSwipeDismiss(waPanelRef,()=>setWaBriefingId(null),!!waBriefingId);
+  useSwipeDismiss(formPanelRef,()=>closeForm(),!!formKind);
   const openWaBriefing=(tenant:Tenant)=>{closeMenu();setSwipeOpen(null);setWaBriefingId(tenant.id);};
   useEffect(()=>{
     if(!waBriefingId)return;
@@ -830,7 +834,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
   /* Fundo travado enquanto menu/popup/formulário está aberto; fechar (ou
    * desmontar) destrava restaurando o overflow anterior do body. */
   useSwipeDismiss(menuPanelRef,closeMenu,!!menuId);
-  const overlayOpen=!!menuId||detailOpen||!!formKind;
+  const overlayOpen=!!menuId||detailOpen||!!formKind||!!waBriefingId;
   useEffect(()=>{
     /* Trava o fundo só com overlay aberto e SEMPRE destrava ao fechar/
      * desmontar. Antes restaurava o valor anterior capturado: se uma
@@ -867,8 +871,8 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
       name:tenant.name,phone:tenant.phone||"",email:tenant.email||"",notes:tenant.notes||"",
     }:{
       locations:tenant.locations.join(", "),guests:tenant.guests?.toString()||"",
-      adultos:tenant.whatsapp?.adultos??(tenant.guests?Math.max(1,tenant.guests-(tenant.whatsapp?.criancas||0)):1),
-      criancas:tenant.whatsapp?.criancas??0,
+      adultos:tenant.people?.adultos??tenant.whatsapp?.adultos??(tenant.guests?Math.max(1,tenant.guests-(tenant.people?.criancas??tenant.whatsapp?.criancas??0)):1),
+      criancas:tenant.people?.criancas??tenant.whatsapp?.criancas??0,
       checkin:tenant.checkin||"",checkout:tenant.checkout||"",
       budget:tenant.budget?.toString()||"",bedrooms:tenant.bedrooms?.toString()||"",
       suites:tenant.suites?.toString()||"",beachDistance:tenant.beachDistance?.toString()||"",
@@ -886,7 +890,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
     const text=(key:string)=>String(form[key]??"");
     const fields=kind==="edit"
       ? {name:text("name"),phone:text("phone"),email:text("email"),notes:text("notes")}
-      : {locations:text("locations"),guests:text("guests"),checkin:text("checkin"),checkout:text("checkout"),
+      : {locations:text("locations"),guests:text("guests"),adultos:Number(form.adultos??1),criancas:Number(form.criancas??0),checkin:text("checkin"),checkout:text("checkout"),
           budget:text("budget"),bedrooms:text("bedrooms"),suites:text("suites"),beachDistance:text("beachDistance"),
           piscina:!!form.piscina,churrasqueira:!!form.churrasqueira,areaGourmet:!!form.areaGourmet,
           servicoPraia:!!form.servicoPraia,preferences:text("preferences")};
@@ -897,7 +901,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
     }
     const baseFields=kind==="edit"
       ? {name:tenant.name,phone:tenant.phone||"",email:tenant.email||"",notes:tenant.notes||""}
-      : {locations:tenant.locations.join(", "),guests:tenant.guests?.toString()||"",
+      : {locations:tenant.locations.join(", "),guests:tenant.guests?.toString()||"",...(tenant.people ? {adultos:tenant.people.adultos,criancas:tenant.people.criancas} : {}),
           checkin:tenant.checkin||"",checkout:tenant.checkout||"",budget:tenant.budget?.toString()||"",
           bedrooms:tenant.bedrooms?.toString()||"",suites:tenant.suites?.toString()||"",
           beachDistance:tenant.beachDistance?.toString()||"",piscina:!!tenant.amenities?.piscina,
@@ -1288,13 +1292,13 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
       const wa=whatsappUrl(tenant.phone||tenant.whatsapp?.phone);
       const w=tenant.whatsapp;
       const guests=tenant.guests ?? (w?.adultos!=null?w.adultos+(w.criancas||0):null);
-      const people=w?.adultos!=null?`${w.adultos} adulto${w.adultos===1?"":"s"}${w.criancas?` + ${w.criancas} criança${w.criancas===1?"":"s"}`:""}`:guests!=null?`${guests} pessoa${guests===1?"":"s"}`:null;
+      const people=tenant.people ? `${tenant.people.adultos===99?"99 ou mais":tenant.people.adultos} adulto(s) + ${tenant.people.criancas} criança(s)` : w?.adultos!=null?`${w.adultos} adulto${w.adultos===1?"":"s"}${w.criancas?` + ${w.criancas} criança${w.criancas===1?"":"s"}`:""}`:guests!=null?`${guests} pessoa${guests===1?"":"s"}`:null;
       const period=(tenant.checkin||tenant.checkout)?`${formatDateBR(tenant.checkin)||"—"} → ${formatDateBR(tenant.checkout)||"—"}`:null;
       const budget=tenantBudget(tenant);
       const prioritario=(tenant.notes||"").trimStart().startsWith("⭐");
       const nota=(tenant.notes||"").replace(/^⭐\s*PRIORITÁRIO[^\n]*\n?/,"").split("\n").map(l=>l.trim()).find(Boolean)||null;
       return <div className="lead-modal-backdrop" onClick={()=>setWaBriefingId(null)}>
-      <section className="lead-modal wa-briefing-modal" role="dialog" aria-modal="true" aria-label={`Perfil de ${tenant.name} antes do WhatsApp`} onClick={e=>e.stopPropagation()}>
+      <section ref={waPanelRef} className="lead-modal wa-briefing-modal" role="dialog" aria-modal="true" aria-label={`Perfil de ${tenant.name} antes do WhatsApp`} onClick={e=>e.stopPropagation()}>
         <div className="lead-modal-drag-handle" aria-hidden="true"/>
         <button className="lead-modal-close" type="button" aria-label="Fechar" onClick={()=>setWaBriefingId(null)}>×</button>
         <span className="kicker">ANTES DE CONVERSAR</span>
@@ -1306,13 +1310,13 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
           <div><small>ORÇAMENTO</small><strong>{budget||"Ainda não qualificado"}</strong></div>
         </div>
         {nota&&<p className="wa-briefing-note">{nota}</p>}
-        {wa?<button type="button" className="btn wa-main wa-briefing-open" onClick={()=>{if(!navigator.onLine){setError("WhatsApp precisa de internet. Sem conexão, a conversa não abre.");return;}window.open(wa,"_blank","noopener");setWaBriefingId(null);}}><IconWhatsApp/>Abrir WhatsApp</button>
+        {wa?<a className="btn wa-main wa-briefing-open" href={wa} target="_blank" rel="noopener noreferrer" onClick={()=>setWaBriefingId(null)}><IconWhatsApp/>Abrir WhatsApp</a>
         :<p className="wa-briefing-note">Telefone não informado ou incompleto — corrija no menu ⋯ → Editar o lead.</p>}
       </section>
       </div>;})()}
 
     {formKind&&<div className={`lead-modal-backdrop${formClosing?" closing":""}`} onClick={closeForm}>
-      <section className={`lead-modal lead-form-modal${formClosing?" closing":""}`} role="dialog" aria-modal="true" onClick={e=>e.stopPropagation()}>
+      <section ref={formPanelRef} className={`lead-modal lead-form-modal${formClosing?" closing":""}`} role="dialog" aria-modal="true" onClick={e=>e.stopPropagation()}>
         <div className="lead-modal-drag-handle" aria-hidden="true"/>
         <button className="lead-modal-close" type="button" aria-label="Fechar" onClick={closeForm}>×</button>
         <h2>{formKind==="edit"?"Editar o lead":"Adicionar características"}</h2>

@@ -1592,3 +1592,23 @@ html[data-theme="dark"] .sent-chip.fresh{background:#10331f;color:#7fd39a}
 /* Alça de arraste dos bottom sheets (toque dedicado, sem competir com scroll). */
 .lead-modal-drag-handle{width:52px;height:24px;display:flex;align-items:center;justify-content:center;margin:-12px auto 8px;position:relative;z-index:5;touch-action:none;cursor:grab}
 .lead-modal-drag-handle::after{content:"";display:block;width:38px;height:4px;border-radius:99px;background:var(--theme-muted,#8a8a8a);opacity:.55}
+
+/* Modais centrados no espaço disponível, com rolagem própria no celular. */
+@media(max-width:700px){
+  .bottom-nav{z-index:40!important}
+  .lead-modal-backdrop,.info-backdrop,.terms-backdrop,.blcal-backdrop{
+    align-items:center!important;justify-content:center!important;
+    padding:calc(12px + env(safe-area-inset-top,0px)) 12px calc(12px + env(safe-area-inset-bottom,0px))!important;
+    overscroll-behavior:contain;
+  }
+  .lead-modal,.info-modal,.terms-modal,.blcal-panel{
+    width:min(100%,620px);max-height:100%;min-height:0;overflow:auto;
+    border-radius:18px;overscroll-behavior:contain;scroll-behavior:auto;
+  }
+  .lead-form-actions{position:static}
+  .tenant-menu.tenant-menu-fixed{
+    left:50%!important;top:50%!important;bottom:auto!important;
+    transform:translate(-50%,-50%);max-height:calc(100dvh - 32px)!important;
+    overflow-y:auto;animation:none;overscroll-behavior:contain;
+  }
+}

@@ -67,7 +67,7 @@ export async function createLead(data: FormData): Promise<{ success?: boolean; e
     data_checkout: checkout,
     observacoes: String(data.get("preferencias") || "").trim() || null,
     comodidades: amenities,
-    regras: {},
+    regras: { adultos: numberOrNull(data.get("adultos")), criancas: numberOrNull(data.get("criancas")) },
     status: "ativo",
   }).select("id").single();
 
@@ -307,7 +307,7 @@ export async function markLastMessageSent(
 export async function updateLeadCharacteristics(
   profileId: string,
   fields: {
-    locations: string; guests: string; checkin: string; checkout: string;
+    locations: string; guests: string; adultos?: number; criancas?: number; checkin: string; checkout: string;
     budget: string; bedrooms: string; suites: string; beachDistance: string;
     piscina: boolean; churrasqueira: boolean; areaGourmet: boolean; servicoPraia: boolean;
     preferences: string;
@@ -322,7 +322,7 @@ export async function updateLeadCharacteristics(
   }
   // Só o dono do perfil ou do lead (ou o admin) edita as características.
   const { data: profile } = await supabase
-    .from("lead_search_profiles").select("id,lead_id,created_by,workspace_id").eq("id", profileId).maybeSingle();
+    .from("lead_search_profiles").select("id,lead_id,created_by,workspace_id,regras").eq("id", profileId).maybeSingle();
   if (!profile) return { error: "Perfil de busca não encontrado." };
   if (!isAdminEmail(user.email) && profile.created_by !== user.id) {
     const { lead } = await leadAccess(supabase, user, profile.lead_id as string);
@@ -338,6 +338,10 @@ export async function updateLeadCharacteristics(
     .update({
       localizacoes: String(fields.locations || "").split(",").map((value) => value.trim()).filter(Boolean),
       hospedes: num(fields.guests),
+      regras: {
+        ...((profile.regras && typeof profile.regras === "object" && !Array.isArray(profile.regras)) ? profile.regras : {}),
+        ...(fields.adultos != null && fields.criancas != null ? { adultos: fields.adultos, criancas: fields.criancas } : {}),
+      },
       data_checkin: fields.checkin || null,
       data_checkout: fields.checkout || null,
       orcamento_max: num(fields.budget),
@@ -504,7 +508,7 @@ export async function getLeadSyncState(leadId: string): Promise<LeadSyncState> {
   }
   const { data: profile } = await supabase
     .from("lead_search_profiles")
-    .select("status,localizacoes,hospedes,data_checkin,data_checkout,orcamento_max,dormitorios_min,suites_min,distancia_praia_max_m,comodidades,observacoes")
+    .select("status,localizacoes,hospedes,data_checkin,data_checkout,orcamento_max,dormitorios_min,suites_min,distancia_praia_max_m,comodidades,observacoes,regras")
     .eq("lead_id", leadId).eq("workspace_id", lead.workspace_id)
     .order("updated_at", { ascending: false }).limit(1).maybeSingle();
   const comodidades = (profile?.comodidades || {}) as Record<string, unknown>;
@@ -517,6 +521,8 @@ export async function getLeadSyncState(leadId: string): Promise<LeadSyncState> {
     finished: profile?.status === "finalizado",
     features: profile ? {
       locations: Array.isArray(profile.localizacoes) ? profile.localizacoes.join(", ") : "",
+      ...(profile.regras && typeof profile.regras === "object" && "adultos" in profile.regras && "criancas" in profile.regras && profile.regras.adultos != null && profile.regras.criancas != null
+        ? { adultos: Number(profile.regras.adultos), criancas: Number(profile.regras.criancas) } : {}),
       guests: str(profile.hospedes), checkin: str(profile.data_checkin),
       checkout: str(profile.data_checkout), budget: str(profile.orcamento_max),
       bedrooms: str(profile.dormitorios_min), suites: str(profile.suites_min),
