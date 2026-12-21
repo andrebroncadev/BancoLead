@@ -211,7 +211,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
     return baseTenants.map(tenant=>{
       let next=tenant;
       for(const op of pendingOps.filter(o=>o.leadId===tenant.id)){
-        if(op.type==="finished")next={...next,finished:op.payload.finished===true};
+        if(op.type==="finished")next={...next,finished:op.payload.finished===true,finishReason:typeof op.payload.outcome==="string"?op.payload.outcome:null};
         else if(op.type==="edit"){
           const f=op.payload.fields as Record<string,string>;
           next={...next,name:f.name||next.name,phone:f.phone||null,email:f.email||null,notes:f.notes||null};
@@ -973,10 +973,10 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
       const next=new Set(prev);snapshot.forEach(id=>next.delete(id));return next;
     }),4000);
   };
-  const queueFinished=async(tenant:Tenant,toFinished:boolean)=>{
+  const queueFinished=async(tenant:Tenant,toFinished:boolean,outcome?:string)=>{
     if(!accountId)throw new Error("sem conta");
     await enqueueOfflineOp({accountId,type:"finished",leadId:tenant.id,leadName:tenant.name,
-      payload:{phone:tenant.phone||tenant.whatsapp?.phone||"",finished:toFinished},
+      payload:{phone:tenant.phone||tenant.whatsapp?.phone||"",finished:toFinished,...(outcome?{outcome}:{})},
       base:{phone:tenant.phone||tenant.whatsapp?.phone||"",finished:!toFinished}});
   };
   async function toggleFinished(tenant:Tenant,outcome?:string) {
@@ -985,7 +985,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
     const toFinished=!tenant.finished;
     if(toFinished&&!outcome){setBusy(false);setFinishPromptId(tenant.id);return;}
     if(!navigator.onLine){
-      try{await queueFinished(tenant,toFinished);}
+      try{await queueFinished(tenant,toFinished,outcome);}
       catch{setBusy(false);setError("Não consegui guardar na fila offline deste aparelho. Tente de novo.");return;}
       setBusy(false);
       setNotice(`Sem conexão: ${toFinished?"finalizar":"reabrir"} o pedido de ${tenant.name} ficou na fila e sincroniza quando a internet voltar.`);
