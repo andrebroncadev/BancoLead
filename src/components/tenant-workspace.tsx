@@ -491,6 +491,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
   /* Última mensagem enviada: marcação local otimista por cima do
    * servidor + relógio de 30s para o verde de 10min apagar sozinho. */
   const [markedAt,setMarkedAt]=useState<Record<string,string>>({});
+  const [markedStatus,setMarkedStatus]=useState<Record<string,"enviada"|"respondido">>({});
   const [nowTick,setNowTick]=useState(()=>Date.now());
   useEffect(()=>{
     const t=window.setInterval(()=>setNowTick(Date.now()),30000);
@@ -507,7 +508,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
     try{
       const r=await markLastMessageSent(tenant.id, revoke, status);
       if(r.error){setMarkedAt(prev=>{const next={...prev};if(previous)next[tenant.id]=previous;else delete next[tenant.id];return next;});setError(r.error);return;}
-      if(!revoke&&r.at)setMarkedAt(prev=>({...prev,[tenant.id]:r.at as string}));
+      if(!revoke&&r.at){setMarkedAt(prev=>({...prev,[tenant.id]:r.at as string}));setMarkedStatus(prev=>({...prev,[tenant.id]:status}));}else if(revoke)setMarkedStatus(prev=>{const next={...prev};delete next[tenant.id];return next;});
       setNotice(revoke?`Marcação de ${tenant.name} desfeita.`:`${status==="respondido"?"Marcado como respondido":"Mensagem enviada"} para ${tenant.name}.`);
     }catch{setMarkedAt(prev=>({...prev,[tenant.id]:previous||""}));setError("Não consegui atualizar a marcação. Tente de novo.");}
   }
@@ -1177,7 +1178,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
                 aria-label={lastSentOf(tenant)?`Desfazer marcação de mensagem para ${tenant.name}`:`Marcar mensagem enviada agora para ${tenant.name}`}
                 onClick={(e)=>{e.stopPropagation();markMessage(tenant);}}
                 onKeyDown={(e)=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();markMessage(tenant);}}}>
-                {sentLabel(tenant)?`✓ ${tenant.lastMessageStatus==="respondido"?"respondido":sentLabel(tenant)}`:"✓ Marcar mensagem enviada"}
+                {sentLabel(tenant)?`✓ ${(markedStatus[tenant.id]||tenant.lastMessageStatus)==="respondido"?"respondido":sentLabel(tenant)}`:"✓ Marcar mensagem enviada"}
               </span>
               {tenant.ownerLabel&&<span className="owner-badge">Cliente {tenant.ownerLabel}</span>}
               {tenant.aviso&&<span className="aviso-badge">⚑ Qualificado{tenant.aviso?.imovel?` · ${tenant.aviso.imovel}`:""}</span>}
