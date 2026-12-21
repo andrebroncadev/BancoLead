@@ -995,7 +995,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
         if(r.error){setBusy(false);setError(r.error);return;}
         if(toFinished)celebrate();
       }catch{
-        try{await queueFinished(tenant,toFinished);}
+        try{await queueFinished(tenant,toFinished,outcome);}
         catch{setBusy(false);setError("Não consegui finalizar agora. Tente de novo.");return;}
         setNotice(`Sem conexão com o servidor: ${toFinished?"finalizar":"reabrir"} o pedido de ${tenant.name} ficou na fila.`);
       }
