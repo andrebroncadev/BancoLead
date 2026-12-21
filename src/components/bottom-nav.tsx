@@ -130,7 +130,7 @@ export function BottomNav({ view, userEmail, userPhoto, accountId = "" }: { view
   const armBallTimer = () => {
     window.clearTimeout(ballTimerRef.current);
     // No celular, a navegação permanece aberta: a pílula é a referência principal de navegação.
-    if (window.matchMedia("(max-width: 700px)").matches) { setIsBall(false); return; }
+    if (window.matchMedia("(max-width: 700px), (min-width: 1100px)").matches) { setIsBall(false); return; }
     ballTimerRef.current = window.setTimeout(() => setIsBall(true), 5000);
   };
   const wakeIsland = () => { setIsBall(false); armBallTimer(); };
@@ -203,7 +203,14 @@ export function BottomNav({ view, userEmail, userPhoto, accountId = "" }: { view
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isBall]);
   useEffect(() => {
-    const onResize = () => { const t = measurePill(pillIndex); if (t) setPill({ ...t, animate: false }); };
+    const onResize = () => {
+      if (window.matchMedia("(max-width: 700px), (min-width: 1100px)").matches) {
+        window.clearTimeout(ballTimerRef.current);
+        setIsBall(false);
+      }
+      const t = measurePill(pillIndex);
+      if (t) setPill({ ...t, animate: false });
+    };
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
   }, [pillIndex]);
@@ -347,6 +354,7 @@ export function BottomNav({ view, userEmail, userPhoto, accountId = "" }: { view
         onPointerDown={() => { if (!isBall) armBallTimer(); }}
         onPointerEnter={e => { if (e.pointerType !== "mouse") return; if (isBall) wakeIsland(); else window.clearTimeout(ballTimerRef.current); }}
         onPointerLeave={e => { if (e.pointerType === "mouse" && !isBall) armBallTimer(); }}>
+        <div className="workspace-brand"><i aria-hidden="true">≈</i><span><b>BancoLead</b><small>Gestão de leads</small></span></div>
         {pill && <span ref={pillRef} className="nav-pill" aria-hidden="true" style={{ width: pill.w, transform: `translateX(${pill.x}px)` }} />}
         {items.map((item, index) => (
           <Link key={item.id} href={item.href} className={view === item.id ? "nav active" : "nav"}

@@ -1,0 +1,37 @@
+/* Área de trabalho responsiva */
+.workspace-brand{display:none}
+@media(min-width:1100px){
+  .layout>.main{width:calc(100% - 242px);margin-left:242px;padding-bottom:32px!important}
+  .layout .content{max-width:1600px;padding:36px clamp(28px,3.2vw,58px)}
+  .bottom-nav,.bottom-nav.is-ball{
+    position:fixed;inset:0 auto 0 0;transform:none;width:242px;height:100dvh;
+    display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;
+    padding:25px 14px;border:0;border-right:1px solid var(--theme-line);
+    border-radius:0;box-shadow:none;background:var(--theme-surface);gap:5px
+  }
+  .workspace-brand{display:flex;align-items:center;gap:12px;padding:4px 10px 25px;margin-bottom:13px;border-bottom:1px solid var(--theme-line);color:var(--theme-navy)}
+  .workspace-brand i{display:grid;place-items:center;width:40px;height:40px;border-radius:12px;background:var(--theme-navy);color:white;font-size:25px;font-style:normal}
+  .workspace-brand span{display:grid;gap:3px}
+  .workspace-brand b{font:800 19px/1.1 Manrope,system-ui,sans-serif}
+  .workspace-brand small{font-size:10px;color:var(--theme-muted)}
+  .bottom-nav .nav,.bottom-nav.is-ball .nav{
+    flex:0 0 auto;display:flex;flex-direction:row;justify-content:flex-start;align-items:center;
+    gap:13px;min-height:46px;padding:10px 13px;border:0;border-radius:10px;
+    color:var(--theme-muted);background:transparent;font-size:14px;opacity:1;transform:none;pointer-events:auto
+  }
+  .bottom-nav .nav>span:not(.user-mini){width:24px;font-size:20px;text-align:center}
+  .bottom-nav .nav.active{color:var(--theme-navy);background:var(--theme-surface-3);font-weight:800}
+  .bottom-nav .nav-profile{margin-top:auto;border-top:1px solid var(--theme-line)}
+  .bottom-nav .nav-pill,.bottom-nav .nav-ball{display:none}
+  .profile-menu{left:250px;right:auto;bottom:18px}
+  html[data-theme="dark"] .bottom-nav .nav.active{color:var(--theme-text)}
+}
+.heading .workspace-description{color:var(--theme-muted);font-size:14px;margin:6px 0 0;line-height:1.5}
+.layout :is(button,a,input,select,textarea):focus-visible{outline:2px solid var(--theme-gold,#ad8840);outline-offset:3px}
+.tenant-list-panel .section-title h2{letter-spacing:-.025em}
+@media(max-width:700px){
+  .layout .heading{margin-bottom:16px}
+  .layout .tenant-list-panel{padding:14px 12px!important}
+  .layout .tenant-list.is-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+}
+@media(max-width:370px){.layout .tenant-list.is-grid{grid-template-columns:1fr!important}}

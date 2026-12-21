@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import "./workspace.css";
 import { DateModal, FocalModalGuard } from "@/components/date-modal";
 import { ServiceWorkerRegister } from "@/components/sw-register";
 
