@@ -1,6 +1,7 @@
 "use client";
 
 import { useSwipeDismiss } from "@/lib/swipe-dismiss";
+import { celebrate } from "@/lib/celebrate";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
@@ -334,6 +335,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
       closeTimerRef.current=window.setTimeout(finishCloseDetail,185);
     }
   };
+  useSwipeDismiss(detailRef, closeDetail, detailOpen);
   useLayoutEffect(()=>{
     if(!detailOpen||detailClosing)return;
     const el=detailRef.current;if(!el||reducedMotion())return;
@@ -919,7 +921,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
         ? await updateLead(tenant.id,fields as {name:string;phone:string;email:string;notes:string})
         : await updateLeadCharacteristics(tenant.profileId,fields as Parameters<typeof updateLeadCharacteristics>[1]);
       if(r.error){setError(r.error);return;}
-      closeForm();haptic(8);
+      closeForm();haptic(8);celebrate();
       setNotice(kind==="edit"?`Lead ${tenant.name} atualizado.`:`Características de ${tenant.name} salvas.`);
       router.refresh();
     }catch{
@@ -968,6 +970,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
       try{
         const r=await setLeadFinished(tenant.id,tenant.phone||tenant.whatsapp?.phone||"",toFinished);
         if(r.error){setBusy(false);setError(r.error);return;}
+        if(toFinished)celebrate();
       }catch{
         try{await queueFinished(tenant,toFinished);}
         catch{setBusy(false);setError("Não consegui finalizar agora. Tente de novo.");return;}
@@ -1207,13 +1210,13 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
       <button className="lead-modal-close" type="button" aria-label="Fechar resumo" onClick={closeDetail}>×</button>
       <>
         <div className="tenant-detail-head">
-          <div><span className="kicker">RESUMO DO LEAD</span><h2>{selected.name}</h2><p>{[selected.title,selected.phone,selected.email].filter(Boolean).join(" · ")||"Dados de contato não informados"}</p>
+          <div className="tenant-detail-identity"><TenantPortrait name={selected.name}/><div><span className="kicker">RESUMO DO LEAD</span><h2>{selected.name}</h2><p>{[selected.title,selected.phone,selected.email].filter(Boolean).join(" · ")||"Dados de contato não informados"}</p>
             <p className="detail-badges">
               {selected.ownerLabel&&<span className="owner-badge">Cliente {selected.ownerLabel}</span>}
               {isWhatsapp&&<span className="badge whatsapp">Veio do WhatsApp</span>}
               {isWhatsapp&&whatsapp?.nomeConfirmado===false&&<span className="badge warn">Nome não confirmado</span>}
             </p>
-          </div>
+          </div></div>
           <div className="detail-actions">
             <span className="detail-bot-control">
               <span className="detail-bot-label">Bot no WhatsApp<small>{selected.finished?"pedido finalizado":!validBotPhone(tenantPhone(selected))?"telefone incompleto":botState[selected.id]?"Bot ativo · respondendo automaticamente":"Bot inativo · pausado"}</small></span>

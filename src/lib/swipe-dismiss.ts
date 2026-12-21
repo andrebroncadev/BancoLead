@@ -25,7 +25,8 @@ export function bindSwipeDismiss(panel: HTMLElement, close: () => void) {
     if (!matchMedia("(max-width: 900px), (pointer: coarse)").matches ||
         event.touches.length !== 1 || panel.scrollTop > 1) return;
     const target = event.target;
-    if (target instanceof Element && target.closest("input,textarea,select,[contenteditable],button,a,.menu-move-handle")) return;
+    if (target instanceof Element && target.closest("input,textarea,select,[contenteditable],button,a")) return;
+    if (!(target instanceof Element) || !target.closest('.swipe-dismiss-handle,.focal-drag-handle,.lead-modal-drag-handle')) return;
     const touch = event.touches[0];
     gesture = { x: touch.clientX, y: touch.clientY, time: Date.now(), dy: 0, active: false };
   };
@@ -56,11 +57,41 @@ export function bindSwipeDismiss(panel: HTMLElement, close: () => void) {
     if (shouldClose) close();
   };
   const cancel = () => { if (gesture?.active) reset(); else gesture = null; };
+  let mouse: {id:number; y:number; dy:number} | null = null;
+  const pointerDown = (event: PointerEvent) => {
+    if(event.pointerType !== "mouse" || event.button !== 0 ||
+       !matchMedia("(max-width: 900px), (pointer: coarse)").matches) return;
+    const handle = event.target instanceof Element && event.target.closest(".swipe-dismiss-handle,.focal-drag-handle,.lead-modal-drag-handle");
+    if(!handle) return;
+    mouse = {id:event.pointerId, y:event.clientY, dy:0};
+    handle.setPointerCapture(event.pointerId);
+    event.preventDefault();
+  };
+  const pointerMove = (event: PointerEvent) => {
+    if(!mouse || mouse.id !== event.pointerId) return;
+    mouse.dy = Math.max(0,event.clientY - mouse.y);
+    panel.style.transition = "none";
+    panel.style.translate = "0 " + Math.min(mouse.dy * .8,260) + "px";
+  };
+  const pointerEnd = (event: PointerEvent) => {
+    if(!mouse || mouse.id !== event.pointerId) return;
+    const shouldClose = event.type === "pointerup" && mouse.dy >= 72;
+    mouse = null; reset();
+    if(shouldClose) close();
+  };
+  panel.addEventListener("pointerdown",pointerDown);
+  panel.addEventListener("pointermove",pointerMove);
+  panel.addEventListener("pointerup",pointerEnd);
+  panel.addEventListener("pointercancel",pointerEnd);
   panel.addEventListener("touchstart", start, { passive: true, capture: true });
   panel.addEventListener("touchmove", move, { passive: false, capture: true });
   panel.addEventListener("touchend", end, { passive: false, capture: true });
   panel.addEventListener("touchcancel", cancel, { passive: true, capture: true });
   return () => {
+    panel.removeEventListener("pointerdown",pointerDown);
+    panel.removeEventListener("pointermove",pointerMove);
+    panel.removeEventListener("pointerup",pointerEnd);
+    panel.removeEventListener("pointercancel",pointerEnd);
     panel.removeEventListener("touchstart", start, { capture: true });
     panel.removeEventListener("touchmove", move, { capture: true });
     panel.removeEventListener("touchend", end, { capture: true });

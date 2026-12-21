@@ -51,9 +51,14 @@
 
 /* Ícones da navegação e puxador dos menus em telas de toque */
 .bottom-nav .nav svg,.bottom-nav .nav-ball svg{display:block;width:22px;height:22px;margin:auto}
-.menu-move-handle{display:none}
+/* A barra superior acompanha o gesto de fechar. */
 @media(max-width:900px),(pointer:coarse){
-  .menu-move-handle{display:flex;align-items:center;justify-content:center;width:40px;height:30px;margin:0 auto 4px;padding:0;border:0;border-radius:8px;background:transparent;color:var(--theme-muted,#788391);font-size:23px;line-height:1;cursor:grab;touch-action:none;user-select:none}
-  .menu-move-handle:active{cursor:grabbing}
-  .menu-move-handle:focus-visible{outline:2px solid currentColor}
+  .swipe-dismiss-handle::after,.focal-drag-handle::after,.lead-modal-drag-handle::after{background:#fff;opacity:1;box-shadow:0 0 0 1px rgba(70,80,95,.38)}
 }
+.tenant-detail-identity{display:flex;align-items:flex-start;gap:12px;min-width:0}
+.tenant-detail-identity .tenant-avatar{flex-shrink:0}
+
+.success-confetti{position:fixed;left:50%;top:24%;z-index:10060;pointer-events:none}
+.success-confetti i{position:absolute;width:7px;height:11px;border-radius:2px;background:var(--color);animation:success-confetti 850ms cubic-bezier(.16,.7,.4,1) both}
+@keyframes success-confetti{0%{transform:translate(0,0) scale(.5);opacity:0}15%{opacity:1}65%{transform:translate(var(--x),var(--y)) rotate(var(--r));opacity:1}100%{transform:translate(var(--x),calc(var(--y) + 65px)) rotate(var(--r));opacity:0}}
+@media(prefers-reduced-motion:reduce){@view-transition{navigation:none}.success-confetti{display:none}}

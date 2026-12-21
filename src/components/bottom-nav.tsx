@@ -1,7 +1,6 @@
 "use client";
 
 import { NavIcon } from "@/components/nav-icon";
-import { useMovableMenu } from "@/lib/movable-menu";
 import { useSwipeDismiss } from "@/lib/swipe-dismiss";
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -19,18 +18,15 @@ import { PushToggle } from "@/components/push-toggle";
  * BancoImob ('bronca-unified-theme'), então acompanha entre os dois.
  */
 const THEME_KEY = "bronca-unified-theme";
-const UI_SCALE_KEY = "bronca-ui-scale";
+const UI_SCALE_KEY = "bronca-ui-scale-v2";
 const UI_SCALE_OPTIONS = [
-  { value: "0.6", label: "60%" },
-  { value: "0.7", label: "70%" },
-  { value: "0.8", label: "80%" },
-  { value: "0.9", label: "90%" },
-  { value: "1", label: "100%" },
+  { value: "0.9", label: "90%" }, { value: "0.95", label: "95%" },
+  { value: "1", label: "100%" }, { value: "1.05", label: "105%" }, { value: "1.1", label: "110%" },
 ] as const;
 function isUiScale(value: string): value is typeof UI_SCALE_OPTIONS[number]["value"] { return UI_SCALE_OPTIONS.some(option => option.value === value); }
 function applyUiScale(value: string) {
-  const scale = value === "1.1" ? "1" : isUiScale(value) ? value : "0.8";
-  document.body.style.zoom = scale;
+  const scale = isUiScale(value) ? value : "1";
+  document.body.style.zoom = scale === "1" ? "" : scale;
   try { localStorage.setItem(UI_SCALE_KEY, scale); } catch { /* preferência local indisponível */ }
 }
 
@@ -116,16 +112,15 @@ export function BottomNav({ view, userEmail, userPhoto, accountId = "" }: { view
     window.clearTimeout(menuTimerRef.current); setMenuClosing(false); setMenuOpen(true);
   };
   const [theme, setTheme] = useState<"light" | "dark">("light");
-  const [uiScale, setUiScale] = useState("0.8");
+  const [uiScale, setUiScale] = useState("1");
   useEffect(() => {
-    let saved = "0.8"; try { saved = localStorage.getItem(UI_SCALE_KEY) || "0.8"; } catch { /* padrão */ }
-    if (saved === "1.1") saved = "1";
-    if (!isUiScale(saved)) saved = "0.8";
-    setUiScale(saved); document.body.style.zoom = saved;
-    const sync = (event: StorageEvent) => { if (event.key === UI_SCALE_KEY && event.newValue) { const next = event.newValue === "1.1" ? "1" : isUiScale(event.newValue) ? event.newValue : "0.8"; setUiScale(next); document.body.style.zoom = next; } };
+    let saved = "1"; try { saved = localStorage.getItem(UI_SCALE_KEY) || "1"; } catch { /* padrão */ }
+    if (!isUiScale(saved)) saved = "1";
+    setUiScale(saved); document.body.style.zoom = saved === "1" ? "" : saved;
+    const sync = (event: StorageEvent) => { if (event.key === UI_SCALE_KEY && event.newValue) { const next = isUiScale(event.newValue) ? event.newValue : "1"; setUiScale(next); document.body.style.zoom = next === "1" ? "" : next; } };
     window.addEventListener("storage", sync); return () => window.removeEventListener("storage", sync);
   }, []);
-  const chooseUiScale = (value: string) => { const next = value === "1.1" ? "1" : isUiScale(value) ? value : "0.8"; setUiScale(next); applyUiScale(next); };
+  const chooseUiScale = (value: string) => { const next = isUiScale(value) ? value : "1"; setUiScale(next); applyUiScale(next); };
   /* Ilha pílula -> bolinha: sem toque NELA por ~5s, encolhe para uma
    * bolinha com o ícone da aba atual; tocar na bolinha abre a pílula.
    * Rolagem da página não reseta o timer (senão nunca encolhe) e menu de
@@ -160,8 +155,21 @@ export function BottomNav({ view, userEmail, userPhoto, accountId = "" }: { view
   const pillAnimRef = useRef<Animation | null>(null);
   const [pill, setPill] = useState<{ x: number; w: number; animate: boolean } | null>(null);
   const [pendingIndex, setPendingIndex] = useState<number | null>(null);
+  const navigationOrigin = useRef<{x:number;y:number}|null>(null);
+  useLayoutEffect(() => {
+    const origin = navigationOrigin.current;
+    navigationOrigin.current = null;
+    if (!origin || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const main = document.querySelector<HTMLElement>(".layout > .main");
+    if (!main) return;
+    const r = main.getBoundingClientRect();
+    main.animate([
+      {transform:`translate(${(origin.x-r.left-r.width/2)*.08}px,${(origin.y-r.top-r.height/2)*.08}px) scale(.96)`,opacity:.65},
+      {transform:"none",opacity:1}
+    ],{duration:300,easing:"cubic-bezier(.22,1,.36,1)"});
+  }, [view]);
+
   const viewIndex = view === "finalizados" ? 1 : view === "dashboard" ? 2 : view === "minha-ia" ? 3 : 0;
-  useMovableMenu(profilePanelRef, menuOpen);
   useSwipeDismiss(profilePanelRef, closeProfile, menuOpen);
   useSwipeDismiss(infoPanelRef, () => setInfoOpen(false), infoOpen);
   const pillIndex = menuOpen ? 4 : pendingIndex ?? viewIndex;
@@ -336,7 +344,7 @@ export function BottomNav({ view, userEmail, userPhoto, accountId = "" }: { view
           <div className="profile-menu-head">{userPhoto?<img className="profile-menu-photo" src={userPhoto} alt="" loading="lazy" decoding="async"/>:null}<div className="profile-menu-email">{userEmail}</div></div>
           <div className="tools-group" role="presentation">Conta</div>
           <button type="button" onClick={e => toggleTheme(e.currentTarget)}><span className="icon-swap" key={theme} aria-hidden="true">{theme === "dark" ? "☀" : "☾"}</span>{theme === "dark" ? " Modo claro" : " Modo escuro"}</button>
-          <div className="ui-scale-setting"><div className="ui-scale-heading"><span>Tamanho da interface</span><strong>{UI_SCALE_OPTIONS.find(option => option.value === uiScale)?.label || "80%"}</strong></div><div className="ui-scale-slider-wrap"><input type="range" min="0" max="4" step="1" value={Math.max(0, UI_SCALE_OPTIONS.findIndex(option => option.value === uiScale))} aria-label="Tamanho da interface" onChange={event => chooseUiScale(UI_SCALE_OPTIONS[Number(event.currentTarget.value)]?.value || "0.8")} /><div className="ui-scale-ticks" aria-hidden="true">{UI_SCALE_OPTIONS.map((option,index) => <span key={option.value} className={option.value === uiScale ? "active" : ""}>{option.label}</span>)}</div></div></div>
+          <div className="ui-scale-setting"><div className="ui-scale-heading"><span>Tamanho da interface</span><strong>{UI_SCALE_OPTIONS.find(option => option.value === uiScale)?.label || "100%"}</strong></div><div className="ui-scale-slider-wrap"><input type="range" min="0" max="4" step="1" value={Math.max(0, UI_SCALE_OPTIONS.findIndex(option => option.value === uiScale))} aria-label="Tamanho da interface" onChange={event => chooseUiScale(UI_SCALE_OPTIONS[Number(event.currentTarget.value)]?.value || "1")} /><div className="ui-scale-ticks" aria-hidden="true">{UI_SCALE_OPTIONS.map((option,index) => <span key={option.value} className={option.value === uiScale ? "active" : ""}>{option.label}</span>)}</div></div></div>
           <PushToggle />
           <button type="button" onClick={() => { closeProfile(); setInfoOpen(true); }}>ⓘ Info</button>
 
@@ -374,7 +382,13 @@ export function BottomNav({ view, userEmail, userPhoto, accountId = "" }: { view
             aria-label={item.id === "finalizados" ? "Pedidos finalizados" : item.label}
             aria-current={view === item.id ? "page" : undefined}
             tabIndex={isBall ? -1 : undefined} aria-hidden={isBall || undefined}
-            onClick={() => { if (menuOpen) closeProfile(); setPendingIndex(index); }}>
+            onClick={e => {
+              if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && index !== viewIndex) {
+                const r=e.currentTarget.getBoundingClientRect();
+                navigationOrigin.current={x:r.left+r.width/2,y:r.top+r.height/2};
+              }
+              if (menuOpen) closeProfile(); setPendingIndex(index);
+            }}>
             <span aria-hidden="true"><NavIcon id={item.id}/></span>{item.label}
           </Link>
         ))}
