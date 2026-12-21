@@ -53,13 +53,13 @@ export function DashboardComercial({ live }: { live: { total: number; ativos: nu
         <article><strong>{live.total}</strong><span>cadastrados no BancoLead ({live.ativos} ativos, {live.finalizados} finalizados)</span></article>
       </div>
 
-      <section <section className="dash-panel">
+      <section className="dash-panel">
         <h2>Desfecho dos pedidos finalizados no BancoLead</h2>
         <p className="dash-sub">Resultados registrados no atendimento, atualizados conforme os pedidos são encerrados.</p>
         {Object.entries(live.desfechos).length ? <ul className="dash-lista">{Object.entries(live.desfechos).sort((a,b)=>b[1]-a[1]).map(([key,value])=><li key={key}><b>{desfechoLabels[key] || key}</b> — {value} ({pct(value,live.finalizados)}%)</li>)}</ul> : <p className="dash-sub">Ainda não há pedidos finalizados com desfecho registrado.</p>}
       </section>
 
-      className="dash-panel">
+      <section className="dash-panel">
         <h2>Funil de venda</h2>
         <p className="dash-sub">Até onde o lead chega. O vazamento maior está entre a conversa e o fechamento: de {encerrados} pedidos encerrados, {dados.fechou} fechou ({pct(dados.fechou, encerrados)}%).</p>
         <div className="dash-funil">
