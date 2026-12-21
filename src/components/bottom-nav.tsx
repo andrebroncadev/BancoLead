@@ -1,5 +1,7 @@
 "use client";
 
+import { useSwipeDismiss } from "@/lib/swipe-dismiss";
+
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { signOut } from "@/app/actions";
@@ -73,6 +75,8 @@ const useIsoLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : use
 
 export function BottomNav({ view, userEmail, userPhoto, accountId = "" }: { view: "leads" | "finalizados" | "dashboard" | "minha-ia"; userEmail: string; userPhoto?: string | null; accountId?: string }) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const profilePanelRef = useRef<HTMLDivElement>(null);
+  const infoPanelRef = useRef<HTMLElement>(null);
   const [menuClosing, setMenuClosing] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const logoutCleanedRef = useRef(false);
@@ -155,6 +159,8 @@ export function BottomNav({ view, userEmail, userPhoto, accountId = "" }: { view
   const [pill, setPill] = useState<{ x: number; w: number; animate: boolean } | null>(null);
   const [pendingIndex, setPendingIndex] = useState<number | null>(null);
   const viewIndex = view === "finalizados" ? 1 : view === "dashboard" ? 2 : view === "minha-ia" ? 3 : 0;
+  useSwipeDismiss(profilePanelRef, closeProfile, menuOpen);
+  useSwipeDismiss(infoPanelRef, () => setInfoOpen(false), infoOpen);
   const pillIndex = menuOpen ? 4 : pendingIndex ?? viewIndex;
   const measurePill = (index: number) => {
     const nav = navRef.current, item = itemRefs.current[index];
@@ -321,7 +327,8 @@ export function BottomNav({ view, userEmail, userPhoto, accountId = "" }: { view
     <>
       {menuOpen && <button type="button" className={`menu-scrim profile-scrim${menuClosing ? " closing" : ""}`} aria-label="Fechar menu de perfil" onClick={closeProfile} />}
       {menuOpen && (
-        <div className={`profile-menu${menuClosing ? " closing" : ""}`} role="menu">
+        <div ref={profilePanelRef} className={`profile-menu${menuClosing ? " closing" : ""}`} role="menu">
+          <div className="swipe-dismiss-handle" aria-hidden="true"/>
           <div className="profile-menu-head">{userPhoto?<img className="profile-menu-photo" src={userPhoto} alt="" loading="lazy" decoding="async"/>:null}<div className="profile-menu-email">{userEmail}</div></div>
           <div className="tools-group" role="presentation">Conta</div>
           <button type="button" onClick={e => toggleTheme(e.currentTarget)}><span className="icon-swap" key={theme} aria-hidden="true">{theme === "dark" ? "☀" : "☾"}</span>{theme === "dark" ? " Modo claro" : " Modo escuro"}</button>
@@ -333,7 +340,8 @@ export function BottomNav({ view, userEmail, userPhoto, accountId = "" }: { view
       )}
       {infoOpen && (
         <div className="info-backdrop" onClick={() => setInfoOpen(false)}>
-          <section className="info-modal" role="dialog" aria-modal="true" aria-label="Info" onClick={e => e.stopPropagation()}>
+          <section ref={infoPanelRef} className="info-modal" role="dialog" aria-modal="true" aria-label="Info" onClick={e => e.stopPropagation()}>
+            <div className="swipe-dismiss-handle" aria-hidden="true"/>
             <div className="info-head">
               <div><small className="kicker">SOBRE O BANCOLEAD</small><h2>Info</h2></div>
               <div className="modal-head-actions">

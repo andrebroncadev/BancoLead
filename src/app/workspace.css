@@ -35,3 +35,16 @@
   .layout .tenant-list.is-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
 }
 @media(max-width:370px){.layout .tenant-list.is-grid{grid-template-columns:1fr!important}}
+
+/* Alças de fechamento nos painéis móveis */
+.swipe-dismiss-handle{display:none}
+@media(max-width:900px),(pointer:coarse){
+  .swipe-dismiss-handle,.lead-modal-drag-handle{
+    display:flex;align-items:center;justify-content:center;width:100%;height:32px;
+    margin:0 auto 4px;touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab
+  }
+  .swipe-dismiss-handle::after,.lead-modal-drag-handle::after{
+    content:"";display:block;width:38px;height:4px;border-radius:99px;background:var(--theme-muted,#788391);opacity:.65
+  }
+  .lead-modal,.lead-fab-form,.profile-menu,.tenant-menu,.info-modal,.blcal-panel{overscroll-behavior:contain}
+}

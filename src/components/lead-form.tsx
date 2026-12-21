@@ -48,7 +48,7 @@ export function LeadForm() {
     }
   }
 
-  return <section className="new-tenant-wrap">{open&&<button type="button" className={`menu-scrim fab-scrim${closing?" closing":""}`} aria-label="Fechar cadastro manual" onClick={closeForm}/>}<button className={`fab-new${open?" open":""}`} type="button" aria-label={open?"Fechar cadastro manual":"Cadastro manual"} title="Cadastro manual" onClick={toggleForm}><span className="fab-ico" aria-hidden="true">+</span></button>{open&&<form className={`tenant-form lead-fab-form${closing?" closing":""}`} onSubmit={submit}>
+  return <section className="new-tenant-wrap">{open&&<button type="button" className={`menu-scrim fab-scrim${closing?" closing":""}`} aria-label="Fechar cadastro manual" onClick={closeForm}/>}<button className={`fab-new${open?" open":""}`} type="button" aria-label={open?"Fechar cadastro manual":"Cadastro manual"} title="Cadastro manual" onClick={toggleForm}><span className="fab-ico" aria-hidden="true">+</span></button>{open&&<form className={`tenant-form lead-fab-form${closing?" closing":""}`} onSubmit={submit}><div className="swipe-dismiss-handle" aria-hidden="true"/>
     <div className="tenant-form-section">
       <div className="form-section-title"><span>01</span><div><strong>Dados do locatário</strong><small>Quem está procurando o imóvel?</small></div></div>
       <label className="field"><span>Nome completo *</span><input name="name" autoComplete="name" required placeholder="Nome do cliente"/></label>
