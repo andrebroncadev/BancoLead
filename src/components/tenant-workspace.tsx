@@ -76,6 +76,7 @@ function validBotPhone(phoneRaw: string | null | undefined): boolean {
   return /^55[1-9][0-9](9[0-9]{8}|[2-5][0-9]{7})$/.test(phone);
 }
 const tenantPhone = (tenant: Tenant) => tenant.phone || tenant.whatsapp?.phone || "";
+const FINISH_REASON_LABEL: Record<string,string> = { negocio_fechado:"Negócio fechado", desistiu_viagem:"Desistiu da viagem", fechou_outro_imovel:"Fechou outro imóvel", fechou_com_outro:"Fechou com outro corretor/imobiliária", sem_resposta:"Não respondeu mais", orcamento_incompativel:"Orçamento incompatível", sem_imovel_compativel:"Não encontrou imóvel adequado", datas_indisponiveis:"Datas indisponíveis", outro:"Outro motivo" };
 
 /** Chavinha I/O do bot. A posição é o estado efetivo gravado no banco
  * (bot_pausado do próprio lead): ligada = aquele lead responde. Não existe
@@ -1180,7 +1181,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
                 onKeyDown={(e)=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();markMessage(tenant);}}}>
                 {sentLabel(tenant)?`✓ ${(markedStatus[tenant.id]||tenant.lastMessageStatus)==="respondido"?"respondido":sentLabel(tenant)}`:"✓ Marcar mensagem enviada"}
               </span>
-              {tenant.ownerLabel&&<span className="owner-badge">Cliente {tenant.ownerLabel}</span>}
+              {tenant.ownerLabel&&<span className="owner-badge">Cliente {tenant.ownerLabel}</span>}{view==="finalizados"&&tenant.finishReason&&<span className="finish-reason-badge">{FINISH_REASON_LABEL[tenant.finishReason]||tenant.finishReason}</span>}
               {tenant.aviso&&<span className="aviso-badge">⚑ Qualificado{tenant.aviso?.imovel?` · ${tenant.aviso.imovel}`:""}</span>}
             </span></span>
           </button>
