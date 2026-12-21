@@ -354,7 +354,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             <Link className="logo" href="/"><span className="logo-mark" aria-hidden="true">≈</span><span><b>BancoLead</b><small>LOCAÇÃO DE TEMPORADA</small></span></Link>
             
           </div>
-          <div className="heading"><div><small className="kicker">{view === "minha-ia" ? "TREINO" : view === "dashboard" ? "ATIVIDADE COMERCIAL" : "CONSULTA"}</small><h1>{view === "finalizados" ? "Pedidos finalizados" : view === "minha-ia" ? "Treino" : view === "dashboard" ? "Dashboard" : "Leads"}</h1></div></div>
+          <div className="heading"><div><small className="kicker">{view === "minha-ia" ? "TREINO" : view === "dashboard" ? "ATIVIDADE COMERCIAL" : "CONSULTA"}</small><h1>{view === "finalizados" ? "Pedidos finalizados" : view === "minha-ia" ? "Treino" : view === "dashboard" ? "Dashboard" : "Leads"}</h1><p className="workspace-description">{view === "dashboard" ? "Acompanhe a atividade comercial." : view === "minha-ia" ? "Configure o treinamento do atendimento." : view === "finalizados" ? "Consulte os pedidos concluídos." : "Acompanhe pedidos e recomendações de imóveis."}</p></div></div>
           <div className="view-enter" key={view}>
           {view === "minha-ia" ? (
             <section id="minha-ia"><AiTraining initial={parseIaTreino(user.user_metadata?.ia_treino)} accountLabel={user.email || "sua conta"} /></section>

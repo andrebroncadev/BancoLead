@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { bindSwipeDismiss, useSwipeDismiss } from "@/lib/swipe-dismiss";
 
 /* Calendário grande global + guardião de modais focais.
  *
@@ -138,6 +139,7 @@ export function DateModal() {
     suppressFocusUntil = Date.now() + 500;
     if (state.origin.isConnected) state.origin.focus({ preventScroll: true });
   };
+  useSwipeDismiss(panelRef, () => closeRef.current("cancel"), !!cal);
   const closeRef = useRef(close);
   closeRef.current = close;
 
@@ -358,6 +360,7 @@ export function DateModal() {
           }
         }}
       >
+        <div className="swipe-dismiss-handle" aria-hidden="true"/>
         <div className="blcal-head">
           <strong>{cal.title}</strong>
           <button
@@ -478,7 +481,7 @@ const FOCUSABLE =
 
 export function FocalModalGuard() {
   useEffect(() => {
-    const tracked = new Map<Element, { panel: HTMLElement; prev: Element | null }>();
+    const tracked = new Map<Element, { panel: HTMLElement; prev: Element | null; dispose: () => void }>();
 
     const topRoot = () => {
       const roots = Array.from(tracked.keys()).filter(
@@ -499,13 +502,23 @@ export function FocalModalGuard() {
         const panel = (root.classList.contains("lead-modal-backdrop")
           ? root.querySelector(".lead-modal") || root
           : root) as HTMLElement;
-        tracked.set(root, { panel, prev: document.activeElement });
+        const dispose = bindSwipeDismiss(panel, () => {
+          const closeBtn = panel.querySelector<HTMLElement>(".lead-modal-close");
+          if (closeBtn) closeBtn.click();
+          else {
+            const scrim = document.querySelector<HTMLElement>(".fab-scrim");
+            if (scrim) scrim.click();
+            else document.querySelector<HTMLElement>(".fab-new.open")?.click();
+          }
+        });
+        tracked.set(root, { panel, prev: document.activeElement, dispose });
         lockScroll();
         if (!panel.hasAttribute("tabindex")) panel.setAttribute("tabindex", "-1");
         panel.focus({ preventScroll: true });
       }
       for (const [root, info] of Array.from(tracked.entries())) {
         if (root.isConnected) continue;
+        info.dispose();
         tracked.delete(root);
         unlockScroll();
         const remaining = topRoot();
@@ -569,7 +582,7 @@ export function FocalModalGuard() {
     return () => {
       observer.disconnect();
       document.removeEventListener("keydown", onKeyDown, true);
-      for (const _root of tracked.keys()) unlockScroll();
+      for (const info of tracked.values()) { info.dispose(); unlockScroll(); }
       tracked.clear();
     };
   }, []);

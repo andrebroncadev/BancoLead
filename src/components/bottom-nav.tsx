@@ -1,5 +1,7 @@
 "use client";
 
+import { useSwipeDismiss } from "@/lib/swipe-dismiss";
+
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { signOut } from "@/app/actions";
@@ -73,6 +75,8 @@ const useIsoLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : use
 
 export function BottomNav({ view, userEmail, userPhoto, accountId = "" }: { view: "leads" | "finalizados" | "dashboard" | "minha-ia"; userEmail: string; userPhoto?: string | null; accountId?: string }) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const profilePanelRef = useRef<HTMLDivElement>(null);
+  const infoPanelRef = useRef<HTMLElement>(null);
   const [menuClosing, setMenuClosing] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const logoutCleanedRef = useRef(false);
@@ -130,7 +134,7 @@ export function BottomNav({ view, userEmail, userPhoto, accountId = "" }: { view
   const armBallTimer = () => {
     window.clearTimeout(ballTimerRef.current);
     // No celular, a navegação permanece aberta: a pílula é a referência principal de navegação.
-    if (window.matchMedia("(max-width: 700px)").matches) { setIsBall(false); return; }
+    if (window.matchMedia("(max-width: 700px), (min-width: 1100px)").matches) { setIsBall(false); return; }
     ballTimerRef.current = window.setTimeout(() => setIsBall(true), 5000);
   };
   const wakeIsland = () => { setIsBall(false); armBallTimer(); };
@@ -155,6 +159,8 @@ export function BottomNav({ view, userEmail, userPhoto, accountId = "" }: { view
   const [pill, setPill] = useState<{ x: number; w: number; animate: boolean } | null>(null);
   const [pendingIndex, setPendingIndex] = useState<number | null>(null);
   const viewIndex = view === "finalizados" ? 1 : view === "dashboard" ? 2 : view === "minha-ia" ? 3 : 0;
+  useSwipeDismiss(profilePanelRef, closeProfile, menuOpen);
+  useSwipeDismiss(infoPanelRef, () => setInfoOpen(false), infoOpen);
   const pillIndex = menuOpen ? 4 : pendingIndex ?? viewIndex;
   const measurePill = (index: number) => {
     const nav = navRef.current, item = itemRefs.current[index];
@@ -203,7 +209,14 @@ export function BottomNav({ view, userEmail, userPhoto, accountId = "" }: { view
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isBall]);
   useEffect(() => {
-    const onResize = () => { const t = measurePill(pillIndex); if (t) setPill({ ...t, animate: false }); };
+    const onResize = () => {
+      if (window.matchMedia("(max-width: 700px), (min-width: 1100px)").matches) {
+        window.clearTimeout(ballTimerRef.current);
+        setIsBall(false);
+      }
+      const t = measurePill(pillIndex);
+      if (t) setPill({ ...t, animate: false });
+    };
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
   }, [pillIndex]);
@@ -314,7 +327,8 @@ export function BottomNav({ view, userEmail, userPhoto, accountId = "" }: { view
     <>
       {menuOpen && <button type="button" className={`menu-scrim profile-scrim${menuClosing ? " closing" : ""}`} aria-label="Fechar menu de perfil" onClick={closeProfile} />}
       {menuOpen && (
-        <div className={`profile-menu${menuClosing ? " closing" : ""}`} role="menu">
+        <div ref={profilePanelRef} className={`profile-menu${menuClosing ? " closing" : ""}`} role="menu">
+          <div className="swipe-dismiss-handle" aria-hidden="true"/>
           <div className="profile-menu-head">{userPhoto?<img className="profile-menu-photo" src={userPhoto} alt="" loading="lazy" decoding="async"/>:null}<div className="profile-menu-email">{userEmail}</div></div>
           <div className="tools-group" role="presentation">Conta</div>
           <button type="button" onClick={e => toggleTheme(e.currentTarget)}><span className="icon-swap" key={theme} aria-hidden="true">{theme === "dark" ? "☀" : "☾"}</span>{theme === "dark" ? " Modo claro" : " Modo escuro"}</button>
@@ -326,7 +340,8 @@ export function BottomNav({ view, userEmail, userPhoto, accountId = "" }: { view
       )}
       {infoOpen && (
         <div className="info-backdrop" onClick={() => setInfoOpen(false)}>
-          <section className="info-modal" role="dialog" aria-modal="true" aria-label="Info" onClick={e => e.stopPropagation()}>
+          <section ref={infoPanelRef} className="info-modal" role="dialog" aria-modal="true" aria-label="Info" onClick={e => e.stopPropagation()}>
+            <div className="swipe-dismiss-handle" aria-hidden="true"/>
             <div className="info-head">
               <div><small className="kicker">SOBRE O BANCOLEAD</small><h2>Info</h2></div>
               <div className="modal-head-actions">
@@ -347,6 +362,7 @@ export function BottomNav({ view, userEmail, userPhoto, accountId = "" }: { view
         onPointerDown={() => { if (!isBall) armBallTimer(); }}
         onPointerEnter={e => { if (e.pointerType !== "mouse") return; if (isBall) wakeIsland(); else window.clearTimeout(ballTimerRef.current); }}
         onPointerLeave={e => { if (e.pointerType === "mouse" && !isBall) armBallTimer(); }}>
+        <div className="workspace-brand"><i aria-hidden="true">≈</i><span><b>BancoLead</b><small>Gestão de leads</small></span></div>
         {pill && <span ref={pillRef} className="nav-pill" aria-hidden="true" style={{ width: pill.w, transform: `translateX(${pill.x}px)` }} />}
         {items.map((item, index) => (
           <Link key={item.id} href={item.href} className={view === item.id ? "nav active" : "nav"}

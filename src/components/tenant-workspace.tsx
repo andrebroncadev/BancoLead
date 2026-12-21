@@ -1,5 +1,7 @@
 "use client";
 
+import { useSwipeDismiss } from "@/lib/swipe-dismiss";
+
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -244,6 +246,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
   },[initialLeadId,tenants]);
   const [detailOpen,setDetailOpen]=useState(false);
   const [menuId,setMenuId]=useState("");
+  const menuPanelRef=useRef<HTMLSpanElement>(null);
   /* Menu ⋯ renderizado FORA do cartão, em position:fixed ancorado no botão.
    * Dentro do cartão ele era cortado pelo overflow:hidden do .swipe-wrap
    * (slide options) — o z-index não salva quem está clipado pelo ancestral,
@@ -824,6 +827,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
 
   /* Fundo travado enquanto menu/popup/formulário está aberto; fechar (ou
    * desmontar) destrava restaurando o overflow anterior do body. */
+  useSwipeDismiss(menuPanelRef,closeMenu,!!menuId);
   const overlayOpen=!!menuId||detailOpen||!!formKind;
   useEffect(()=>{
     /* Trava o fundo só com overlay aberto e SEMPRE destrava ao fechar/
@@ -845,56 +849,6 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
     // eslint-disable-next-line react-hooks/exhaustive-deps
   },[detailOpen,formKind,detailClosing,formClosing]);
 
-  /* Arraste por uma alça dedicada: pointer capture funciona no Android
-   * sem o navegador converter o movimento em rolagem do conteúdo. */
-  useEffect(()=>{
-    if(!detailOpen&&!formKind&&!waBriefingId)return;
-    const panels=[...document.querySelectorAll<HTMLElement>(".lead-modal")];
-    const panel=panels[panels.length-1];
-    if(!panel)return;
-    const handle=panel.querySelector<HTMLElement>(".lead-modal-drag-handle");
-    if(!handle)return;
-    let gesture:{y:number;x:number;dy:number;active:boolean}|null=null;
-    const restore=()=>{
-      panel.style.transition="translate .18s ease-out";
-      panel.style.translate="0 0";
-      window.setTimeout(()=>{if(panel.isConnected)panel.style.transition="";},200);
-    };
-    const onStart=(e:TouchEvent)=>{
-      if(e.touches.length!==1||panel.scrollTop>2)return;
-      const touch=e.touches[0];
-      gesture={y:touch.clientY,x:touch.clientX,dy:0,active:false};
-    };
-    const onMove=(e:TouchEvent)=>{
-      if(!gesture||e.touches.length!==1)return;
-      const touch=e.touches[0],dy=touch.clientY-gesture.y,dx=touch.clientX-gesture.x;
-      if(dy<0||Math.abs(dx)>Math.max(12,dy*.65))return;
-      if(dy>4){gesture.active=true;gesture.dy=dy;e.preventDefault();panel.style.transition="none";panel.style.translate=`0 ${Math.min(dy,220)}px`;}
-    };
-    const onEnd=(shouldClose:boolean)=>{
-      if(!gesture)return;
-      const g=gesture;gesture=null;restore();
-      if(shouldClose&&g.active&&g.dy>48){
-        if(panel.classList.contains("lead-form-modal"))closeForm();
-        else if(panel.classList.contains("tenant-detail-panel"))closeDetail();
-        else if(panel.classList.contains("wa-briefing-modal"))setWaBriefingId(null);
-      }
-    };
-    const onTouchEnd=()=>onEnd(true);
-    const onTouchCancel=()=>onEnd(false);
-    handle.addEventListener("touchstart",onStart,{passive:true});
-    handle.addEventListener("touchmove",onMove,{passive:false});
-    handle.addEventListener("touchend",onTouchEnd,{passive:true});
-    handle.addEventListener("touchcancel",onTouchCancel,{passive:true});
-    return ()=>{
-      handle.removeEventListener("touchstart",onStart);
-      handle.removeEventListener("touchmove",onMove);
-      handle.removeEventListener("touchend",onTouchEnd);
-      handle.removeEventListener("touchcancel",onTouchCancel);
-      panel.style.translate="";
-      panel.style.transition="";
-    };
-  },[detailOpen,formKind,waBriefingId,detailClosing,formClosing]);
   useEffect(()=>{
     if(!menuId)return;
     const onKey=(e:KeyboardEvent)=>{if(e.key==="Escape")closeMenu();};
@@ -1236,8 +1190,8 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
 
     {menuId&&menuPos&&(()=>{const tenant=tenants.find(t=>t.id===menuId);if(!tenant)return null;const wa=whatsappUrl(tenant.phone||tenant.whatsapp?.phone);return <>
       <button type="button" className={`menu-scrim tenant-menu-scrim${menuClosing?" closing":""}`} aria-label="Fechar menu" onClick={closeMenu}/>
-      <span className={`tenant-menu tenant-menu-fixed${menuPos.up?" up":""}${menuClosing?" closing":""}`} role="menu" aria-label={`Opções de ${tenant.name}`}
-        style={{left:menuPos.left,top:menuPos.top,bottom:menuPos.bottom,maxHeight:menuPos.maxHeight,transformOrigin:`${menuPos.ox}px ${menuPos.oy}`}}>
+      <span ref={menuPanelRef} className={`tenant-menu tenant-menu-fixed${menuPos.up?" up":""}${menuClosing?" closing":""}`} role="menu" aria-label={`Opções de ${tenant.name}`}
+        style={{left:menuPos.left,top:menuPos.top,bottom:menuPos.bottom,maxHeight:menuPos.maxHeight,transformOrigin:`${menuPos.ox}px ${menuPos.oy}`}}><span className="swipe-dismiss-handle" aria-hidden="true"/>
         <button type="button" onClick={()=>{closeMenu();markMessage(tenant);}}><IconCheck/>Marcar mensagem enviada agora</button>
         <button type="button" onClick={()=>openForm("edit",tenant)}><IconPencil/>Editar o lead</button>
         {wa&&<button type="button" role="menuitem" onClick={()=>openWaBriefing(tenant)}><IconWhatsApp/>Conversar no WhatsApp</button>}
