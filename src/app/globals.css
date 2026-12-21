@@ -1612,3 +1612,15 @@ html[data-theme="dark"] .sent-chip.fresh{background:#10331f;color:#7fd39a}
     overflow-y:auto;animation:none;overscroll-behavior:contain;
   }
 }
+
+/* Registro de contato após retornar do WhatsApp e classificação do encerramento */
+.wa-return-modal,.finish-reason-modal{max-width:440px}
+.wa-return-modal>p,.finish-reason-modal>p{color:var(--muted,#64748b);margin:0 0 16px}
+.wa-return-actions{display:grid;grid-template-columns:1fr;gap:9px}
+.wa-return-actions .btn{width:100%;justify-content:center;min-height:44px}
+.finish-reason-list{display:grid;gap:7px;margin:14px 0}
+.finish-reason-list button{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:43px;padding:10px 13px;border:1px solid var(--line,#dbe2e8);border-radius:12px;background:var(--surface,#fff);color:var(--text,#17345b);font:inherit;text-align:left;cursor:pointer}
+.finish-reason-list button:hover{background:var(--surface-hover,#f2f6f8);border-color:var(--accent,#9aafbf)}
+.finish-reason-list button span{font-size:20px;color:var(--muted,#64748b)}
+.finish-reason-modal>.btn.ghost{width:100%;justify-content:center}
+@media(max-width:520px){.wa-return-modal,.finish-reason-modal{width:calc(100vw - 28px);max-height:calc(100dvh - 28px);overflow-y:auto}}
