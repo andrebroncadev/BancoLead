@@ -368,7 +368,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           {view === "minha-ia" ? (
             <section id="minha-ia"><AiTraining initial={parseIaTreino(user.user_metadata?.ia_treino)} accountLabel={user.email || "sua conta"} /></section>
           ) : view === "dashboard" ? (
-            <section id="dashboard"><DashboardComercial live={{ total: tenants.length, ativos: tenants.filter((t) => !t.finished).length, finalizados: tenants.filter((t) => t.finished).length }} /></section>
+            <section id="dashboard"><DashboardComercial live={{ total: tenants.length, ativos: tenants.filter((t) => !t.finished).length, finalizados: tenants.filter((t) => t.finished).length, desfechos: tenants.filter((t) => t.finished).reduce((acc, t) => { const key = t.finishReason || "nao_informado"; acc[key] = (acc[key] || 0) + 1; return acc; }, {} as Record<string, number>) }} /></section>
           ) : (
             <>
               {profilesError&&<div className="notice error">Não foi possível carregar os perfis de temporada. Verifique o acesso ao workspace.</div>}
