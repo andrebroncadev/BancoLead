@@ -31,7 +31,7 @@ type Tenant = {
   aviso?: { texto: string; imovel: string | null; em: string | null };
   acessoVinculo?: { acessos: number; imoveis: number };
   updatedAt: string | null;
-  lastMessageSentAt?: string | null;
+  lastMessageSentAt?: string | null; lastMessageStatus?: "enviada" | "respondido" | null; finishReason?: string | null;
   lastActivityAt: string | null; qualifiedFields: number; finished: boolean;
   ownerLabel?: string | null;
 };
@@ -393,11 +393,27 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
    * conversar abre o perfil do cliente — período, pessoas e orçamento —
    * e só o segundo toque, no botão do modal, abre a conversa. */
   const [waBriefingId,setWaBriefingId]=useState<string|null>(null);
+  const [pendingWhatsAppId,setPendingWhatsAppId]=useState<string|null>(null);
+  const [waReturnPromptId,setWaReturnPromptId]=useState<string|null>(null);
+  const waLeftAppRef=useRef(false);
+  const [finishPromptId,setFinishPromptId]=useState<string|null>(null);
   const waPanelRef=useRef<HTMLElement|null>(null);
   const formPanelRef=useRef<HTMLElement|null>(null);
   useSwipeDismiss(waPanelRef,()=>setWaBriefingId(null),!!waBriefingId);
   useSwipeDismiss(formPanelRef,()=>closeForm(),!!formKind);
   const openWaBriefing=(tenant:Tenant)=>{closeMenu();setSwipeOpen(null);setWaBriefingId(tenant.id);};
+  const beginWhatsApp=(tenant:Tenant)=>{waLeftAppRef.current=false;setPendingWhatsAppId(tenant.id);setWaBriefingId(null);};
+  useEffect(()=>{
+    if(!pendingWhatsAppId)return;
+    const checkReturn=()=>{
+      if(document.visibilityState==="hidden"){waLeftAppRef.current=true;return;}
+      if(waLeftAppRef.current){setWaReturnPromptId(pendingWhatsAppId);setPendingWhatsAppId(null);waLeftAppRef.current=false;}
+    };
+    document.addEventListener("visibilitychange",checkReturn);
+    window.addEventListener("pageshow",checkReturn);
+    window.addEventListener("focus",checkReturn);
+    return()=>{document.removeEventListener("visibilitychange",checkReturn);window.removeEventListener("pageshow",checkReturn);window.removeEventListener("focus",checkReturn);};
+  },[pendingWhatsAppId]);
   useEffect(()=>{
     if(!waBriefingId)return;
     const onKey=(e:KeyboardEvent)=>{if(e.key==="Escape")setWaBriefingId(null);};
@@ -481,7 +497,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
     return ()=>window.clearInterval(t);
   },[]);
   const lastSentOf=(tenant:Tenant)=>Object.prototype.hasOwnProperty.call(markedAt,tenant.id)?(markedAt[tenant.id]||null):(tenant.lastMessageSentAt||null);
-  async function markMessage(tenant:Tenant){
+  async function markMessage(tenant:Tenant,status:"enviada"|"respondido"="enviada"){
     const existing=lastSentOf(tenant);
     const revoke=!!existing;
     const previous=existing;
@@ -489,10 +505,10 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
     setMarkedAt(prev=>({...prev,[tenant.id]:at||""}));haptic(10);
     if(!navigator.onLine){setNotice(revoke?`Marcação de ${tenant.name} desfeita neste aparelho. A sincronização depende de conexão.`:`Marcado: mensagem para ${tenant.name} agora (sem conexão — vale neste aparelho até sincronizar).`);return;}
     try{
-      const r=await markLastMessageSent(tenant.id, revoke);
+      const r=await markLastMessageSent(tenant.id, revoke, status);
       if(r.error){setMarkedAt(prev=>{const next={...prev};if(previous)next[tenant.id]=previous;else delete next[tenant.id];return next;});setError(r.error);return;}
       if(!revoke&&r.at)setMarkedAt(prev=>({...prev,[tenant.id]:r.at as string}));
-      setNotice(revoke?`Marcação de ${tenant.name} desfeita.`:`Marcado: última mensagem para ${tenant.name} agora.`);
+      setNotice(revoke?`Marcação de ${tenant.name} desfeita.`:`${status==="respondido"?"Marcado como respondido":"Mensagem enviada"} para ${tenant.name}.`);
     }catch{setMarkedAt(prev=>({...prev,[tenant.id]:previous||""}));setError("Não consegui atualizar a marcação. Tente de novo.");}
   }
   const sentLabel=(tenant:Tenant)=>{
@@ -961,10 +977,11 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
       payload:{phone:tenant.phone||tenant.whatsapp?.phone||"",finished:toFinished},
       base:{phone:tenant.phone||tenant.whatsapp?.phone||"",finished:!toFinished}});
   };
-  async function toggleFinished(tenant:Tenant) {
+  async function toggleFinished(tenant:Tenant,outcome?:string) {
     if(busy||exitingId)return; // trava duplo clique (menu e swipe)
     setBusy(true);setError("");closeMenu();
     const toFinished=!tenant.finished;
+    if(toFinished&&!outcome){setBusy(false);setFinishPromptId(tenant.id);return;}
     if(!navigator.onLine){
       try{await queueFinished(tenant,toFinished);}
       catch{setBusy(false);setError("Não consegui guardar na fila offline deste aparelho. Tente de novo.");return;}
@@ -972,7 +989,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
       setNotice(`Sem conexão: ${toFinished?"finalizar":"reabrir"} o pedido de ${tenant.name} ficou na fila e sincroniza quando a internet voltar.`);
     }else{
       try{
-        const r=await setLeadFinished(tenant.id,tenant.phone||tenant.whatsapp?.phone||"",toFinished);
+        const r=await setLeadFinished(tenant.id,tenant.phone||tenant.whatsapp?.phone||"",toFinished,outcome);
         if(r.error){setBusy(false);setError(r.error);return;}
         if(toFinished)celebrate();
       }catch{
@@ -1160,7 +1177,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
                 aria-label={lastSentOf(tenant)?`Desfazer marcação de mensagem para ${tenant.name}`:`Marcar mensagem enviada agora para ${tenant.name}`}
                 onClick={(e)=>{e.stopPropagation();markMessage(tenant);}}
                 onKeyDown={(e)=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();markMessage(tenant);}}}>
-                {sentLabel(tenant)?`✓ ${sentLabel(tenant)}`:"✓ Marcar como respondida"}
+                {sentLabel(tenant)?`✓ ${tenant.lastMessageStatus==="respondido"?"respondido":sentLabel(tenant)}`:"✓ Marcar mensagem enviada"}
               </span>
               {tenant.ownerLabel&&<span className="owner-badge">Cliente {tenant.ownerLabel}</span>}
               {tenant.aviso&&<span className="aviso-badge">⚑ Qualificado{tenant.aviso?.imovel?` · ${tenant.aviso.imovel}`:""}</span>}
@@ -1310,10 +1327,14 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
           <div><small>ORÇAMENTO</small><strong>{budget||"Ainda não qualificado"}</strong></div>
         </div>
         {nota&&<p className="wa-briefing-note">{nota}</p>}
-        {wa?<a className="btn wa-main wa-briefing-open" href={wa} target="_blank" rel="noopener noreferrer" onClick={()=>setWaBriefingId(null)}><IconWhatsApp/>Abrir WhatsApp</a>
+        {wa?<a className="btn wa-main wa-briefing-open" href={wa} target="_blank" rel="noopener noreferrer" onClick={()=>beginWhatsApp(tenant)}><IconWhatsApp/>Abrir WhatsApp</a>
         :<p className="wa-briefing-note">Telefone não informado ou incompleto — corrija no menu ⋯ → Editar o lead.</p>}
       </section>
       </div>;})()}
+
+    {waReturnPromptId&&(()=>{const tenant=tenants.find(t=>t.id===waReturnPromptId);if(!tenant)return null;return <div className="lead-modal-backdrop" onClick={()=>setWaReturnPromptId(null)}><section className="lead-modal wa-return-modal" role="dialog" aria-modal="true" aria-label="Registrar contato no WhatsApp" onClick={e=>e.stopPropagation()}><div className="lead-modal-drag-handle" aria-hidden="true"/><button className="lead-modal-close" type="button" aria-label="Cancelar" onClick={()=>setWaReturnPromptId(null)}>×</button><span className="kicker">REGISTRAR ATENDIMENTO</span><h2>Você conseguiu falar com {tenant.name}?</h2><p>Como deseja registrar esse contato?</p><div className="lead-form-actions wa-return-actions"><button type="button" className="btn primary" onClick={()=>{setWaReturnPromptId(null);markMessage(tenant,"respondido");}}>Marcar como respondido</button><button type="button" className="btn wa-main" onClick={()=>{setWaReturnPromptId(null);markMessage(tenant,"enviada");}}>Marcar mensagem enviada</button><button type="button" className="btn ghost" onClick={()=>setWaReturnPromptId(null)}>Cancelar</button></div></section></div>;})()}
+
+    {finishPromptId&&(()=>{const tenant=tenants.find(t=>t.id===finishPromptId);if(!tenant)return null;const options:[string,string][]=[["negocio_fechado","Negócio fechado"],["desistiu_viagem","Desistiu da viagem"],["fechou_outro_imovel","Fechou outro imóvel"],["fechou_com_outro","Fechou com outro corretor/imobiliária"],["sem_resposta","Não respondeu mais"],["orcamento_incompativel","Orçamento incompatível"],["sem_imovel_compativel","Não encontrou imóvel adequado"],["datas_indisponiveis","Datas indisponíveis"],["outro","Outro motivo"]];return <div className="lead-modal-backdrop" onClick={()=>setFinishPromptId(null)}><section className="lead-modal finish-reason-modal" role="dialog" aria-modal="true" aria-label="Desfecho do pedido" onClick={e=>e.stopPropagation()}><div className="lead-modal-drag-handle" aria-hidden="true"/><button className="lead-modal-close" type="button" aria-label="Fechar" onClick={()=>setFinishPromptId(null)}>×</button><span className="kicker">ENCERRAR ATENDIMENTO</span><h2>O que aconteceu com {tenant.name}?</h2><p>Escolha o desfecho para alimentar o dashboard.</p><div className="finish-reason-list">{options.map(([value,label])=><button type="button" key={value} onClick={()=>{setFinishPromptId(null);toggleFinished(tenant,value);}}>{label}<span>›</span></button>)}</div><button type="button" className="btn ghost" onClick={()=>setFinishPromptId(null)}>Cancelar</button></section></div>;})()}
 
     {formKind&&<div className={`lead-modal-backdrop${formClosing?" closing":""}`} onClick={closeForm}>
       <section ref={formPanelRef} className={`lead-modal lead-form-modal${formClosing?" closing":""}`} role="dialog" aria-modal="true" onClick={e=>e.stopPropagation()}>
