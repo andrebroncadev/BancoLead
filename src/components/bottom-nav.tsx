@@ -5,7 +5,7 @@ import { useSwipeDismiss } from "@/lib/swipe-dismiss";
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { ProfileAvatar } from "@/components/profile-avatar";
 import { APPEARANCE_EVENT, setAppearance } from "@/lib/appearance";
 import { signOut } from "@/app/actions";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
@@ -66,8 +66,7 @@ function hapticBall() { try { navigator.vibrate?.(8); } catch { /* sem haptic */
 /* useLayoutEffect no cliente (mede antes de pintar), useEffect no SSR. */
 const useIsoLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
-export function BottomNav({ view, userEmail, userPhoto, accountId = "" }: { view: "leads" | "finalizados" | "dashboard" | "minha-ia" | "configuracoes"; userEmail: string; userPhoto?: string | null; accountId?: string }) {
-  const router = useRouter();
+export function BottomNav({ view, userEmail, userPhoto, fallbackPhoto, accountId = "" }: { view: "leads" | "finalizados" | "dashboard" | "minha-ia" | "configuracoes"; userEmail: string; userPhoto?: string | null; fallbackPhoto?: string | null; accountId?: string }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const profilePanelRef = useRef<HTMLDivElement>(null);
   const infoPanelRef = useRef<HTMLElement>(null);
@@ -103,10 +102,7 @@ export function BottomNav({ view, userEmail, userPhoto, accountId = "" }: { view
     window.clearTimeout(menuTimerRef.current);
     menuTimerRef.current = window.setTimeout(() => { setMenuOpen(false); setMenuClosing(false); }, 170);
   };
-  const toggleProfile = () => {
-    if (menuOpen) { closeProfile(); return; }
-    window.clearTimeout(menuTimerRef.current); setMenuClosing(false); setMenuOpen(true);
-  };
+  const openProfilePage = () => { window.location.assign("/?view=configuracoes"); };
   const [theme, setTheme] = useState<"light" | "dark">("light");
   const [uiScale, setUiScale] = useState("1");
   useEffect(() => {
@@ -126,9 +122,7 @@ export function BottomNav({ view, userEmail, userPhoto, accountId = "" }: { view
   const ballTimerRef = useRef<number | undefined>(undefined);
   const armBallTimer = () => {
     window.clearTimeout(ballTimerRef.current);
-    // No celular, a navegação permanece aberta: a pílula é a referência principal de navegação.
-    if (window.matchMedia("(max-width: 700px), (min-width: 1100px)").matches) { setIsBall(false); return; }
-    ballTimerRef.current = window.setTimeout(() => setIsBall(true), 5000);
+    setIsBall(false);
   };
   const wakeIsland = () => { setIsBall(false); armBallTimer(); };
   useEffect(() => {
@@ -319,7 +313,7 @@ export function BottomNav({ view, userEmail, userPhoto, accountId = "" }: { view
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
       if (e.key === "t" || e.key === "T") toggleTheme(document.querySelector<HTMLElement>(".nav-profile"));
-      else if (e.key === "m" || e.key === "M") toggleProfile();
+      else if (e.key === "m" || e.key === "M") openProfilePage();
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
@@ -398,11 +392,16 @@ export function BottomNav({ view, userEmail, userPhoto, accountId = "" }: { view
             ? <span className={userPhoto ? "user-mini has-photo" : "user-mini"} aria-hidden="true">{userPhoto ? <img src={userPhoto} alt="" decoding="async" /> : initial}</span>
             : <span aria-hidden="true"><NavIcon id={view === "configuracoes" ? "configuracoes" : view}/></span>}
         </button>
-        <button type="button" className={menuOpen || view === "configuracoes" ? "nav nav-profile active" : "nav nav-profile"}
+        <Link href="/?view=configuracoes" prefetch={false} onClick={event => {
+          if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+            event.preventDefault(); window.location.assign("/?view=configuracoes");
+          }
+        }} className={view === "configuracoes" ? "nav nav-profile active" : "nav nav-profile"}
           ref={(el) => { itemRefs.current[4] = el; }}
-          aria-label="Perfil e configurações" aria-current={view === "configuracoes" ? "page" : undefined} tabIndex={isBall ? -1 : undefined} aria-hidden={isBall || undefined} onClick={() => router.push("/?view=configuracoes")}>
-          <span className={userPhoto?"user-mini has-photo":"user-mini"} aria-hidden="true">{userPhoto?<img src={userPhoto} alt="" decoding="async"/>:initial}</span><span className="nav-label">Perfil</span>
-        </button>
+          aria-label="Perfil e configurações" aria-current={view === "configuracoes" ? "page" : undefined}>
+          <ProfileAvatar photo={userPhoto} fallbackPhoto={fallbackPhoto} accountId={accountId} email={userEmail} className="user-mini" />
+          <span className="nav-label">Perfil</span>
+        </Link>
       </nav>
     </>
   );

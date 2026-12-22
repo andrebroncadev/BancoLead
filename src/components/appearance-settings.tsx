@@ -4,9 +4,10 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { BancoImobSsoLink } from "@/components/bottom-nav";
 import { PushToggle } from "@/components/push-toggle";
+import { ProfilePhotoEditor } from "@/components/profile-avatar";
 import { APPEARANCE_EVENT, navChoices, readAppearance, setAppearance, themeChoices, type NavPosition, type ThemeChoice } from "@/lib/appearance";
 
-export function AppearanceSettings({ email, photo, isAdmin }: { email: string; photo: string | null; isAdmin: boolean }) {
+export function AppearanceSettings({ email, photo, fallbackPhoto, accountId, isAdmin }: { email: string; photo: string | null; fallbackPhoto: string | null; accountId: string; isAdmin: boolean }) {
   const [scale, setScale] = useState("1");
   const [appearance, setLocal] = useState<{ theme: ThemeChoice; nav: NavPosition }>({ theme: "system", nav: "auto" });
   useEffect(() => {
@@ -31,8 +32,8 @@ export function AppearanceSettings({ email, photo, isAdmin }: { email: string; p
   };
   return <div className="appearance-settings">
     <section className="settings-section settings-profile" aria-labelledby="settings-profile-title">
-      {photo ? <img className="settings-avatar" src={photo} alt="" /> : <span className="settings-avatar" aria-hidden="true">{(email || "U").slice(0, 1).toUpperCase()}</span>}
       <div><small>PERFIL</small><h2 id="settings-profile-title">Sua conta</h2><p>{email}</p></div>
+      <ProfilePhotoEditor photo={photo} fallbackPhoto={fallbackPhoto} accountId={accountId} email={email} />
     </section>
     <section className="settings-section" aria-labelledby="settings-visual-title">
       <div className="settings-heading"><div><small>APARÊNCIA</small><h2 id="settings-visual-title">Tema e contraste</h2><p>Escolha as cores mais confortáveis para você.</p></div></div>

@@ -112,3 +112,14 @@ html:is([data-nav-position="left"],[data-nav-position="right"]) .bottom-nav .nav
 @media(prefers-reduced-motion:reduce){.tenant-list .tenant-item{transition:none}}
 .settings-scale{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:18px;font-size:14px;font-weight:700}
 .settings-scale select{padding:8px 12px;border:1px solid var(--theme-line);border-radius:9px;background:var(--theme-surface-2);color:var(--theme-text)}
+.settings-profile{flex-wrap:wrap;justify-content:space-between}
+.profile-photo-editor{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.profile-photo-editor .settings-avatar img,.bottom-nav .user-mini img{width:100%;height:100%;object-fit:cover;border-radius:50%}
+.photo-choose,.photo-restore{display:inline-flex;align-items:center;min-height:38px;padding:7px 12px;border:1px solid var(--theme-line);border-radius:9px;background:var(--theme-surface-2);color:var(--theme-text);font-size:13px;font-weight:700;cursor:pointer}
+.photo-choose{position:relative;overflow:hidden}
+.photo-choose input{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}
+.photo-choose:focus-within,.photo-restore:focus-visible{outline:2px solid var(--theme-navy);outline-offset:2px}
+.photo-restore{margin-left:5px}
+.profile-photo-editor small{display:block;margin-top:5px;font-size:11px;letter-spacing:normal;color:var(--theme-muted)}
+.bottom-nav .nav-profile{cursor:pointer}
+.bottom-nav .nav-profile .user-mini{overflow:hidden}

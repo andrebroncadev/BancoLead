@@ -230,22 +230,23 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const isAdmin = isAdminEmail(user.email);
   const termsAccepted = termosAceitos(user.user_metadata?.termos_aceite);
   // Mesma foto de perfil do BancoImob: mare_broker_profiles.photo_url.
-  let userPhoto: string | null = null;
+  const metadataPhoto = [user.user_metadata?.avatar_url, user.user_metadata?.photo_url, user.user_metadata?.picture]
+    .find((value): value is string => typeof value === "string" && /^https?:\/\//i.test(value)) || null;
+  let userPhoto: string | null = metadataPhoto;
   try {
     const { data: brokerProfile } = await supabase.from("mare_broker_profiles").select("photo_url").eq("user_id", user.id).maybeSingle();
-    userPhoto = (brokerProfile as { photo_url?: string | null } | null)?.photo_url
-      || (typeof user.user_metadata?.avatar_url === "string" ? user.user_metadata.avatar_url : null)
-      || (typeof user.user_metadata?.photo_url === "string" ? user.user_metadata.photo_url : null);
-  } catch { userPhoto = null; }
+    const stored = (brokerProfile as { photo_url?: string | null } | null)?.photo_url;
+    if (stored && /^https?:\/\//i.test(stored)) userPhoto = stored;
+  } catch { /* mantém a foto disponível nos dados do perfil */ }
 
   if (view === "configuracoes") {
     return <main className="layout">
       <section className="main"><div className="content">
         <div className="topbar"><Link className="logo" href="/"><span className="logo-mark" aria-hidden="true">≈</span><span><b>BancoLead</b><small>LOCAÇÃO DE TEMPORADA</small></span></Link></div>
         <div className="heading"><div><small className="kicker">PREFERÊNCIAS</small><h1>Perfil e configurações</h1><p className="workspace-description">Personalize sua experiência no BancoLead.</p></div></div>
-        <AppearanceSettings email={user.email || ""} photo={userPhoto} isAdmin={isAdmin} />
+        <AppearanceSettings email={user.email || ""} photo={userPhoto} fallbackPhoto={metadataPhoto} accountId={user.id} isAdmin={isAdmin} />
       </div></section>
-      <BottomNav view={view} userEmail={user.email || ""} userPhoto={userPhoto} accountId={user.id} />
+      <BottomNav view={view} userEmail={user.email || ""} userPhoto={userPhoto} fallbackPhoto={metadataPhoto} accountId={user.id} />
       <TermsGate accountId={user.id} accepted={termsAccepted} />
     </main>;
   }
@@ -392,7 +393,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           <footer className="app-footer">BancoLead <span>·</span> {visibleTenants.length} lead{visibleTenants.length === 1 ? "" : "s"} <span>·</span> {recommendations.length} recomendaç{recommendations.length === 1 ? "ão" : "ões"} do robô <span>·</span> Catálogo do BancoImob</footer>
         </div>
       </section>
-      <LeadForm/><ElasticRoot refreshable={view !== "minha-ia"} /><BottomNav view={view} userEmail={user.email || ""} userPhoto={userPhoto} accountId={user.id} />
+      <LeadForm/><ElasticRoot refreshable={view !== "minha-ia"} /><BottomNav view={view} userEmail={user.email || ""} userPhoto={userPhoto} fallbackPhoto={metadataPhoto} accountId={user.id} />
       <OfflineShell accountId={user.id} snapshotLeads={tenants} snapshotRecommendations={recommendationViews} snapshotComplete={snapshotComplete} />
       <TermsGate accountId={user.id} accepted={termsAccepted} />
     </main>
