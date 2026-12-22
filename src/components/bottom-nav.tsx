@@ -5,6 +5,8 @@ import { useSwipeDismiss } from "@/lib/swipe-dismiss";
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { APPEARANCE_EVENT, setAppearance } from "@/lib/appearance";
 import { signOut } from "@/app/actions";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { OFFLINE_ACCOUNT_KEY, clearOfflinePageCache, clearOfflineSnapshot, listOfflineOps } from "@/lib/offline";
@@ -17,7 +19,6 @@ import { PushToggle } from "@/components/push-toggle";
  * do BancoImob vivem no menu de perfil; Logout fica no Info. O tema usa a mesma chave do
  * BancoImob ('bronca-unified-theme'), então acompanha entre os dois.
  */
-const THEME_KEY = "bronca-unified-theme";
 const UI_SCALE_KEY = "bronca-ui-scale-v2";
 const UI_SCALE_OPTIONS = [
   { value: "0.9", label: "90%" }, { value: "0.95", label: "95%" },
@@ -28,12 +29,6 @@ function applyUiScale(value: string) {
   const scale = isUiScale(value) ? value : "1";
   document.body.style.zoom = scale === "1" ? "" : scale;
   try { localStorage.setItem(UI_SCALE_KEY, scale); } catch { /* preferência local indisponível */ }
-}
-
-function applyTheme(theme: "light" | "dark") {
-  document.documentElement.dataset.theme = theme;
-  const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute("content", theme === "dark" ? "#222326" : "#f7f5ef");
 }
 
 /** Atalho pro BancoImob já logado: pede um passe de uso único ao backend
@@ -71,7 +66,8 @@ function hapticBall() { try { navigator.vibrate?.(8); } catch { /* sem haptic */
 /* useLayoutEffect no cliente (mede antes de pintar), useEffect no SSR. */
 const useIsoLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
-export function BottomNav({ view, userEmail, userPhoto, accountId = "" }: { view: "leads" | "finalizados" | "dashboard" | "minha-ia"; userEmail: string; userPhoto?: string | null; accountId?: string }) {
+export function BottomNav({ view, userEmail, userPhoto, accountId = "" }: { view: "leads" | "finalizados" | "dashboard" | "minha-ia" | "configuracoes"; userEmail: string; userPhoto?: string | null; accountId?: string }) {
+  const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
   const profilePanelRef = useRef<HTMLDivElement>(null);
   const infoPanelRef = useRef<HTMLElement>(null);
@@ -169,7 +165,7 @@ export function BottomNav({ view, userEmail, userPhoto, accountId = "" }: { view
     ],{duration:300,easing:"cubic-bezier(.22,1,.36,1)"});
   }, [view]);
 
-  const viewIndex = view === "finalizados" ? 1 : view === "dashboard" ? 2 : view === "minha-ia" ? 3 : 0;
+  const viewIndex = view === "configuracoes" ? 4 : view === "finalizados" ? 1 : view === "dashboard" ? 2 : view === "minha-ia" ? 3 : 0;
   useSwipeDismiss(profilePanelRef, closeProfile, menuOpen);
   useSwipeDismiss(infoPanelRef, () => setInfoOpen(false), infoOpen);
   const pillIndex = menuOpen ? 4 : pendingIndex ?? viewIndex;
@@ -259,11 +255,16 @@ export function BottomNav({ view, userEmail, userPhoto, accountId = "" }: { view
   }, [pill]);
 
   useEffect(() => {
-    let saved: string | null = null;
-    try { saved = localStorage.getItem(THEME_KEY); } catch { /* sem storage: claro */ }
-    const initial = saved === "dark" ? "dark" : "light";
-    setTheme(initial);
-    applyTheme(initial);
+    const sync = () => setTheme(document.documentElement.dataset.theme === "dark" ? "dark" : "light");
+    sync();
+    window.addEventListener(APPEARANCE_EVENT, sync);
+    window.addEventListener("storage", sync);
+    return () => { window.removeEventListener(APPEARANCE_EVENT, sync); window.removeEventListener("storage", sync); };
+  }, []);
+  useEffect(() => {
+    const openInfo = () => setInfoOpen(true);
+    window.addEventListener("bancolead:account-info", openInfo);
+    return () => window.removeEventListener("bancolead:account-info", openInfo);
   }, []);
 
   /* Troca de tema como buraquinho negro/luz: a escuridão (ou a
@@ -276,8 +277,7 @@ export function BottomNav({ view, userEmail, userPhoto, accountId = "" }: { view
     const next = theme === "dark" ? "light" : "dark";
     const commit = () => {
       setTheme(next);
-      applyTheme(next);
-      try { localStorage.setItem(THEME_KEY, next); } catch { /* segue sem persistir */ }
+      setAppearance({ theme: next });
     };
     const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     const rect = originEl?.getBoundingClientRect();
@@ -389,19 +389,19 @@ export function BottomNav({ view, userEmail, userPhoto, accountId = "" }: { view
               }
               if (menuOpen) closeProfile(); setPendingIndex(index);
             }}>
-            <span aria-hidden="true"><NavIcon id={item.id}/></span>{item.label}
+            <span className="nav-icon" aria-hidden="true"><NavIcon id={item.id}/></span><span className="nav-label">{item.label}</span>
           </Link>
         ))}
         <button type="button" className="nav-ball" aria-label="Abrir navegação" aria-hidden={!isBall} tabIndex={isBall ? 0 : -1}
           onClick={() => { wakeIsland(); hapticBall(); }}>
           {menuOpen
             ? <span className={userPhoto ? "user-mini has-photo" : "user-mini"} aria-hidden="true">{userPhoto ? <img src={userPhoto} alt="" decoding="async" /> : initial}</span>
-            : <span aria-hidden="true"><NavIcon id={items[viewIndex].id}/></span>}
+            : <span aria-hidden="true"><NavIcon id={view === "configuracoes" ? "configuracoes" : view}/></span>}
         </button>
-        <button type="button" className={menuOpen ? "nav nav-profile active" : "nav nav-profile"}
+        <button type="button" className={menuOpen || view === "configuracoes" ? "nav nav-profile active" : "nav nav-profile"}
           ref={(el) => { itemRefs.current[4] = el; }}
-          aria-haspopup="true" aria-expanded={menuOpen} tabIndex={isBall ? -1 : undefined} aria-hidden={isBall || undefined} onClick={toggleProfile}>
-          <span className={userPhoto?"user-mini has-photo":"user-mini"} aria-hidden="true">{userPhoto?<img src={userPhoto} alt="" decoding="async"/>:initial}</span>Perfil
+          aria-label="Perfil e configurações" aria-current={view === "configuracoes" ? "page" : undefined} tabIndex={isBall ? -1 : undefined} aria-hidden={isBall || undefined} onClick={() => router.push("/?view=configuracoes")}>
+          <span className={userPhoto?"user-mini has-photo":"user-mini"} aria-hidden="true">{userPhoto?<img src={userPhoto} alt="" decoding="async"/>:initial}</span><span className="nav-label">Perfil</span>
         </button>
       </nav>
     </>

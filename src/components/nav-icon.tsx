@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 const icons: Record<string, ReactNode> = {
+"configuracoes": <><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/></>,
 "leads": <><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2m1-15a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 5v1"/></>,
 "finalizados": <><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></>,
 "dashboard": <><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="14" y="3" width="7" height="5" rx="2"/><rect x="3" y="14" width="8" height="7" rx="2"/><rect x="14" y="11" width="7" height="10" rx="2"/></>,

@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import "./workspace.css";
+import "./appearance.css";
+import { AppearanceSync } from "@/components/appearance-sync";
 import { DateModal, FocalModalGuard } from "@/components/date-modal";
 import { ServiceWorkerRegister } from "@/components/sw-register";
 
@@ -19,13 +21,14 @@ export const metadata: Metadata = {
 
 // Tema compartilhado com o BancoImob (mesma chave no navegador): aplica
 // antes da primeira pintura para não piscar claro/escuro ao trocar de app.
-const themeScript = `(function(){try{var t=localStorage.getItem('bronca-unified-theme');if(t!=='dark'&&t!=='light')t='light';document.documentElement.dataset.theme=t;var m=document.querySelector('meta[name="theme-color"]');if(!m){m=document.createElement('meta');m.name='theme-color';document.head.appendChild(m)}m.content=t==='dark'?'#222326':'#f7f5ef'}catch(e){document.documentElement.dataset.theme='light'}})();`;
+const themeScript = `(function(){var t='system',n='auto';try{t=localStorage.getItem('bancolead-theme')||localStorage.getItem('bronca-unified-theme')||'system';n=localStorage.getItem('bancolead-nav-position')||'auto'}catch(e){}if(!['system','light','dark','navy'].includes(t))t='system';if(!['auto','bottom','left','right'].includes(n))n='auto';var d=t==='dark'||t==='navy'||(t==='system'&&matchMedia('(prefers-color-scheme: dark)').matches);var r=document.documentElement;r.dataset.theme=d?'dark':'light';r.dataset.palette=t==='navy'?'navy':'default';r.dataset.navPosition=n;})();`
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="pt-BR" suppressHydrationWarning>
       <body>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+        <AppearanceSync />
         {children}
         <ServiceWorkerRegister />
         <DateModal />

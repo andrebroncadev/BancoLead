@@ -34,6 +34,7 @@ import { LeadForm } from "@/components/lead-form";
 import { DashboardComercial } from "@/components/dashboard-comercial";
 import { TenantWorkspace } from "@/components/tenant-workspace";
 import { BottomNav } from "@/components/bottom-nav";
+import { AppearanceSettings } from "@/components/appearance-settings";
 import { OfflineShell } from "@/components/offline-shell";
 import { TermsGate } from "@/components/terms-gate";
 import { termosAceitos } from "@/lib/termos";
@@ -222,7 +223,7 @@ async function fetchAllRows<T>(
 
 export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ view?: string; sso?: string; lead?: string }> }) {
   const requestedView = (await searchParams).view;
-  const view = requestedView === "finalizados" ? "finalizados" : requestedView === "minha-ia" ? "minha-ia" : requestedView === "dashboard" ? "dashboard" : "leads";
+  const view = requestedView === "configuracoes" ? "configuracoes" : requestedView === "finalizados" ? "finalizados" : requestedView === "minha-ia" ? "minha-ia" : requestedView === "dashboard" ? "dashboard" : "leads";
   const supabase = await createSupabaseServerClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) { const sso = (await searchParams).sso; redirect(sso ? "/login?sso=" + encodeURIComponent(sso) : "/login"); }
@@ -236,6 +237,18 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       || (typeof user.user_metadata?.avatar_url === "string" ? user.user_metadata.avatar_url : null)
       || (typeof user.user_metadata?.photo_url === "string" ? user.user_metadata.photo_url : null);
   } catch { userPhoto = null; }
+
+  if (view === "configuracoes") {
+    return <main className="layout">
+      <section className="main"><div className="content">
+        <div className="topbar"><Link className="logo" href="/"><span className="logo-mark" aria-hidden="true">≈</span><span><b>BancoLead</b><small>LOCAÇÃO DE TEMPORADA</small></span></Link></div>
+        <div className="heading"><div><small className="kicker">PREFERÊNCIAS</small><h1>Perfil e configurações</h1><p className="workspace-description">Personalize sua experiência no BancoLead.</p></div></div>
+        <AppearanceSettings email={user.email || ""} photo={userPhoto} isAdmin={isAdmin} />
+      </div></section>
+      <BottomNav view={view} userEmail={user.email || ""} userPhoto={userPhoto} accountId={user.id} />
+      <TermsGate accountId={user.id} accepted={termsAccepted} />
+    </main>;
+  }
   // Trava de acesso: 3 e-mails da equipe + corretor criado pelo admin
   // (membership no workspace). Conta de fora — mesmo logando com Google —
   // não vê lead, treino nem catálogo: só esta tela.
