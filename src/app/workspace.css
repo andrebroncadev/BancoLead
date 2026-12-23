@@ -19,7 +19,7 @@
     gap:13px;min-height:46px;padding:10px 13px;border:0;border-radius:10px;
     color:var(--theme-muted);background:transparent;font-size:14px;opacity:1;transform:none;pointer-events:auto
   }
-  .bottom-nav .nav>span:not(.user-mini){width:24px;font-size:20px;text-align:center}
+  .bottom-nav .nav>.nav-icon{width:24px;font-size:20px;text-align:center}
   .bottom-nav .nav.active{color:var(--theme-navy);background:var(--theme-surface-3);font-weight:800}
   .bottom-nav .nav-profile{margin-top:auto;border-top:1px solid var(--theme-line)}
   .bottom-nav .nav-pill,.bottom-nav .nav-ball{display:none}
