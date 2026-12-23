@@ -322,7 +322,7 @@ export async function updateLeadCharacteristics(
     return { error: "O check-out precisa ser posterior ao check-in." };
   }
   const num = (value: string) => {
-    const parsed = Number(String(value || "").replace(/\\./g, "").replace(",", "."));
+    const parsed = Number(String(value || "").replace(/\./g, "").replace(",", "."));
     return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
   };
   if (!profileId) {
