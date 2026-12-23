@@ -7,7 +7,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { haptic } from "@/components/elastic";
-import { getBotActive, getBotStatesVerified, markLastMessageSent, setBotActive, setBotAll, setLeadFinished, updateLead, updateLeadCharacteristics } from "@/app/actions";
+import { getBotActive, getBotStatesVerified, markLastMessageSent, saveWahaTunnelUrl, setBotActive, setBotAll, setLeadFinished, updateLead, updateLeadCharacteristics } from "@/app/actions";
 import { BudgetInput, PeoplePicker } from "@/components/people-budget-inputs";
 import { anuncioUrl, budgetLabel, formatDateBR, formatPeriodBR, relativeActivity, stripAnnouncementLink, whatsappUrl } from "@/lib/consulta";
 import { OFFLINE_QUEUE_EVENT, enqueueOfflineOp, getOfflineSnapshot, listOfflineOps, saveOfflineSnapshot, type OfflineOp } from "@/lib/offline";
@@ -645,12 +645,31 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
   const botEligible=tenants.filter(t=>!t.finished&&validBotPhone(tenantPhone(t)));
   const botOnCount=botEligible.filter(t=>botState[t.id]).length;
   const botAllOn=botStatesLoaded&&botEligible.length>0&&botOnCount===botEligible.length;
+
+  async function confirmWahaTunnel(): Promise<boolean> {
+    const current = "https://metadata-damaged-leaves-taken.trycloudflare.com";
+    const value = window.prompt("Cole o endereço HTTPS atual do túnel Cloudflare (trycloudflare.com):", current);
+    if (value === null) return false;
+    const url = value.trim().replace(/\/+$/, "");
+    if (!/^https:\/\/[a-z0-9.-]+\.trycloudflare\.com$/i.test(url)) {
+      setError("Endereço inválido. Use a URL HTTPS completa terminada em .trycloudflare.com.");
+      return false;
+    }
+    const result = await saveWahaTunnelUrl(url);
+    if (result.error) { setError(result.error); return false; }
+    return true;
+  }
+
   async function toggleBotGlobal(){
     if(botGlobalBusy||!botStatesLoaded||!botEligible.length) return;
     if(!navigator.onLine){setError("Bot (todas) precisa de internet: é uma ação em massa no servidor e não entra na fila offline. A chavinha individual de cada lead pode ser mexida offline.");return;}
     const next=!botAllOn;
-    // Ligar mexe em todos de uma vez: confirma antes. Desligar é imediato.
-    if(next && !window.confirm("Ligar o bot para todos os leads elegíveis?")) return;
+    // Ao ligar, confirma a URL atual do túnel e salva no BancoImob antes da ação em massa.
+    if(next) {
+      if(!window.confirm("Ligar o bot para todos os leads elegíveis?")) return;
+      setError("");
+      if(!(await confirmWahaTunnel())) return;
+    }
     setBotGlobalBusy(true);setError("");setNotice("");
     try{
       const r=await setBotAll(next);
@@ -849,6 +868,10 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
     if(!validBotPhone(phone)){setError(`Telefone de ${tenant.name} incompleto ou inválido: corrija o número no menu ⋯ → Editar o lead para poder ligar o bot.`);return;}
     const previous=botState[tenant.id]??false;
     const next=!previous;
+    if(next && isAdmin) {
+      setError("");
+      if(!(await confirmWahaTunnel())) return;
+    }
     const queueBot=async()=>{
       if(!accountId)throw new Error("sem conta");
       await enqueueOfflineOp({accountId,type:"bot",leadId:tenant.id,leadName:tenant.name,
