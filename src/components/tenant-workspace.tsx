@@ -700,7 +700,13 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
     const guestsOf=(t:Tenant)=>t.guests ?? (t.whatsapp?.adultos!=null?t.whatsapp.adultos+(t.whatsapp.criancas||0):null);
     const valueOf=(t:Tenant):number|null=>{
       if(sortKey==="nome")return null;
-      if(sortKey==="periodo")return t.checkin?new Date(t.checkin+"T12:00:00").getTime():null;
+      if(sortKey==="periodo"){
+        if(!t.checkin)return null;
+        const periodDate=new Date(t.checkin+"T00:00:00");
+        if(Number.isNaN(periodDate.getTime()))return null;
+        const today=new Date();today.setHours(0,0,0,0);
+        return Math.abs(periodDate.getTime()-today.getTime());
+      }
       if(sortKey==="pessoas")return guestsOf(t);
       if(sortKey==="mensagem"){const at=markedAt[t.id]||t.lastMessageSentAt;return at?new Date(at).getTime():null;}
       if(sortKey==="qualificacao")return t.qualifiedFields;
