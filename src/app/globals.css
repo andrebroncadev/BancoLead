@@ -1626,3 +1626,7 @@ html[data-theme="dark"] .sent-chip.fresh{background:#10331f;color:#7fd39a}
 @media(max-width:520px){.wa-return-modal,.finish-reason-modal{width:calc(100vw - 28px);max-height:calc(100dvh - 28px);overflow-y:auto}}
 
 .finish-reason-badge{display:inline-flex;align-items:center;width:fit-content;max-width:100%;padding:4px 8px;border:1px solid var(--line,#dbe2e8);border-radius:999px;background:var(--surface-muted,#f2f5f7);color:var(--text-secondary,#52677a);font-size:11px;font-weight:650;line-height:1.25}
+
+/* Ação de encerramento no retorno do WhatsApp: contorno vermelho e fundo transparente. */
+.wa-return-actions .wa-finish-outline{background:transparent!important;color:#c62828!important;border:1px solid #c62828!important;box-shadow:none!important}
+.wa-return-actions .wa-finish-outline:hover{background:rgba(198,40,40,.07)!important;border-color:#b71c1c!important;color:#b71c1c!important}
