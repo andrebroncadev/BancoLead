@@ -154,9 +154,9 @@ function specialDatesForYear(year:number):SpecialDate[] {
     movable("Carnaval", -47,1,2),movable("Sexta-feira Santa",-2,0,1),
     movable("Páscoa",0,0,1),movable("Corpus Christi",60,0,1),
     fixed("Confraternização Universal",1,1),fixed("Tiradentes",4,21),
-    fixed("Dia do Trabalho",5,1),fixed("Dia de São Sebastião",1,20),nthWeekday(year,4,0,2)&&{label:"Dia das Mães",start:dateKey(nthWeekday(year,4,0,2)),end:dateKey(new Date(nthWeekday(year,4,0,2).getTime()+86400000))},
+    fixed("Dia do Trabalho",5,1),fixed("Dia da Mulher",3,8),fixed("Dia do Consumidor",3,15),fixed("Dia de São Sebastião",1,20),nthWeekday(year,4,0,2)&&{label:"Dia das Mães",start:dateKey(nthWeekday(year,4,0,2)),end:dateKey(new Date(nthWeekday(year,4,0,2).getTime()+86400000))},
     fixed("Dia dos Namorados",6,12),nthWeekday(year,7,0,2)&&{label:"Dia dos Pais",start:dateKey(nthWeekday(year,7,0,2)),end:dateKey(new Date(nthWeekday(year,7,0,2).getTime()+86400000))},
-    fixed("Independência do Brasil",9,7),fixed("Nossa Senhora Aparecida",10,12),
+    fixed("Independência do Brasil",9,7),fixed("Dia das Crianças",10,12),fixed("Nossa Senhora Aparecida",10,12),fixed("Dia do Professor",10,15),
     fixed("Finados",11,2),fixed("Proclamação da República",11,15),fixed("Consciência Negra",11,20),
     {label:"Black Friday",start:dateKey(nthWeekday(year,10,5,4)),end:dateKey(new Date(nthWeekday(year,10,5,4).getTime()+86400000))},
   ].filter(Boolean) as SpecialDate[];
@@ -1202,7 +1202,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
         <input type="search" inputMode="search" enterKeyHint="search" autoComplete="off" aria-label="Buscar lead, telefone ou praia" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Buscar lead, telefone ou praia…"/>
         {query&&<button type="button" className="search-clear" aria-label="Limpar busca" onClick={()=>setQuery("")}>×</button>}
       </div>
-      <div className="special-date-filter"><label htmlFor="special-date-filter">Ocasião</label><select id="special-date-filter" value={specialDateFilter} onChange={e=>setSpecialDateFilter(e.target.value)}><option value="">Todas as datas</option>{["Réveillon","Natal","Páscoa","Carnaval","Sexta-feira Santa","Corpus Christi","Dia das Mães","Dia dos Pais","Dia dos Namorados","Confraternização Universal","Tiradentes","Dia do Trabalho","Dia de São Sebastião","Independência do Brasil","Nossa Senhora Aparecida","Finados","Proclamação da República","Consciência Negra","Black Friday"].map(label=><option key={label} value={label}>{label}</option>)}</select></div>
+      <div className="special-date-filter"><label htmlFor="special-date-filter">Ocasião</label><select id="special-date-filter" value={specialDateFilter} onChange={e=>setSpecialDateFilter(e.target.value)}><option value="">Todas as datas</option>{["Réveillon","Natal","Páscoa","Carnaval","Sexta-feira Santa","Corpus Christi","Dia das Mães","Dia dos Pais","Dia dos Namorados","Confraternização Universal","Tiradentes","Dia do Trabalho","Dia da Mulher","Dia do Consumidor","Dia de São Sebastião","Independência do Brasil","Dia das Crianças","Nossa Senhora Aparecida","Dia do Professor","Finados","Proclamação da República","Consciência Negra","Black Friday"].map(label=><option key={label} value={label}>{label}</option>)}</select></div>
 
       
       <div className="mobile-view-toggle" role="group" aria-label="Visualização dos leads">
