@@ -58,7 +58,7 @@ type Profile = {
   hospedes: number | null; data_checkin: string | null; data_checkout: string | null;
   orcamento_min: number | null; orcamento_max: number | null; dormitorios_min: number | null; suites_min: number | null;
   distancia_praia_max_m: number | null; comodidades: Record<string, boolean> | null; observacoes: string | null;
-  regras: unknown; updated_at: string | null; resultado_finalizacao: string | null;
+  regras: unknown; updated_at: string | null; resultado_finalizacao: string | null; resultado_finalizacao_at: string | null;
 };
 type Recommendation = {
   id: string; profile_id: string; property_id: string; compatibility_score: number;
@@ -266,7 +266,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
 
   const [leadsResult, profilesResult] = await Promise.all([
     fetchAllRows<Lead>((from, to) => supabase.from("bancolead_leads").select("id,name,phone,email,title,notes,source,created_at,created_by,ultima_mensagem_enviada_em,ultima_mensagem_status").order("created_at", { ascending: false }).order("id").range(from, to)),
-    fetchAllRows<Profile>((from, to) => supabase.from("lead_search_profiles").select("id,lead_id,modalidade,localizacoes,status,hospedes,data_checkin,data_checkout,orcamento_min,orcamento_max,dormitorios_min,suites_min,distancia_praia_max_m,comodidades,observacoes,regras,updated_at,resultado_finalizacao").eq("modalidade", "temporada").order("updated_at", { ascending: false }).order("id").range(from, to)),
+    fetchAllRows<Profile>((from, to) => supabase.from("lead_search_profiles").select("id,lead_id,modalidade,localizacoes,status,hospedes,data_checkin,data_checkout,orcamento_min,orcamento_max,dormitorios_min,suites_min,distancia_praia_max_m,comodidades,observacoes,regras,updated_at,resultado_finalizacao,resultado_finalizacao_at").eq("modalidade", "temporada").order("updated_at", { ascending: false }).order("id").range(from, to)),
   ]);
   const profilesError = profilesResult.error;
 
@@ -321,6 +321,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       lastMessageSentAt: lead.ultima_mensagem_enviada_em ?? null,
       lastMessageStatus: lead.ultima_mensagem_status ?? null,
       finishReason: profile?.resultado_finalizacao ?? null,
+      finalizedAt: profile?.resultado_finalizacao_at ?? null,
       lastActivityAt,
       finished: profile?.status === "finalizado",
       qualifiedFields: countQualifiedFields({
@@ -382,7 +383,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           {view === "minha-ia" ? (
             <section id="minha-ia"><AiTraining initial={parseIaTreino(user.user_metadata?.ia_treino)} accountLabel={user.email || "sua conta"} /></section>
           ) : view === "dashboard" ? (
-            <section id="dashboard"><DashboardComercial live={{ total: tenants.length, ativos: tenants.filter((t) => !t.finished).length, finalizados: tenants.filter((t) => t.finished).length, desfechos: tenants.filter((t) => t.finished).reduce((acc, t) => { const key = t.finishReason || "nao_informado"; acc[key] = (acc[key] || 0) + 1; return acc; }, {} as Record<string, number>) }} /></section>
+            <section id="dashboard"><DashboardComercial records={tenants.map(t => ({ id: t.id, createdAt: t.createdAt, finalizedAt: t.finalizedAt, finished: t.finished, reason: t.finishReason }))} /></section>
           ) : (
             <>
               {profilesError&&<div className="notice error">Não foi possível carregar os perfis de temporada. Verifique o acesso ao workspace.</div>}
