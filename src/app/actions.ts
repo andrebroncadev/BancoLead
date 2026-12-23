@@ -313,11 +313,11 @@ export async function updateLeadCharacteristics(
     piscina: boolean; churrasqueira: boolean; areaGourmet: boolean; servicoPraia: boolean;
     preferences: string;
   },
+  leadId?: string,
 ): Promise<{ success?: boolean; error?: string }> {
   const supabase = await createSupabaseServerClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return { error: "Sua sessão expirou. Entre novamente." };
-  if (!profileId) return { error: "Este lead ainda não tem perfil de busca para editar." };
   if (fields.checkin && fields.checkout && fields.checkin >= fields.checkout) {
     return { error: "O check-out precisa ser posterior ao check-in." };
   }
@@ -334,6 +334,29 @@ export async function updateLeadCharacteristics(
     const parsed = Number(String(value || "").replace(/\./g, "").replace(",", "."));
     return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
   };
+  if (!profileId) {
+    if (!leadId) return { error: "Lead não identificado para criar as informações." };
+    const { lead, error: leadError } = await leadAccess(supabase, user, leadId);
+    if (!lead) return { error: leadError };
+    const base = {
+      workspace_id: lead.workspace_id, lead_id: leadId, modalidade: "temporada",
+      localizacoes: String(fields.locations || "").split(",").map((value) => value.trim()).filter(Boolean),
+      hospedes: num(fields.guests),
+      regras: fields.adultos != null && fields.criancas != null ? { adultos: fields.adultos, criancas: fields.criancas } : {},
+      data_checkin: fields.checkin || null, data_checkout: fields.checkout || null,
+      orcamento_max: num(fields.budget), dormitorios_min: num(fields.bedrooms), suites_min: num(fields.suites),
+      distancia_praia_max_m: num(fields.beachDistance),
+      comodidades: { piscina: !!fields.piscina, churrasqueira: !!fields.churrasqueira, area_gourmet: !!fields.areaGourmet, servico_praia: !!fields.servicoPraia },
+      observacoes: String(fields.preferences || "").trim() || null, status: "ativo",
+    };
+    let { error } = await supabase.from("lead_search_profiles").insert({ ...base, created_by: lead.created_by ?? user.id });
+    if (error && lead.created_by && lead.created_by !== user.id) {
+      ({ error } = await supabase.from("lead_search_profiles").insert({ ...base, created_by: user.id }));
+    }
+    if (error) return { error: `Não foi possível criar as informações do pedido (${error.message}).` };
+    revalidatePath("/");
+    return { success: true };
+  }
   const { data, error } = await supabase
     .from("lead_search_profiles")
     .update({
