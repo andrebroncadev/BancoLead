@@ -1630,3 +1630,9 @@ html[data-theme="dark"] .sent-chip.fresh{background:#10331f;color:#7fd39a}
 /* Ação de encerramento no retorno do WhatsApp: contorno vermelho e fundo transparente. */
 .wa-return-actions .wa-finish-outline{background:transparent!important;color:#c62828!important;border:1px solid #c62828!important;box-shadow:none!important}
 .wa-return-actions .wa-finish-outline:hover{background:rgba(198,40,40,.07)!important;border-color:#b71c1c!important;color:#b71c1c!important}
+
+/* Identificação compacta de feriados no período solicitado pelo lead. */
+.tenant-special-dates{display:flex;flex-wrap:wrap;gap:5px;margin-top:3px;font-size:11px;line-height:1.2}
+.tenant-special-dates>span{display:inline-flex;align-items:center;gap:3px;padding:2px 6px;border-radius:999px;background:var(--surface-soft,rgba(180,150,70,.12));color:var(--text-secondary,currentColor)}
+.wa-return-actions .wa-already-responded{order:2;align-self:flex-start;color:#16834a;font-size:13px;font-weight:700;padding:8px 2px}
+.wa-return-actions .btn.ghost{order:3}
