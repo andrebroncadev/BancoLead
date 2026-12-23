@@ -121,7 +121,7 @@ html[data-theme="dark"] .heading h1{color:var(--theme-text)}
 .kicker{color:var(--theme-gold)}
 .bottom-nav{position:fixed;left:0;right:0;bottom:0;z-index:40;display:flex;align-items:stretch;justify-content:space-around;gap:2px;height:calc(64px + env(safe-area-inset-bottom,0px));padding-bottom:env(safe-area-inset-bottom,0px);background:var(--theme-surface);border-top:1px solid var(--theme-line)}
 .bottom-nav .nav{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-width:0;padding:6px 2px;border:0;background:transparent;color:var(--theme-muted);font-size:11px;font-weight:700;border-radius:0;text-decoration:none}
-.bottom-nav .nav span{font-size:20px;line-height:1;width:auto;text-align:center}
+.bottom-nav .nav .nav-icon{font-size:20px;line-height:1;width:auto;text-align:center}
 .bottom-nav .nav.active{color:var(--theme-navy)}
 html[data-theme="dark"] .bottom-nav .nav.active{color:var(--theme-gold)}
 .user-mini{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:var(--theme-surface-3);color:var(--theme-navy);font:800 11px Manrope}
@@ -1017,7 +1017,7 @@ html[data-theme="dark"] .dash-tag{background:var(--theme-surface-3);color:var(--
    bolinha, deslizar, pílula e claro/escuro intactos. */
 .bottom-nav{width:min(600px,calc(100% - 16px));height:72px;padding:6px;border-radius:24px}
 .bottom-nav .nav{min-height:60px;font-size:12px;border-radius:18px}
-.bottom-nav .nav>span:not(.user-mini){font-size:22px}
+.bottom-nav .nav>.nav-icon{font-size:22px}
 .nav-pill{top:6px;bottom:6px;border-radius:18px}
 .bottom-nav.is-ball{width:62px;height:62px;padding:0}
 .profile-menu{right:max(12px,calc(50% - 298px));bottom:calc(92px + env(safe-area-inset-bottom,0px))}
@@ -1138,7 +1138,7 @@ html[data-theme="dark"] .sent-chip.fresh{background:#10331f;color:#7fd39a}
   .tenant-list.is-list .sent-chip{min-height:38px;font-size:12px}
   .bottom-nav{width:min(680px,calc(100% - 12px));height:82px;padding:7px;border-radius:26px;bottom:calc(8px + env(safe-area-inset-bottom,0px))}
   .bottom-nav .nav{min-height:68px;gap:5px;font-size:13px}
-  .bottom-nav .nav>span:not(.user-mini){font-size:25px}
+  .bottom-nav .nav>.nav-icon{font-size:25px}
   .nav-pill{top:7px;bottom:7px;border-radius:20px}
   .bottom-nav.is-ball{width:68px;height:68px}
 }
@@ -1190,7 +1190,7 @@ html[data-theme="dark"] .sent-chip.fresh{background:#10331f;color:#7fd39a}
     padding:8px;border-radius:28px;bottom:calc(10px + env(safe-area-inset-bottom,0px))
   }
   .bottom-nav .nav{min-height:78px;gap:6px;font-size:13px;border-radius:20px}
-  .bottom-nav .nav>span:not(.user-mini){font-size:28px}
+  .bottom-nav .nav>.nav-icon{font-size:28px}
   .nav-pill{top:8px;bottom:8px;border-radius:22px}
   .bottom-nav.is-ball{width:68px;height:68px}
   .content{padding-bottom:128px}
@@ -1231,7 +1231,7 @@ html[data-theme="dark"] .sent-chip.fresh{background:#10331f;color:#7fd39a}
     bottom:calc(10px + env(safe-area-inset-bottom,0px))!important
   }
   .bottom-nav .nav{min-height:82px!important;gap:7px!important;font-size:14px!important;border-radius:22px!important}
-  .bottom-nav .nav>span:not(.user-mini){font-size:30px!important}
+  .bottom-nav .nav>.nav-icon{font-size:30px!important}
   .nav-pill{top:9px!important;bottom:9px!important;border-radius:23px!important}
   .bottom-nav.is-ball{width:102px!important;height:102px!important;border-radius:30px!important}
   .content{padding-left:14px!important;padding-right:14px!important;padding-bottom:142px!important}
@@ -1358,7 +1358,7 @@ html[data-theme="dark"] .sent-chip.fresh{background:#10331f;color:#7fd39a}
     border-radius:16px !important; font-size:11px !important;
     line-height:1.1 !important; white-space:nowrap !important;
   }
-  .bottom-nav .nav > span { font-size:22px !important; line-height:1 !important; }
+  .bottom-nav .nav > .nav-icon { font-size:22px !important; line-height:1 !important; }
   .bottom-nav .nav-profile .user-mini { width:25px !important; height:25px !important; flex-basis:25px !important; }
   .bottom-nav .nav-pill { top:5px !important; height:56px !important; border-radius:16px !important; }
   .bottom-nav .nav-ball { display:none !important; }
