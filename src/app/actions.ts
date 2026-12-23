@@ -175,6 +175,22 @@ export async function getBotStatesVerified(
   }
 }
 
+
+/** Atualiza o endereço do túnel WAHA no BancoImob. Só o admin pode alterar. */
+export async function saveWahaTunnelUrl(urlRaw: string): Promise<{ success?: boolean; error?: string; url?: string }> {
+  const url = String(urlRaw || "").trim().replace(/\/+$/, "");
+  if (!/^https:\/\/[a-z0-9.-]+\.trycloudflare\.com$/i.test(url)) {
+    return { error: "Informe o endereço HTTPS completo do túnel trycloudflare.com." };
+  }
+  try {
+    const { status, data } = await botControl("", { method: "POST", body: { action: "set-waha-url", url } });
+    if (status !== 200) return { error: typeof data.error === "string" ? data.error : "Não foi possível salvar o endereço do túnel." };
+    return { success: true, url: typeof data.url === "string" ? data.url : url };
+  } catch {
+    return { error: "Não consegui atualizar a conexão WAHA no BancoImob." };
+  }
+}
+
 /** Ativa/pausa a IA no WhatsApp para este lead. Só quem o Andre ativar
  * aqui recebe resposta automática; conversa pessoal fica fora. */
 export async function setBotActive(phoneRaw: string, active: boolean): Promise<{ success?: boolean; active?: boolean; error?: string }> {
