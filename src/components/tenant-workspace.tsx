@@ -131,6 +131,25 @@ function tenantBudget(tenant: Tenant): string | null {
 }
 
 /** Resumo enxuto da qualificação para a lista: datas · hóspedes · orçamento · praia. */
+function tenantSpecialDates(tenant: Tenant): {icon:string,label:string}[] {
+  if (!tenant.checkin || !tenant.checkout) return [];
+  const start = new Date(`${tenant.checkin}T12:00:00Z`).getTime();
+  const end = new Date(`${tenant.checkout}T12:00:00Z`).getTime();
+  if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) return [];
+  const overlaps = (a:string,b:string) => start < new Date(`${b}T12:00:00Z`).getTime() && end > new Date(`${a}T12:00:00Z`).getTime();
+  const years = [new Date(start).getUTCFullYear()-1,new Date(start).getUTCFullYear(),new Date(end).getUTCFullYear()];
+  const found:{icon:string,label:string}[]=[];
+  if (years.some(y=>overlaps(`${y}-12-27`,`${y+1}-01-04`))) found.push({icon:"🎆",label:"Réveillon"});
+  if (years.some(y=>overlaps(`${y}-12-24`,`${y}-12-27`))) found.push({icon:"🎄",label:"Natal"});
+  if (years.some(y=>{
+    const firstSunday = new Date(Date.UTC(y,4,1)).getUTCDay()===0?1:8-new Date(Date.UTC(y,4,1)).getUTCDay();
+    const secondSunday = firstSunday+7;
+    const day=String(secondSunday).padStart(2,"0");
+    return overlaps(`${y}-05-${day}`,`${y}-05-${String(secondSunday+1).padStart(2,"0")}`);
+  })) found.push({icon:"💐",label:"Dia das Mães"});
+  return found;
+}
+
 function tenantSummaryLine(tenant: Tenant): string {
   const whatsapp = tenant.whatsapp;
   const guests = tenant.guests ?? (whatsapp?.adultos != null ? whatsapp.adultos + (whatsapp.criancas || 0) : null);
@@ -1189,7 +1208,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
             {...swipeHandlers(tenant,wa)}>
           <button className="tenant-select" type="button" onClick={(e)=>{if(suppressClickRef.current)return;if(swipeOpen?.id===tenant.id){setSwipeOpen(null);return;}selectTenant(tenant.id,e.currentTarget.closest("article"));}}>
             <TenantPortrait name={tenant.name}/>
-            <span className="tenant-summary"><strong><Highlight text={tenant.name} query={query}/>{tenant.whatsapp && tenant.whatsapp.nomeConfirmado === false ? " · nome não confirmado" : ""}{activity?` · ${activity}`:""}</strong><small><Highlight text={tenantSummaryLine(tenant)} query={query}/></small><span className="tenant-badges">
+            <span className="tenant-summary"><strong><Highlight text={tenant.name} query={query}/>{tenant.whatsapp && tenant.whatsapp.nomeConfirmado === false ? " · nome não confirmado" : ""}{activity?` · ${activity}`:""}</strong><small><Highlight text={tenantSummaryLine(tenant)} query={query}/></small>{tenantSpecialDates(tenant).length>0&&<span className="tenant-special-dates" aria-label={tenantSpecialDates(tenant).map(x=>x.label).join(", ")}>{tenantSpecialDates(tenant).map(x=><span key={x.label} title={x.label}>{x.icon} {x.label}</span>)}</span>}<span className="tenant-badges">
               <span role="button" tabIndex={0} className={`sent-chip${sentFresh(tenant)?" fresh":""}`}
                 aria-label={lastSentOf(tenant)?`Desfazer marcação de mensagem para ${tenant.name}`:`Marcar mensagem enviada agora para ${tenant.name}`}
                 onClick={(e)=>{e.stopPropagation();markMessage(tenant);}}
@@ -1349,7 +1368,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
       </section>
       </div>;})()}
 
-    {waReturnPromptId&&(()=>{const tenant=tenants.find(t=>t.id===waReturnPromptId);if(!tenant)return null;return <div className="lead-modal-backdrop" onClick={()=>setWaReturnPromptId(null)}><section className="lead-modal wa-return-modal" role="dialog" aria-modal="true" aria-label="Registrar contato no WhatsApp" onClick={e=>e.stopPropagation()}><div className="lead-modal-drag-handle" aria-hidden="true"/><button className="lead-modal-close" type="button" aria-label="Cancelar" onClick={()=>setWaReturnPromptId(null)}>×</button><span className="kicker">REGISTRAR ATENDIMENTO</span><h2>Você conseguiu falar com {tenant.name}?</h2><p>Como deseja registrar esse contato?</p><div className="lead-form-actions wa-return-actions"><button type="button" className="btn wa-finish-outline" onClick={()=>{setWaReturnPromptId(null);toggleFinished(tenant);}}>Finalizar pedido</button><button type="button" className="btn primary" onClick={()=>{setWaReturnPromptId(null);markMessage(tenant,"respondido");}}>Marcar como respondido</button><button type="button" className="btn ghost" onClick={()=>setWaReturnPromptId(null)}>Cancelar</button></div></section></div>;})()}
+    {waReturnPromptId&&(()=>{const tenant=tenants.find(t=>t.id===waReturnPromptId);if(!tenant)return null;return <div className="lead-modal-backdrop" onClick={()=>setWaReturnPromptId(null)}><section className="lead-modal wa-return-modal" role="dialog" aria-modal="true" aria-label="Registrar contato no WhatsApp" onClick={e=>e.stopPropagation()}><div className="lead-modal-drag-handle" aria-hidden="true"/><button className="lead-modal-close" type="button" aria-label="Cancelar" onClick={()=>setWaReturnPromptId(null)}>×</button><span className="kicker">REGISTRAR ATENDIMENTO</span><h2>Você conseguiu falar com {tenant.name}?</h2><p>Como deseja registrar esse contato?</p><div className="lead-form-actions wa-return-actions"><button type="button" className="btn wa-finish-outline" onClick={()=>{setWaReturnPromptId(null);toggleFinished(tenant);}}>Finalizar pedido</button>{tenant.lastMessageStatus==="respondido"||markedStatus[tenant.id]==="respondido"?<span className="wa-already-responded" role="status">✓ Respondido</span>:<button type="button" className="btn primary" onClick={()=>{setWaReturnPromptId(null);markMessage(tenant,"respondido");}}>Marcar como respondido</button>}<button type="button" className="btn ghost" onClick={()=>{setWaReturnPromptId(null);openForm("edit",tenant);}}>Editar lead</button><button type="button" className="btn ghost" onClick={()=>setWaReturnPromptId(null)}>Cancelar</button></div></section></div>;})()}
 
     {finishPromptId&&(()=>{const tenant=tenants.find(t=>t.id===finishPromptId);if(!tenant)return null;const options:[string,string][]=[["negocio_fechado","Fechou negócio"],["desistiu_viagem","Desistiu da viagem"],["fechou_outro_imovel","Alugou outro imóvel"],["fechou_com_outro","Alugou com outro corretor/imobiliária"],["sem_resposta","Sem resposta"],["orcamento_incompativel","Fora do orçamento"],["sem_imovel_compativel","Não encontrou imóvel"],["datas_indisponiveis","Datas indisponíveis"],["outro","Outro"]];return <div className="lead-modal-backdrop" onClick={()=>setFinishPromptId(null)}><section className="lead-modal finish-reason-modal" role="dialog" aria-modal="true" aria-label="Desfecho do pedido" onClick={e=>e.stopPropagation()}><div className="lead-modal-drag-handle" aria-hidden="true"/><button className="lead-modal-close" type="button" aria-label="Fechar" onClick={()=>setFinishPromptId(null)}>×</button><span className="kicker">ENCERRAR ATENDIMENTO</span><h2>O que aconteceu com {tenant.name}?</h2><p>Escolha o desfecho para alimentar o dashboard.</p><div className="finish-reason-list">{options.map(([value,label])=><button type="button" key={value} onClick={()=>{setFinishPromptId(null);toggleFinished(tenant,value);}}>{label}<span>›</span></button>)}</div><button type="button" className="btn ghost" onClick={()=>setFinishPromptId(null)}>Cancelar</button></section></div>;})()}
 
