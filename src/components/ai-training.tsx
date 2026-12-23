@@ -57,13 +57,9 @@ Observação: a resposta pode ser cordial e próxima, mas não deve imitar a esc
 };
 
 function buildInitialTraining(initial: IaTreino): IaTreino {
-  return {
-    ...initial,
-    tom: initial.tom.trim() ? initial.tom : TREINO_RECOMENDADO.tom,
-    instrucoes: initial.instrucoes.trim() ? initial.instrucoes : TREINO_RECOMENDADO.instrucoes,
-    exemplos: initial.exemplos.trim() ? initial.exemplos : TREINO_RECOMENDADO.exemplos,
-    passar_humano: initial.passar_humano.trim() ? initial.passar_humano : TREINO_RECOMENDADO.passar_humano,
-  };
+  // O modelo recomendado substitui o treino anterior no formulário.
+  // A gravação só acontece quando o corretor pressiona "Salvar meu treino".
+  return { ...TREINO_RECOMENDADO, nome_atendente: initial.nome_atendente, atualizado_em: initial.atualizado_em };
 }
 
 /**
@@ -129,7 +125,7 @@ export function AiTraining({ initial, accountLabel }: { initial: IaTreino; accou
 
   return (
     <div className="ia-training">
-      <p className="ia-intro">Treinamento comercial da sua IA. O conteúdo recomendado já aparece preenchido nos campos vazios; revise e salve para aplicar à sua conta. Personalizações que já estavam salvas foram preservadas.</p>
+      <p className="ia-intro">Treinamento comercial da sua IA. O modelo recomendado substitui o conteúdo anterior no formulário. Revise e salve para aplicar à sua conta; até salvar, o treinamento antigo continua ativo.</p>
       {!online && <div className="notice error" role="status">Você está offline. O Treino e o teste da IA precisam de internet — dá para ler e editar o texto, mas salvar só com conexão.</div>}
       {error && <div className="notice error" role="alert" key={error}>{error}</div>}
       {notice && <div className="notice notice-ok" role="status" key={notice}><span className="notice-check" aria-hidden="true">✓</span>{notice}</div>}
