@@ -501,17 +501,32 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
   const lastSentOf=(tenant:Tenant)=>Object.prototype.hasOwnProperty.call(markedAt,tenant.id)?(markedAt[tenant.id]||null):(tenant.lastMessageSentAt||null);
   async function markMessage(tenant:Tenant,status:"enviada"|"respondido"="enviada"){
     const existing=lastSentOf(tenant);
-    const revoke=!!existing;
+    // "Respondido" sempre atualiza a marcação; só "mensagem enviada" alterna marcar/desmarcar.
+    const revoke=status==="enviada"&&!!existing;
     const previous=existing;
+    const previousStatus=markedStatus[tenant.id]||tenant.lastMessageStatus||null;
     const at=revoke?null:new Date().toISOString();
-    setMarkedAt(prev=>({...prev,[tenant.id]:at||""}));haptic(10);
-    if(!navigator.onLine){setNotice(revoke?`Marcação de ${tenant.name} desfeita neste aparelho. A sincronização depende de conexão.`:`Marcado: mensagem para ${tenant.name} agora (sem conexão — vale neste aparelho até sincronizar).`);return;}
+    setMarkedAt(prev=>({...prev,[tenant.id]:at||""}));
+    setMarkedStatus(prev=>{const next={...prev};if(revoke)delete next[tenant.id];else next[tenant.id]=status;return next;});
+    haptic(10);
+    if(!navigator.onLine){
+      setNotice(revoke?`Marcação de ${tenant.name} desfeita neste aparelho. A sincronização depende de conexão.`:`${status==="respondido"?"Marcado como respondido":"Mensagem enviada"} para ${tenant.name} (sem conexão — vale neste aparelho até sincronizar).`);
+      return;
+    }
     try{
-      const r=await markLastMessageSent(tenant.id, revoke, status);
-      if(r.error){setMarkedAt(prev=>{const next={...prev};if(previous)next[tenant.id]=previous;else delete next[tenant.id];return next;});setError(r.error);return;}
-      if(!revoke&&r.at){setMarkedAt(prev=>({...prev,[tenant.id]:r.at as string}));setMarkedStatus(prev=>({...prev,[tenant.id]:status}));}else if(revoke)setMarkedStatus(prev=>{const next={...prev};delete next[tenant.id];return next;});
+      const r=await markLastMessageSent(tenant.id,revoke,status);
+      if(r.error){
+        setMarkedAt(prev=>{const next={...prev};if(previous)next[tenant.id]=previous;else delete next[tenant.id];return next;});
+        setMarkedStatus(prev=>{const next={...prev};if(previousStatus)next[tenant.id]=previousStatus;else delete next[tenant.id];return next;});
+        setError(r.error);return;
+      }
+      if(!revoke&&r.at)setMarkedAt(prev=>({...prev,[tenant.id]:r.at as string}));
       setNotice(revoke?`Marcação de ${tenant.name} desfeita.`:`${status==="respondido"?"Marcado como respondido":"Mensagem enviada"} para ${tenant.name}.`);
-    }catch{setMarkedAt(prev=>({...prev,[tenant.id]:previous||""}));setError("Não consegui atualizar a marcação. Tente de novo.");}
+    }catch{
+      setMarkedAt(prev=>({...prev,[tenant.id]:previous||""}));
+      setMarkedStatus(prev=>{const next={...prev};if(previousStatus)next[tenant.id]=previousStatus;else delete next[tenant.id];return next;});
+      setError("Não consegui atualizar a marcação. Tente de novo.");
+    }
   }
   const sentLabel=(tenant:Tenant)=>{
     const at=lastSentOf(tenant);
@@ -559,7 +574,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
   },[accountId,tenants.length]);
   const sentFresh=(tenant:Tenant)=>{
     const at=lastSentOf(tenant);
-    return !!at&&(nowTick-new Date(at).getTime())<10*60000;
+    return !!at&&(nowTick-new Date(at).getTime())<30*60000;
   };
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
@@ -1334,7 +1349,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
       </section>
       </div>;})()}
 
-    {waReturnPromptId&&(()=>{const tenant=tenants.find(t=>t.id===waReturnPromptId);if(!tenant)return null;return <div className="lead-modal-backdrop" onClick={()=>setWaReturnPromptId(null)}><section className="lead-modal wa-return-modal" role="dialog" aria-modal="true" aria-label="Registrar contato no WhatsApp" onClick={e=>e.stopPropagation()}><div className="lead-modal-drag-handle" aria-hidden="true"/><button className="lead-modal-close" type="button" aria-label="Cancelar" onClick={()=>setWaReturnPromptId(null)}>×</button><span className="kicker">REGISTRAR ATENDIMENTO</span><h2>Você conseguiu falar com {tenant.name}?</h2><p>Como deseja registrar esse contato?</p><div className="lead-form-actions wa-return-actions"><button type="button" className="btn primary" onClick={()=>{setWaReturnPromptId(null);markMessage(tenant,"respondido");}}>Marcar como respondido</button><button type="button" className="btn wa-main" onClick={()=>{setWaReturnPromptId(null);markMessage(tenant,"enviada");}}>Marcar mensagem enviada</button><button type="button" className="btn ghost" onClick={()=>setWaReturnPromptId(null)}>Cancelar</button></div></section></div>;})()}
+    {waReturnPromptId&&(()=>{const tenant=tenants.find(t=>t.id===waReturnPromptId);if(!tenant)return null;return <div className="lead-modal-backdrop" onClick={()=>setWaReturnPromptId(null)}><section className="lead-modal wa-return-modal" role="dialog" aria-modal="true" aria-label="Registrar contato no WhatsApp" onClick={e=>e.stopPropagation()}><div className="lead-modal-drag-handle" aria-hidden="true"/><button className="lead-modal-close" type="button" aria-label="Cancelar" onClick={()=>setWaReturnPromptId(null)}>×</button><span className="kicker">REGISTRAR ATENDIMENTO</span><h2>Você conseguiu falar com {tenant.name}?</h2><p>Como deseja registrar esse contato?</p><div className="lead-form-actions wa-return-actions"><button type="button" className="btn primary" onClick={()=>{setWaReturnPromptId(null);markMessage(tenant,"respondido");}}>Marcar como respondido</button><button type="button" className="btn wa-finish-outline" onClick={()=>{setWaReturnPromptId(null);toggleFinished(tenant);}}>Marcar pedido como finalizado</button><button type="button" className="btn ghost" onClick={()=>setWaReturnPromptId(null)}>Cancelar</button></div></section></div>;})()}
 
     {finishPromptId&&(()=>{const tenant=tenants.find(t=>t.id===finishPromptId);if(!tenant)return null;const options:[string,string][]=[["negocio_fechado","Negócio fechado"],["desistiu_viagem","Desistiu da viagem"],["fechou_outro_imovel","Fechou outro imóvel"],["fechou_com_outro","Fechou com outro corretor/imobiliária"],["sem_resposta","Não respondeu mais"],["orcamento_incompativel","Orçamento incompatível"],["sem_imovel_compativel","Não encontrou imóvel adequado"],["datas_indisponiveis","Datas indisponíveis"],["outro","Outro motivo"]];return <div className="lead-modal-backdrop" onClick={()=>setFinishPromptId(null)}><section className="lead-modal finish-reason-modal" role="dialog" aria-modal="true" aria-label="Desfecho do pedido" onClick={e=>e.stopPropagation()}><div className="lead-modal-drag-handle" aria-hidden="true"/><button className="lead-modal-close" type="button" aria-label="Fechar" onClick={()=>setFinishPromptId(null)}>×</button><span className="kicker">ENCERRAR ATENDIMENTO</span><h2>O que aconteceu com {tenant.name}?</h2><p>Escolha o desfecho para alimentar o dashboard.</p><div className="finish-reason-list">{options.map(([value,label])=><button type="button" key={value} onClick={()=>{setFinishPromptId(null);toggleFinished(tenant,value);}}>{label}<span>›</span></button>)}</div><button type="button" className="btn ghost" onClick={()=>setFinishPromptId(null)}>Cancelar</button></section></div>;})()}
 
