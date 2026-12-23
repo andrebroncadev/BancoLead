@@ -650,18 +650,18 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
     if(!navigator.onLine){setError("Bot (todas) precisa de internet: é uma ação em massa no servidor e não entra na fila offline. A chavinha individual de cada lead pode ser mexida offline.");return;}
     const next=!botAllOn;
     // Ligar mexe em todos de uma vez: confirma antes. Desligar é imediato.
-    if(next && !window.confirm("Ligar o bot para todos os leads? Todas as chavinhas sobem de uma vez (pedidos finalizados e telefone incompleto ficam de fora).")) return;
+    if(next && !window.confirm("Ligar o bot para todos os leads elegíveis?")) return;
     setBotGlobalBusy(true);setError("");setNotice("");
     try{
       const r=await setBotAll(next);
       // Relê do banco: as chavinhas mostram o estado gravado, não o clique.
       const states=await refreshBotStates();
       if(r.error){setError(r.error);return;}
-      const excluidosTxt = r.excluidosTotal
-        ? ` Ficaram de fora ${r.excluidosTotal}: ${(r.excluidos||[]).map(e=>`${e.nome} (${e.motivo})`).join(", ")}${(r.excluidosTotal||0)>(r.excluidos||[]).length?"…":""}.`
+      const avisoTelefone = next && (r.excluidosTelefone ?? 0) > 0
+        ? ` ${r.excluidosTelefone} lead${r.excluidosTelefone===1?"":"s"} não ${r.excluidosTelefone===1?"foi":"foram"} ativado${r.excluidosTelefone===1?"":"s"} porque o telefone está incompleto.`
         : "";
       const resumo = next
-        ? `Bot ligado para ${r.alterados??0} conversa${(r.alterados??0)===1?"":"s"}.${excluidosTxt}`
+        ? `Bot ligado para ${r.alterados??0} conversa${(r.alterados??0)===1?"":"s"}.${avisoTelefone}`
         : `Pronto: ${r.alterados??0} conversa${(r.alterados??0)===1?"":"s"} pausada${(r.alterados??0)===1?"":"s"}.`;
       if(r.falhas){setError(`${resumo} Mas ${r.falhas} não salvou — confira as chavinhas e tente de novo.`);return;}
       // Divergência explicada pelos excluídos do servidor (ex.: lead manual
