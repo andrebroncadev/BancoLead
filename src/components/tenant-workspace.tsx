@@ -131,23 +131,41 @@ function tenantBudget(tenant: Tenant): string | null {
 }
 
 /** Resumo enxuto da qualificação para a lista: datas · hóspedes · orçamento · praia. */
-function tenantSpecialDates(tenant: Tenant): {icon:string,label:string}[] {
-  if (!tenant.checkin || !tenant.checkout) return [];
-  const start = new Date(`${tenant.checkin}T12:00:00Z`).getTime();
-  const end = new Date(`${tenant.checkout}T12:00:00Z`).getTime();
-  if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) return [];
-  const overlaps = (a:string,b:string) => start < new Date(`${b}T12:00:00Z`).getTime() && end > new Date(`${a}T12:00:00Z`).getTime();
-  const years = [new Date(start).getUTCFullYear()-1,new Date(start).getUTCFullYear(),new Date(end).getUTCFullYear()];
-  const found:{icon:string,label:string}[]=[];
-  if (years.some(y=>overlaps(`${y}-12-27`,`${y+1}-01-04`))) found.push({icon:"🎆",label:"Réveillon"});
-  if (years.some(y=>overlaps(`${y}-12-24`,`${y}-12-27`))) found.push({icon:"🎄",label:"Natal"});
-  if (years.some(y=>{
-    const firstSunday = new Date(Date.UTC(y,4,1)).getUTCDay()===0?1:8-new Date(Date.UTC(y,4,1)).getUTCDay();
-    const secondSunday = firstSunday+7;
-    const day=String(secondSunday).padStart(2,"0");
-    return overlaps(`${y}-05-${day}`,`${y}-05-${String(secondSunday+1).padStart(2,"0")}`);
-  })) found.push({icon:"💐",label:"Dia das Mães"});
-  return found;
+type SpecialDate = { label: string; start: string; end: string };
+function easterSunday(year: number): Date {
+  const a=year%19,b=Math.floor(year/100),c=year%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),month=Math.floor((h+l-7*m+114)/31),day=((h+l-7*m+114)%31)+1;
+  return new Date(Date.UTC(year,month-1,day));
+}
+function dateKey(date: Date): string { return date.toISOString().slice(0,10); }
+function nthWeekday(year:number,month:number,weekday:number,n:number):Date {
+  const first=new Date(Date.UTC(year,month,1));const offset=(weekday-first.getUTCDay()+7)%7;
+  return new Date(Date.UTC(year,month,1+offset+(n-1)*7));
+}
+function specialDatesForYear(year:number):SpecialDate[] {
+  const easter=easterSunday(year), shift=(days:number)=>new Date(easter.getTime()+days*86400000);
+  const fixed=(label:string,month:number,day:number,before=0,after=1):SpecialDate=>{
+    const d=new Date(Date.UTC(year,month-1,day));return {label,start:dateKey(new Date(d.getTime()-before*86400000)),end:dateKey(new Date(d.getTime()+after*86400000))};
+  };
+  const movable=(label:string,days:number,before=0,after=1):SpecialDate=>{
+    const d=shift(days);return {label,start:dateKey(new Date(d.getTime()-before*86400000)),end:dateKey(new Date(d.getTime()+after*86400000))};
+  };
+  return [
+    fixed("Réveillon",12,31,4,4),fixed("Natal",12,25,1,2),
+    movable("Carnaval", -47,1,2),movable("Sexta-feira Santa",-2,0,1),
+    movable("Páscoa",0,0,1),movable("Corpus Christi",60,0,1),
+    fixed("Confraternização Universal",1,1),fixed("Tiradentes",4,21),
+    fixed("Dia do Trabalho",5,1),nthWeekday(year,4,0,2)&&{label:"Dia das Mães",start:dateKey(nthWeekday(year,4,0,2)),end:dateKey(new Date(nthWeekday(year,4,0,2).getTime()+86400000))},
+    fixed("Dia dos Namorados",6,12),nthWeekday(year,7,0,2)&&{label:"Dia dos Pais",start:dateKey(nthWeekday(year,7,0,2)),end:dateKey(new Date(nthWeekday(year,7,0,2).getTime()+86400000))},
+    fixed("Independência do Brasil",9,7),fixed("Nossa Senhora Aparecida",10,12),
+    fixed("Finados",11,2),fixed("Proclamação da República",11,15),fixed("Consciência Negra",11,20),
+    fixed("Black Friday",11,28,0,1),
+  ].filter(Boolean) as SpecialDate[];
+}
+function tenantSpecialDates(tenant: Tenant): SpecialDate[] {
+  if(!tenant.checkin||!tenant.checkout||tenant.checkout<=tenant.checkin)return [];
+  const y1=Number(tenant.checkin.slice(0,4)),y2=Number(tenant.checkout.slice(0,4));
+  const dates=[...new Set([y1-1,y1,y2,y2+1])].flatMap(specialDatesForYear);
+  return dates.filter(d=>tenant.checkin!<d.end&&tenant.checkout!>d.start);
 }
 
 function tenantSummaryLine(tenant: Tenant): string {
@@ -481,6 +499,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
     };
   }
   const [query,setQuery]=useState("");
+  const [specialDateFilter,setSpecialDateFilter]=useState("");
   const [mobileView,setMobileView]=useState<"list"|"grid">("list");
   useEffect(()=>{
     try{const saved=localStorage.getItem("bl-mobile-view");if(saved==="grid"||saved==="table"||saved==="list")setMobileView(saved==="table"?"grid":saved);}catch{/* padrão */}
@@ -671,6 +690,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
   const queryDigits=query.replace(/\D/g,"");
   const visibleFiltered=tenants.filter(t=>{
     if(hiddenIds.has(t.id))return false;
+    if(specialDateFilter&&!tenantSpecialDates(t).some(d=>d.label===specialDateFilter))return false;
     if(!normalizedQuery)return true;
     const haystack=normalizeSearch([t.name,t.phone,t.email,t.title,...t.locations].join(" "));
     if(haystack.includes(normalizedQuery))return true;
@@ -978,7 +998,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
         : await updateLeadCharacteristics(tenant.profileId,fields as Parameters<typeof updateLeadCharacteristics>[1]);
       if(r.error){setError(r.error);return;}
       closeForm();haptic(8);celebrate();
-      setNotice(kind==="edit"?`Lead ${tenant.name} atualizado.`:`Características de ${tenant.name} salvas.`);
+      setNotice(kind==="edit"?`Lead ${tenant.name} atualizado.`:`Informações de ${tenant.name} atualizadas.`);
       router.refresh();
     }catch{
       // Falha de rede: edição vai para a fila, sem perder o que foi digitado.
@@ -1182,6 +1202,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
         <input type="search" inputMode="search" enterKeyHint="search" autoComplete="off" aria-label="Buscar lead, telefone ou praia" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Buscar lead, telefone ou praia…"/>
         {query&&<button type="button" className="search-clear" aria-label="Limpar busca" onClick={()=>setQuery("")}>×</button>}
       </div>
+      <div className="special-date-filter"><label htmlFor="special-date-filter">Ocasião</label><select id="special-date-filter" value={specialDateFilter} onChange={e=>setSpecialDateFilter(e.target.value)}><option value="">Todas as datas</option>{["Réveillon","Natal","Páscoa","Carnaval","Sexta-feira Santa","Corpus Christi","Dia das Mães","Dia dos Pais","Dia dos Namorados","Confraternização Universal","Tiradentes","Dia do Trabalho","Independência do Brasil","Nossa Senhora Aparecida","Finados","Proclamação da República","Consciência Negra","Black Friday"].map(label=><option key={label} value={label}>{label}</option>)}</select></div>
 
       
       <div className="mobile-view-toggle" role="group" aria-label="Visualização dos leads">
@@ -1208,7 +1229,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
             {...swipeHandlers(tenant,wa)}>
           <button className="tenant-select" type="button" onClick={(e)=>{if(suppressClickRef.current)return;if(swipeOpen?.id===tenant.id){setSwipeOpen(null);return;}selectTenant(tenant.id,e.currentTarget.closest("article"));}}>
             <TenantPortrait name={tenant.name}/>
-            <span className="tenant-summary"><strong><Highlight text={tenant.name} query={query}/>{tenant.whatsapp && tenant.whatsapp.nomeConfirmado === false ? " · nome não confirmado" : ""}{activity?` · ${activity}`:""}</strong><small><Highlight text={tenantSummaryLine(tenant)} query={query}/></small>{tenantSpecialDates(tenant).length>0&&<span className="tenant-special-dates" aria-label={tenantSpecialDates(tenant).map(x=>x.label).join(", ")}>{tenantSpecialDates(tenant).map(x=><span key={x.label} title={x.label}>{x.icon} {x.label}</span>)}</span>}<span className="tenant-badges">
+            <span className="tenant-summary"><strong><Highlight text={tenant.name} query={query}/>{tenant.whatsapp && tenant.whatsapp.nomeConfirmado === false ? " · nome não confirmado" : ""}{activity?` · ${activity}`:""}</strong><small><Highlight text={tenantSummaryLine(tenant)} query={query}/></small>{tenantSpecialDates(tenant).length>0&&<span className="tenant-special-dates" aria-label={tenantSpecialDates(tenant).map(x=>x.label).join(", ")}>{tenantSpecialDates(tenant).map(x=><span key={x.label} title={x.label}>{x.label}</span>)}</span>}<span className="tenant-badges">
               <span role="button" tabIndex={0} className={`sent-chip${sentFresh(tenant)?" fresh":""}`}
                 aria-label={lastSentOf(tenant)?`Desfazer marcação de mensagem para ${tenant.name}`:`Marcar mensagem enviada agora para ${tenant.name}`}
                 onClick={(e)=>{e.stopPropagation();markMessage(tenant);}}
@@ -1357,6 +1378,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
         <span className="kicker">ANTES DE CONVERSAR</span>
         <h2>{prioritario?"⭐ ":""}{tenant.name}</h2>
         {tenant.title&&<p className="wa-briefing-title">{tenant.title}</p>}
+        {tenantSpecialDates(tenant).length>0&&<div className="wa-special-date-focus">{tenantSpecialDates(tenant).map(d=><strong key={d.label}>{d.label}</strong>)}</div>}
         <div className="lead-highlights wa-briefing-highlights">
           <div><small>PERÍODO</small><strong>{period||"Não informado"}</strong></div>
           <div><small>PESSOAS</small><strong>{people||"Não informado"}</strong></div>
@@ -1368,7 +1390,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
       </section>
       </div>;})()}
 
-    {waReturnPromptId&&(()=>{const tenant=tenants.find(t=>t.id===waReturnPromptId);if(!tenant)return null;return <div className="lead-modal-backdrop" onClick={()=>setWaReturnPromptId(null)}><section className="lead-modal wa-return-modal" role="dialog" aria-modal="true" aria-label="Registrar contato no WhatsApp" onClick={e=>e.stopPropagation()}><div className="lead-modal-drag-handle" aria-hidden="true"/><button className="lead-modal-close" type="button" aria-label="Cancelar" onClick={()=>setWaReturnPromptId(null)}>×</button><span className="kicker">REGISTRAR ATENDIMENTO</span><h2>Você conseguiu falar com {tenant.name}?</h2><p>Como deseja registrar esse contato?</p><div className="lead-form-actions wa-return-actions"><button type="button" className="btn wa-finish-outline" onClick={()=>{setWaReturnPromptId(null);toggleFinished(tenant);}}>Finalizar pedido</button>{tenant.lastMessageStatus==="respondido"||markedStatus[tenant.id]==="respondido"?<span className="wa-already-responded" role="status">✓ Respondido</span>:<button type="button" className="btn primary" onClick={()=>{setWaReturnPromptId(null);markMessage(tenant,"respondido");}}>Marcar como respondido</button>}<button type="button" className="btn ghost" onClick={()=>{setWaReturnPromptId(null);openForm("edit",tenant);}}>Editar lead</button><button type="button" className="btn ghost" onClick={()=>setWaReturnPromptId(null)}>Cancelar</button></div></section></div>;})()}
+    {waReturnPromptId&&(()=>{const tenant=tenants.find(t=>t.id===waReturnPromptId);if(!tenant)return null;return <div className="lead-modal-backdrop" onClick={()=>setWaReturnPromptId(null)}><section className="lead-modal wa-return-modal" role="dialog" aria-modal="true" aria-label="Registrar contato no WhatsApp" onClick={e=>e.stopPropagation()}><div className="lead-modal-drag-handle" aria-hidden="true"/><button className="lead-modal-close" type="button" aria-label="Cancelar" onClick={()=>setWaReturnPromptId(null)}>×</button><span className="kicker">REGISTRAR ATENDIMENTO</span><h2>Você conseguiu falar com {tenant.name}?</h2><p>Como deseja registrar esse contato?</p><div className="lead-form-actions wa-return-actions"><button type="button" className="btn wa-finish-outline" onClick={()=>{setWaReturnPromptId(null);toggleFinished(tenant);}}>Finalizar pedido</button>{tenant.lastMessageStatus==="respondido"||markedStatus[tenant.id]==="respondido"?<span className="wa-already-responded" role="status">✓ Respondido</span>:<button type="button" className="btn primary" onClick={()=>{setWaReturnPromptId(null);markMessage(tenant,"respondido");}}>Marcar como respondido</button>}<button type="button" className="btn ghost" onClick={()=>{setWaReturnPromptId(null);openForm("features",tenant);}}>Adicionar/editar informações</button><button type="button" className="btn ghost" onClick={()=>setWaReturnPromptId(null)}>Cancelar</button></div></section></div>;})()}
 
     {finishPromptId&&(()=>{const tenant=tenants.find(t=>t.id===finishPromptId);if(!tenant)return null;const options:[string,string][]=[["negocio_fechado","Fechou negócio"],["desistiu_viagem","Desistiu da viagem"],["fechou_outro_imovel","Alugou outro imóvel"],["fechou_com_outro","Alugou com outro corretor/imobiliária"],["sem_resposta","Sem resposta"],["orcamento_incompativel","Fora do orçamento"],["sem_imovel_compativel","Não encontrou imóvel"],["datas_indisponiveis","Datas indisponíveis"],["outro","Outro"]];return <div className="lead-modal-backdrop" onClick={()=>setFinishPromptId(null)}><section className="lead-modal finish-reason-modal" role="dialog" aria-modal="true" aria-label="Desfecho do pedido" onClick={e=>e.stopPropagation()}><div className="lead-modal-drag-handle" aria-hidden="true"/><button className="lead-modal-close" type="button" aria-label="Fechar" onClick={()=>setFinishPromptId(null)}>×</button><span className="kicker">ENCERRAR ATENDIMENTO</span><h2>O que aconteceu com {tenant.name}?</h2><p>Escolha o desfecho para alimentar o dashboard.</p><div className="finish-reason-list">{options.map(([value,label])=><button type="button" key={value} onClick={()=>{setFinishPromptId(null);toggleFinished(tenant,value);}}>{label}<span>›</span></button>)}</div><button type="button" className="btn ghost" onClick={()=>setFinishPromptId(null)}>Cancelar</button></section></div>;})()}
 
@@ -1376,7 +1398,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
       <section ref={formPanelRef} className={`lead-modal lead-form-modal${formClosing?" closing":""}`} role="dialog" aria-modal="true" onClick={e=>e.stopPropagation()}>
         <div className="lead-modal-drag-handle" aria-hidden="true"/>
         <button className="lead-modal-close" type="button" aria-label="Fechar" onClick={closeForm}>×</button>
-        <h2>{formKind==="edit"?"Editar o lead":"Adicionar características"}</h2>
+        <h2>{formKind==="edit"?"Editar cadastro":"Adicionar/editar informações"}</h2>
         {error&&<div className="notice error" role="alert" key={error}>{error}</div>}
         {formKind==="edit"?<div className="lead-form-grid">
           <label>Nome<input autoComplete="name" value={String(form.name??"")} onChange={e=>setForm({...form,name:e.target.value})}/></label>
