@@ -154,11 +154,11 @@ function specialDatesForYear(year:number):SpecialDate[] {
     movable("Carnaval", -47,1,2),movable("Sexta-feira Santa",-2,0,1),
     movable("Páscoa",0,0,1),movable("Corpus Christi",60,0,1),
     fixed("Confraternização Universal",1,1),fixed("Tiradentes",4,21),
-    fixed("Dia do Trabalho",5,1),nthWeekday(year,4,0,2)&&{label:"Dia das Mães",start:dateKey(nthWeekday(year,4,0,2)),end:dateKey(new Date(nthWeekday(year,4,0,2).getTime()+86400000))},
+    fixed("Dia do Trabalho",5,1),fixed("Dia de São Sebastião",1,20),nthWeekday(year,4,0,2)&&{label:"Dia das Mães",start:dateKey(nthWeekday(year,4,0,2)),end:dateKey(new Date(nthWeekday(year,4,0,2).getTime()+86400000))},
     fixed("Dia dos Namorados",6,12),nthWeekday(year,7,0,2)&&{label:"Dia dos Pais",start:dateKey(nthWeekday(year,7,0,2)),end:dateKey(new Date(nthWeekday(year,7,0,2).getTime()+86400000))},
     fixed("Independência do Brasil",9,7),fixed("Nossa Senhora Aparecida",10,12),
     fixed("Finados",11,2),fixed("Proclamação da República",11,15),fixed("Consciência Negra",11,20),
-    fixed("Black Friday",11,28,0,1),
+    {label:"Black Friday",start:dateKey(nthWeekday(year,10,5,4)),end:dateKey(new Date(nthWeekday(year,10,5,4).getTime()+86400000))},
   ].filter(Boolean) as SpecialDate[];
 }
 function tenantSpecialDates(tenant: Tenant): SpecialDate[] {
