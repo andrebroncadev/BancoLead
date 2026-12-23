@@ -1636,3 +1636,20 @@ html[data-theme="dark"] .sent-chip.fresh{background:#10331f;color:#7fd39a}
 .tenant-special-dates>span{display:inline-flex;align-items:center;gap:3px;padding:2px 6px;border-radius:999px;background:var(--surface-soft,rgba(180,150,70,.12));color:var(--text-secondary,currentColor)}
 .wa-return-actions .wa-already-responded{order:2;align-self:flex-start;color:#16834a;font-size:13px;font-weight:700;padding:8px 2px}
 .wa-return-actions .btn.ghost{order:3}
+
+/* Dashboard estatístico compacto e filtros de período. */
+.dash-period{display:flex;flex-wrap:wrap;gap:7px}
+.dash-period button{border:1px solid var(--theme-line);border-radius:999px;background:var(--theme-surface);color:var(--theme-muted);padding:9px 13px;font-size:12px;font-weight:750}
+.dash-period button.active{background:var(--theme-surface-2);border-color:var(--theme-gold);color:var(--theme-text)}
+.dash-stat-row{display:grid;grid-template-columns:minmax(110px,1fr) minmax(70px,2fr) 28px;gap:10px;align-items:center;margin:13px 0;font-size:12px}
+.dash-stat-row>div{height:10px;border-radius:99px;background:var(--theme-surface-2);overflow:hidden}
+.dash-stat-row i{display:block;height:100%;border-radius:99px;background:var(--theme-gold)}
+.dash-stat-row i.dash-fill-red{background:var(--theme-red)}
+.dash-stat-row b{text-align:right;font-variant-numeric:tabular-nums}
+.dash-footnote{font-size:11px;line-height:1.45;color:var(--theme-muted);margin:0}
+.special-date-filter{display:flex;align-items:center;gap:9px;margin:8px 0 12px;font-size:12px;color:var(--theme-muted)}
+.special-date-filter select{min-width:0;flex:1;padding:9px 11px;border:1px solid var(--theme-line);border-radius:10px;background:var(--theme-surface);color:var(--theme-text);font:inherit}
+.tenant-special-dates{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}
+.tenant-special-dates>span{padding:3px 7px;border-radius:6px;background:var(--theme-surface-2);border:1px solid var(--theme-line);font-size:10px;font-weight:800;line-height:1.2;color:var(--theme-text)}
+.wa-special-date-focus{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 14px}
+.wa-special-date-focus strong{display:block;width:100%;padding:12px 14px;border-radius:12px;border:1px solid var(--theme-gold);background:var(--theme-surface-2);color:var(--theme-text);font-size:clamp(22px,6vw,30px);font-weight:900;line-height:1.1;letter-spacing:-.03em}
