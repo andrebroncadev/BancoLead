@@ -210,3 +210,8 @@ html:is([data-nav-position="left"],[data-nav-position="right"]) .layout>.bottom-
 .bottom-nav .nav-icon{flex:0 0 auto}
 html:is([data-nav-position="left"],[data-nav-position="right"]) .layout>.bottom-nav .nav-label{font-size:7px!important;line-height:1!important;letter-spacing:-.02em}
 @media(max-width:700px){.bottom-nav .nav-label,.bottom-nav .nav-profile .nav-label{font-size:8px!important}}
+
+/* Correção definitiva: rótulos da ilha de navegação menores, sem herdar o tamanho do link. */
+.bottom-nav .nav .nav-label{font-size:7px!important;line-height:1!important;font-weight:700!important;letter-spacing:-.025em!important}
+html:is([data-nav-position="left"],[data-nav-position="right"]) .layout>.bottom-nav .nav .nav-label{font-size:6px!important;line-height:1!important;letter-spacing:-.035em!important}
+@media(max-width:700px){.bottom-nav .nav .nav-label{font-size:7px!important}}
