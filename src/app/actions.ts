@@ -321,17 +321,8 @@ export async function updateLeadCharacteristics(
   if (fields.checkin && fields.checkout && fields.checkin >= fields.checkout) {
     return { error: "O check-out precisa ser posterior ao check-in." };
   }
-  // Só o dono do perfil ou do lead (ou o admin) edita as características.
-  const { data: profile } = await supabase
-    .from("lead_search_profiles").select("id,lead_id,created_by,workspace_id,regras").eq("id", profileId).maybeSingle();
-  if (!profile) return { error: "Perfil de busca não encontrado." };
-  if (!isAdminEmail(user.email) && profile.created_by !== user.id) {
-    const { lead } = await leadAccess(supabase, user, profile.lead_id as string);
-    if (!lead) return { error: "Esse cliente é de outro corretor. Você só pode mexer nos seus clientes." };
-  }
-  const workspaceId = profile.workspace_id as string;
   const num = (value: string) => {
-    const parsed = Number(String(value || "").replace(/\./g, "").replace(",", "."));
+    const parsed = Number(String(value || "").replace(/\\./g, "").replace(",", "."));
     return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
   };
   if (!profileId) {
@@ -357,6 +348,15 @@ export async function updateLeadCharacteristics(
     revalidatePath("/");
     return { success: true };
   }
+  // Só o dono do perfil ou do lead (ou o admin) edita as características.
+  const { data: profile } = await supabase
+    .from("lead_search_profiles").select("id,lead_id,created_by,workspace_id,regras").eq("id", profileId).maybeSingle();
+  if (!profile) return { error: "Perfil de busca não encontrado." };
+  if (!isAdminEmail(user.email) && profile.created_by !== user.id) {
+    const { lead } = await leadAccess(supabase, user, profile.lead_id as string);
+    if (!lead) return { error: "Esse cliente é de outro corretor. Você só pode mexer nos seus clientes." };
+  }
+  const workspaceId = profile.workspace_id as string;
   const { data, error } = await supabase
     .from("lead_search_profiles")
     .update({
