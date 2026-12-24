@@ -66,7 +66,7 @@ function hapticBall() { try { navigator.vibrate?.(8); } catch { /* sem haptic */
 /* useLayoutEffect no cliente (mede antes de pintar), useEffect no SSR. */
 const useIsoLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
-export function BottomNav({ view, userEmail, userPhoto, fallbackPhoto, accountId = "" }: { view: "leads" | "finalizados" | "dashboard" | "minha-ia" | "configuracoes"; userEmail: string; userPhoto?: string | null; fallbackPhoto?: string | null; accountId?: string }) {
+export function BottomNav({ view, userEmail, userPhoto, fallbackPhoto, accountId = "" }: { view: "leads" | "finalizados" | "dashboard" | "minha-ia" | "pendencias" | "configuracoes"; userEmail: string; userPhoto?: string | null; fallbackPhoto?: string | null; accountId?: string }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const profilePanelRef = useRef<HTMLDivElement>(null);
   const infoPanelRef = useRef<HTMLElement>(null);
@@ -324,6 +324,7 @@ export function BottomNav({ view, userEmail, userPhoto, fallbackPhoto, accountId
   const items = [
     { id: "leads", label: "Leads", icon: "◉", href: "/" },
     { id: "finalizados", label: "Finalizados", icon: "✓", href: "/?view=finalizados" },
+    { id: "pendencias", label: "Pendências", icon: "📌", href: "/?view=pendencias" },
     { id: "dashboard", label: "Dashboard", icon: "▥", href: "/?view=dashboard" },
     { id: "minha-ia", label: "Treino", icon: "✦", href: "/?view=minha-ia" },
   ] as const;
@@ -397,7 +398,7 @@ export function BottomNav({ view, userEmail, userPhoto, fallbackPhoto, accountId
             event.preventDefault(); window.location.assign("/?view=configuracoes");
           }
         }} className={view === "configuracoes" ? "nav nav-profile active" : "nav nav-profile"}
-          ref={(el) => { itemRefs.current[4] = el; }}
+          ref={(el) => { itemRefs.current[5] = el; }}
           aria-label="Perfil e configurações" aria-current={view === "configuracoes" ? "page" : undefined}>
           <ProfileAvatar photo={userPhoto} fallbackPhoto={fallbackPhoto} accountId={accountId} email={userEmail} className="user-mini" />
           <span className="nav-label">Perfil</span>

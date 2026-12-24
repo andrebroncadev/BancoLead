@@ -225,6 +225,24 @@ export async function getPending7d(phones: string[]): Promise<{ pending?: { tele
   }
 }
 
+/** Marca uma promessa do bot como cumprida (some da lista de pendências). */
+export async function markPromiseDone(profileId: string, texto: string): Promise<{ success?: boolean; error?: string }> {
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { data: profile } = await supabase.from("lead_search_profiles").select("regras").eq("id", profileId).single();
+    const regras = profile?.regras && typeof profile.regras === "object" ? profile.regras as Record<string, unknown> : {};
+    const promessas = Array.isArray(regras.promessas) ? regras.promessas as Record<string, unknown>[] : [];
+    const next = promessas.map((x) => x && x.texto === texto && x.feita !== true ? { ...x, feita: true } : x);
+    const { error } = await supabase.from("lead_search_profiles")
+      .update({ regras: { ...regras, promessas: next }, updated_at: new Date().toISOString() }).eq("id", profileId);
+    if (error) return { error: error.message };
+    revalidatePath("/");
+    return { success: true };
+  } catch {
+    return { error: "Não consegui marcar a promessa como feita." };
+  }
+}
+
 /** Ativa/pausa a IA no WhatsApp para este lead. Só quem o Andre ativar
  * aqui recebe resposta automática; conversa pessoal fica fora. */
 export async function setBotActive(phoneRaw: string, active: boolean): Promise<{ success?: boolean; active?: boolean; error?: string }> {

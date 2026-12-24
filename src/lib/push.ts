@@ -25,7 +25,7 @@ import { ADMIN_EMAIL, normalizeEmail } from "@/lib/equipe";
 
 export const PUSH_APP = "bancolead";
 
-export type PushEventType = "lead_novo" | "qualificado" | "mensagem" | "finalizado" | "teste";
+export type PushEventType = "lead_novo" | "qualificado" | "mensagem" | "finalizado" | "promessa" | "teste";
 
 export type PushPayload = {
   title: string;
@@ -47,6 +47,7 @@ const COOLDOWN_MS: Record<PushEventType, number> = {
   qualificado: 0,
   mensagem: 6 * 60 * 60 * 1000,
   finalizado: 0,
+  promessa: 0,
   teste: 0,
 };
 
@@ -149,6 +150,7 @@ const DEFAULT_TEXT: Record<Exclude<PushEventType, "teste">, (name: string) => { 
   lead_novo: (name) => ({ title: "Lead novo no BancoLead", body: `${name} acabou de ser cadastrado.` }),
   qualificado: (name) => ({ title: "⚑ Cliente qualificado", body: `${name} qualificou para um imóvel. Toque para abrir o lead.` }),
   mensagem: (name) => ({ title: "Mensagem nova no WhatsApp", body: `${name} mandou mensagem. Toque para abrir o lead.` }),
+  promessa: (name) => ({ title: "📌 Promessa pendente", body: `O bot prometeu algo para ${name}. Toque para ver o que buscar.` }),
   finalizado: (name) => ({ title: "Pedido finalizado", body: `O pedido de ${name} foi marcado como finalizado.` }),
 };
 

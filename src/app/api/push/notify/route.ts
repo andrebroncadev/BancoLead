@@ -18,7 +18,7 @@ export const runtime = "nodejs";
  * Sem ownerId/leadName, busca no lead (bancolead_leads) pelo leadId.
  */
 
-const TYPES: PushEventType[] = ["lead_novo", "qualificado", "mensagem", "finalizado"];
+const TYPES: PushEventType[] = ["lead_novo", "qualificado", "mensagem", "finalizado", "promessa"];
 
 function secretOk(request: Request): boolean {
   const expected = process.env.PUSH_NOTIFY_SECRET?.trim();

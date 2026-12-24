@@ -33,6 +33,7 @@ const AiTraining = dynamic(
 import { LeadForm } from "@/components/lead-form";
 import { DashboardComercial } from "@/components/dashboard-comercial";
 import { TenantWorkspace } from "@/components/tenant-workspace";
+import { Pendencias } from "@/components/pendencias";
 import { BottomNav } from "@/components/bottom-nav";
 import { AppearanceSettings } from "@/components/appearance-settings";
 import { OfflineShell } from "@/components/offline-shell";
@@ -95,6 +96,17 @@ function parseAviso(regras: unknown): AvisoQualificado | undefined {
   const texto = asString(a.texto);
   if (!texto) return undefined;
   return { texto, imovel: asString(a.imovel), em: asString(a.em) };
+}
+
+
+/** Promessas que o bot fez ao lead e o corretor precisa cumprir (regras.promessas). */
+function parsePromessas(regras: unknown): { texto: string; em: string | null }[] | undefined {
+  if (!regras || typeof regras !== "object") return undefined;
+  const raw = (regras as Record<string, unknown>).promessas;
+  if (!Array.isArray(raw)) return undefined;
+  const list = raw.filter((x): x is Record<string, unknown> => !!x && typeof x === "object" && x.feita !== true)
+    .map((x) => ({ texto: asString(x.texto) || "", em: asString(x.em) })).filter((x) => x.texto);
+  return list.length ? list : undefined;
 }
 
 /** Vínculo com a pessoa de Acessos do BancoImob (regras.acesso_vinculo). */
@@ -223,7 +235,7 @@ async function fetchAllRows<T>(
 
 export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ view?: string; sso?: string; lead?: string }> }) {
   const requestedView = (await searchParams).view;
-  const view = requestedView === "configuracoes" ? "configuracoes" : requestedView === "finalizados" ? "finalizados" : requestedView === "minha-ia" ? "minha-ia" : requestedView === "dashboard" ? "dashboard" : "leads";
+  const view = requestedView === "configuracoes" ? "configuracoes" : requestedView === "finalizados" ? "finalizados" : requestedView === "minha-ia" ? "minha-ia" : requestedView === "dashboard" ? "dashboard" : requestedView === "pendencias" ? "pendencias" : "leads";
   const supabase = await createSupabaseServerClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) { const sso = (await searchParams).sso; redirect(sso ? "/login?sso=" + encodeURIComponent(sso) : "/login"); }
@@ -316,6 +328,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       amenities: profile?.comodidades || {}, preferences: profile?.observacoes ?? null,
       whatsapp,
       aviso: parseAviso(profile?.regras),
+      promessas: parsePromessas(profile?.regras),
       acessoVinculo: parseAcessoVinculo(profile?.regras),
       updatedAt: profile?.updated_at ?? null,
       lastMessageSentAt: lead.ultima_mensagem_enviada_em ?? null,
@@ -378,10 +391,12 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             <Link className="logo" href="/"><span className="logo-mark" aria-hidden="true">≈</span><span><b>BancoLead</b><small>LOCAÇÃO DE TEMPORADA</small></span></Link>
             
           </div>
-          <div className="heading"><div><small className="kicker">{view === "minha-ia" ? "TREINO" : view === "dashboard" ? "ATIVIDADE COMERCIAL" : "CONSULTA"}</small><h1>{view === "finalizados" ? "Pedidos finalizados" : view === "minha-ia" ? "Treino" : view === "dashboard" ? "Dashboard" : "Leads"}</h1><p className="workspace-description">{view === "dashboard" ? "Acompanhe a atividade comercial." : view === "minha-ia" ? "Configure o treinamento do atendimento." : view === "finalizados" ? "Consulte os pedidos concluídos." : "Acompanhe pedidos e recomendações de imóveis."}</p></div></div>
+          <div className="heading"><div><small className="kicker">{view === "minha-ia" ? "TREINO" : view === "dashboard" ? "ATIVIDADE COMERCIAL" : "CONSULTA"}</small><h1>{view === "finalizados" ? "Pedidos finalizados" : view === "minha-ia" ? "Treino" : view === "dashboard" ? "Dashboard" : view === "pendencias" ? "Pendências" : "Leads"}</h1><p className="workspace-description">{view === "dashboard" ? "Acompanhe a atividade comercial." : view === "pendencias" ? "O que o bot prometeu e você precisa buscar. Fica aqui até você marcar que fez ou descartar." : view === "minha-ia" ? "Configure o treinamento do atendimento." : view === "finalizados" ? "Consulte os pedidos concluídos." : "Acompanhe pedidos e recomendações de imóveis."}</p></div></div>
           <div className="view-enter" key={view}>
           {view === "minha-ia" ? (
             <section id="minha-ia"><AiTraining initial={parseIaTreino(user.user_metadata?.ia_treino)} accountLabel={user.email || "sua conta"} /></section>
+          ) : view === "pendencias" ? (
+            <section id="pendencias"><Pendencias items={tenants.flatMap(t => (t.promessas || []).map(pr => ({ leadId: t.id, leadName: t.name, profileId: t.profileId, texto: pr.texto, em: pr.em })))} /></section>
           ) : view === "dashboard" ? (
             <section id="dashboard"><DashboardComercial records={tenants.map(t => ({ id: t.id, createdAt: t.createdAt, finalizedAt: t.finalizedAt, finished: t.finished, reason: t.finishReason }))} /></section>
           ) : (

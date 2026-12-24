@@ -7,7 +7,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { haptic } from "@/components/elastic";
-import { getBotActive, getBotStatesVerified, markLastMessageSent, getWahaTunnelUrl, saveWahaTunnelUrl, getPending7d, sendBroadcast, setBotActive, setBotAll, setLeadFinished, updateLead, updateLeadCharacteristics } from "@/app/actions";
+import { getBotActive, getBotStatesVerified, markLastMessageSent, getWahaTunnelUrl, saveWahaTunnelUrl, getPending7d, markPromiseDone, sendBroadcast, setBotActive, setBotAll, setLeadFinished, updateLead, updateLeadCharacteristics } from "@/app/actions";
 import { BudgetInput, PeoplePicker } from "@/components/people-budget-inputs";
 import { anuncioUrl, budgetLabel, formatDateBR, formatPeriodBR, relativeActivity, stripAnnouncementLink, whatsappUrl } from "@/lib/consulta";
 import { OFFLINE_QUEUE_EVENT, enqueueOfflineOp, getOfflineSnapshot, listOfflineOps, saveOfflineSnapshot, type OfflineOp } from "@/lib/offline";
@@ -29,6 +29,7 @@ type Tenant = {
   suites: number | null; beachDistance: number | null; amenities: Record<string, boolean>;
   preferences: string | null; whatsapp?: WhatsappInfo; people?: { adultos: number; criancas: number };
   aviso?: { texto: string; imovel: string | null; em: string | null };
+  promessas?: { texto: string; em: string | null }[];
   acessoVinculo?: { acessos: number; imoveis: number };
   updatedAt: string | null;
   lastMessageSentAt?: string | null; lastMessageStatus?: "enviada" | "respondido" | null; finishReason?: string | null;
@@ -1345,7 +1346,8 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
             <button type="button" className="btn primary" disabled={tunnelBusy||!tunnelValue.trim()} onClick={()=>void saveTunnelScreen()}>{tunnelBusy?"Salvando…":"Salvar endereço"}</button>
           </div>
         </section>
-      </div>}      {visitNotice&&<div className="notice" role="status">👋 {visitNotice}</div>}
+      </div>}      {tenants.some(t=>t.promessas?.length)&&<div className="notice aviso-qualificado" role="status">📌 <strong>Promessas pendentes do bot:</strong>{tenants.filter(t=>t.promessas?.length).map(t=><div key={t.id}>{t.name}: {t.promessas!.map(pr=><span key={pr.texto}>{pr.texto} <button type="button" className="btn secondary" onClick={()=>{void markPromiseDone(t.profileId,pr.texto).then(()=>window.location.reload());}}>Feito</button> </span>)}</div>)}</div>}
+      {visitNotice&&<div className="notice" role="status">👋 {visitNotice}</div>}
       {error&&!detailOpen&&!formKind&&<div className="notice error" role="alert" key={error}>{error}</div>}
       {notice&&!detailOpen&&<div className="notice notice-ok" role="status" key={notice}><span className="notice-check" aria-hidden="true">✓</span>{notice}</div>}
       <div className="toolbar tenant-search">
@@ -1387,7 +1389,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
                 {sentLabel(tenant)?`✓ ${(markedStatus[tenant.id]||tenant.lastMessageStatus)==="respondido"?"respondido":sentLabel(tenant)}`:"✓ Marcar mensagem enviada"}
               </span>
               {tenant.ownerLabel&&<span className="owner-badge">Cliente {tenant.ownerLabel}</span>}{view==="finalizados"&&tenant.finishReason&&<span className="finish-reason-badge">{FINISH_REASON_LABEL[tenant.finishReason]||tenant.finishReason}</span>}
-              {tenant.aviso&&<span className="aviso-badge">⚑ Qualificado{tenant.aviso?.imovel?` · ${tenant.aviso.imovel}`:""}</span>}
+              {tenant.aviso&&<span className="aviso-badge">⚑ Qualificado{tenant.aviso?.imovel?` · ${tenant.aviso.imovel}`:""}</span>}{tenant.promessas?.length?<span className="aviso-badge">📌 {tenant.promessas.length} promessa{tenant.promessas.length===1?"":"s"}</span>:null}
             </span></span>
           </button>
           <span className={`tenant-bot-control${pulseId===tenant.id?" ux-pulse":""}`}>
