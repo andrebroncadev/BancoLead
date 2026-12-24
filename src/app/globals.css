@@ -1677,3 +1677,14 @@ html[data-theme="dark"][data-palette="navy"]{--theme-bg:#131b26;--theme-surface:
 html[data-theme="dark"][data-palette="navy-dark"]{--theme-bg:#222326;--theme-surface:#2b2e33;--theme-surface-2:#303d4c;--theme-surface-3:#3a4656;--theme-text:#f2f2f2;--theme-muted:#bfc7d0;--theme-line:#4a5563;--theme-navy:#33567f;--theme-navy-2:#3d6494;--theme-gold:#d2b46b}
 html[data-theme="dark"][data-palette="navy-dark"] body{background:#222326;color:#f2f2f2}
 html[data-theme="dark"][data-palette="navy-dark"] :is(input,select,textarea){background:#202c39!important;border-color:#bfc7d0!important;color:#f2f2f2!important}
+
+/* Enviar mensagem para todos: entrada discreta no fim da lista. */
+.broadcast-entry{display:flex;justify-content:center;padding:18px 0 8px}
+.broadcast-open-btn{background:none;border:1px solid var(--theme-line);color:var(--theme-muted);border-radius:999px;padding:10px 18px;min-height:44px;font-size:13px;cursor:pointer}
+.broadcast-modal{max-height:min(88dvh,760px);overflow-y:auto}
+.broadcast-modal textarea{width:100%;font-size:16px}
+.broadcast-finished{display:flex;align-items:center;gap:10px;min-height:48px;font-size:14px}
+.broadcast-finished input{width:22px;height:22px}
+.broadcast-list{display:flex;flex-direction:column}
+.broadcast-row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:52px;border-top:1px solid var(--theme-line)}
+.broadcast-name{font-size:15px}

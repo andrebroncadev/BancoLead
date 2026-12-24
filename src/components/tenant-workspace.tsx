@@ -7,7 +7,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { haptic } from "@/components/elastic";
-import { getBotActive, getBotStatesVerified, markLastMessageSent, getWahaTunnelUrl, saveWahaTunnelUrl, setBotActive, setBotAll, setLeadFinished, updateLead, updateLeadCharacteristics } from "@/app/actions";
+import { getBotActive, getBotStatesVerified, markLastMessageSent, getWahaTunnelUrl, saveWahaTunnelUrl, sendBroadcast, setBotActive, setBotAll, setLeadFinished, updateLead, updateLeadCharacteristics } from "@/app/actions";
 import { BudgetInput, PeoplePicker } from "@/components/people-budget-inputs";
 import { anuncioUrl, budgetLabel, formatDateBR, formatPeriodBR, relativeActivity, stripAnnouncementLink, whatsappUrl } from "@/lib/consulta";
 import { OFFLINE_QUEUE_EVENT, enqueueOfflineOp, getOfflineSnapshot, listOfflineOps, saveOfflineSnapshot, type OfflineOp } from "@/lib/offline";
@@ -626,6 +626,26 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
   const [tunnelBusy,setTunnelBusy]=useState(false);
   const [tunnelError,setTunnelError]=useState("");
   const tunnelResolveRef=useRef<((ok:boolean)=>void)|null>(null);
+  const [broadcastOpen,setBroadcastOpen]=useState(false);
+  const [broadcastMsg,setBroadcastMsg]=useState("Oi, {nome}! Tudo bem? Passando pra saber se você ainda está procurando casa pra temporada — tenho opções novas aqui em Juquehy e consigo te mandar as que combinam com o que você procura. Quer que eu te mostre?");
+  const [broadcastFinished,setBroadcastFinished]=useState(false);
+  const [broadcastOff,setBroadcastOff]=useState<Set<string>>(new Set());
+  const [broadcastBusy,setBroadcastBusy]=useState(false);
+  const [broadcastError,setBroadcastError]=useState("");
+  const broadcastList=tenants.filter(t=>validBotPhone(tenantPhone(t))&&(broadcastFinished||!t.finished));
+  const broadcastOn=broadcastList.filter(t=>!broadcastOff.has(t.id));
+  async function sendBroadcastNow(){
+    if(broadcastBusy||!broadcastMsg.trim()||!broadcastOn.length) return;
+    if(!window.confirm("Enviar esta mensagem para "+broadcastOn.length+" lead(s) no WhatsApp?")) return;
+    setBroadcastBusy(true);setBroadcastError("");
+    try{
+      const r=await sendBroadcast(broadcastMsg.trim(),broadcastOn.map(t=>({telefone:tenantPhone(t),nome:t.name})));
+      if(r.error){setBroadcastError(r.error);return;}
+      setNotice("Mensagem enviada para "+(r.sent??0)+" lead(s)"+((r.failed??0)>0?"; "+r.failed+" falharam.":"."));
+      setBroadcastOpen(false);
+    }catch{ setBroadcastError("Não consegui enviar agora. Confira o túnel WAHA e tente de novo."); }
+    finally{ setBroadcastBusy(false); }
+  }
   const [botBusyId,setBotBusyId]=useState("");
   const [historyLoading,setHistoryLoading]=useState(false);
   const [matchBusy,setMatchBusy]=useState(false);
@@ -1244,6 +1264,30 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
       <div className="section-title"><div><h2>{view==="finalizados"?"Pedidos finalizados":"Leads"}</h2></div>{isAdmin&&view!=="finalizados"&&<span className={`bot-global-control${pulseId==="global"?" ux-pulse":""}`}><button type="button" className="tunnel-open-btn" onClick={()=>{void openTunnelScreen();}}>Túnel WAHA</button><span className="bot-global-label">{botGlobalBusy?"Salvando…":"Bot (todas)"}</span><BotSwitch large on={botAllOn} busy={botGlobalBusy} disabled={!botStatesLoaded||!botEligible.length} label={botAllOn?"Desligar o bot de todos os leads":"Ligar o bot para todos os leads"} onToggle={toggleBotGlobal}/></span>}</div>
       {view!=="finalizados"&&botStatesLoaded&&botOnCount>0&&<p className="bot-global-state">{botAllOn?`● Bot ligado para todos os leads elegíveis (${botEligible.length})`:`● Bot ligado em ${botOnCount} de ${botEligible.length} conversas`}</p>}
 
+      {isAdmin&&<div className="broadcast-entry"><button type="button" className="broadcast-open-btn" onClick={()=>{setBroadcastError("");setBroadcastOpen(true);}}>Enviar mensagem para todos</button></div>}
+      {broadcastOpen&&<div className="info-backdrop" role="presentation" onClick={()=>{if(!broadcastBusy)setBroadcastOpen(false);}}>
+        <section className="info-modal broadcast-modal" role="dialog" aria-modal="true" aria-label="Enviar mensagem para todos" onClick={e=>e.stopPropagation()}>
+          <div className="info-head"><div><small className="kicker">WHATSAPP · TODOS</small><h2>Enviar mensagem para todos</h2></div>
+          <button type="button" className="info-close" aria-label="Fechar" disabled={broadcastBusy} onClick={()=>setBroadcastOpen(false)}>×</button></div>
+          <p className="info-text">Use {"{nome}"} onde quiser o primeiro nome de cada lead. Confira a lista e desligue quem não deve receber.</p>
+          <label className="tunnel-field"><span>Mensagem</span>
+            <textarea rows={5} value={broadcastMsg} onChange={e=>setBroadcastMsg(e.currentTarget.value)} /></label>
+          <label className="broadcast-finished"><input type="checkbox" checked={broadcastFinished} onChange={e=>setBroadcastFinished(e.currentTarget.checked)} /> Incluir pedidos finalizados</label>
+          <p className="info-text">{broadcastOn.length} de {broadcastList.length} lead(s) vão receber.</p>
+          <div className="broadcast-list">
+            {broadcastList.map(t=><div key={t.id} className="broadcast-row">
+              <span className="broadcast-name">{t.name}{t.finished?" · finalizado":""}</span>
+              <BotSwitch on={!broadcastOff.has(t.id)} label={"Receber mensagem: "+t.name} onToggle={()=>setBroadcastOff(prev=>{const next=new Set(prev); if(next.has(t.id))next.delete(t.id); else next.add(t.id); return next;})} />
+            </div>)}
+            {!broadcastList.length&&<p className="info-text">Nenhum lead com telefone válido nesta lista.</p>}
+          </div>
+          {broadcastError&&<p className="tunnel-error" role="alert">{broadcastError}</p>}
+          <div className="tunnel-actions">
+            <button type="button" className="btn secondary" disabled={broadcastBusy} onClick={()=>setBroadcastOpen(false)}>Cancelar</button>
+            <button type="button" className="btn primary" disabled={broadcastBusy||!broadcastMsg.trim()||!broadcastOn.length} onClick={()=>void sendBroadcastNow()}>{broadcastBusy?"Enviando…":"Enviar para "+broadcastOn.length}</button>
+          </div>
+        </section>
+      </div>}
       {tunnelOpen&&<div className="info-backdrop" role="presentation" onClick={()=>{if(!tunnelBusy)closeTunnelScreen(false);}}>
         <section className="info-modal tunnel-modal" role="dialog" aria-modal="true" aria-label="Endereço do túnel WAHA" onClick={e=>e.stopPropagation()}>
           <div className="info-head"><div><small className="kicker">WHATSAPP · WAHA</small><h2>Endereço do túnel</h2></div>

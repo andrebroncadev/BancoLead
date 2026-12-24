@@ -202,6 +202,18 @@ export async function saveWahaTunnelUrl(urlRaw: string): Promise<{ success?: boo
   }
 }
 
+/** Mensagem para vários leads (reativação/boas festas). Só admin; o
+ * envio sai pelo WAHA via BancoImob, um a um, com {nome} personalizado. */
+export async function sendBroadcast(message: string, recipients: { telefone: string; nome: string }[]): Promise<{ success?: boolean; sent?: number; failed?: number; results?: { nome: string; ok: boolean; error?: string }[]; error?: string }> {
+  try {
+    const { status, data } = await botControl("", { method: "POST", body: { action: "broadcast", message, recipients } });
+    if (status !== 200) return { error: typeof data.error === "string" ? data.error : "Não foi possível enviar a mensagem para todos." };
+    return { success: true, sent: typeof data.sent === "number" ? data.sent : 0, failed: typeof data.failed === "number" ? data.failed : 0, results: Array.isArray(data.results) ? data.results as { nome: string; ok: boolean; error?: string }[] : [] };
+  } catch {
+    return { error: "Não consegui falar com o BancoImob para enviar." };
+  }
+}
+
 /** Ativa/pausa a IA no WhatsApp para este lead. Só quem o Andre ativar
  * aqui recebe resposta automática; conversa pessoal fica fora. */
 export async function setBotActive(phoneRaw: string, active: boolean): Promise<{ success?: boolean; active?: boolean; error?: string }> {
