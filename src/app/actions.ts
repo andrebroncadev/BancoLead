@@ -214,6 +214,17 @@ export async function sendBroadcast(message: string, recipients: { telefone: str
   }
 }
 
+/** Pendentes dos últimos 7 dias no WAHA para os telefones informados. */
+export async function getPending7d(phones: string[]): Promise<{ pending?: { telefone: string; motivo: string; ultima_em: string; resumo: string }[]; error?: string }> {
+  try {
+    const { status, data } = await botControl("", { method: "POST", body: { action: "pending-7d", phones } });
+    if (status !== 200) return { error: typeof data.error === "string" ? data.error : "Não foi possível consultar os pendentes." };
+    return { pending: Array.isArray(data.pending) ? data.pending as { telefone: string; motivo: string; ultima_em: string; resumo: string }[] : [] };
+  } catch {
+    return { error: "Não consegui falar com o BancoImob para consultar os pendentes." };
+  }
+}
+
 /** Ativa/pausa a IA no WhatsApp para este lead. Só quem o Andre ativar
  * aqui recebe resposta automática; conversa pessoal fica fora. */
 export async function setBotActive(phoneRaw: string, active: boolean): Promise<{ success?: boolean; active?: boolean; error?: string }> {

@@ -7,7 +7,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { haptic } from "@/components/elastic";
-import { getBotActive, getBotStatesVerified, markLastMessageSent, getWahaTunnelUrl, saveWahaTunnelUrl, sendBroadcast, setBotActive, setBotAll, setLeadFinished, updateLead, updateLeadCharacteristics } from "@/app/actions";
+import { getBotActive, getBotStatesVerified, markLastMessageSent, getWahaTunnelUrl, saveWahaTunnelUrl, getPending7d, sendBroadcast, setBotActive, setBotAll, setLeadFinished, updateLead, updateLeadCharacteristics } from "@/app/actions";
 import { BudgetInput, PeoplePicker } from "@/components/people-budget-inputs";
 import { anuncioUrl, budgetLabel, formatDateBR, formatPeriodBR, relativeActivity, stripAnnouncementLink, whatsappUrl } from "@/lib/consulta";
 import { OFFLINE_QUEUE_EVENT, enqueueOfflineOp, getOfflineSnapshot, listOfflineOps, saveOfflineSnapshot, type OfflineOp } from "@/lib/offline";
@@ -627,19 +627,44 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
   const [tunnelError,setTunnelError]=useState("");
   const tunnelResolveRef=useRef<((ok:boolean)=>void)|null>(null);
   const [broadcastOpen,setBroadcastOpen]=useState(false);
-  const [broadcastMsg,setBroadcastMsg]=useState("Oi, {nome}! Tudo bem? Como anda sua busca? Dei uma olhada aqui e separei umas opções em Juquehy que combinam com o que você me passou — quer que eu te envie?");
+  const [broadcastMsg,setBroadcastMsg]=useState("");
   const [broadcastFinished,setBroadcastFinished]=useState(false);
   const [broadcastOff,setBroadcastOff]=useState<Set<string>>(new Set());
   const [broadcastBusy,setBroadcastBusy]=useState(false);
   const [broadcastError,setBroadcastError]=useState("");
   const [broadcastConfirm,setBroadcastConfirm]=useState(false);
-  const broadcastList=tenants.filter(t=>validBotPhone(tenantPhone(t))&&(broadcastFinished||!t.finished));
+  const broadcastList=tenants.filter(t=>validBotPhone(tenantPhone(t))&&(broadcastFinished||!t.finished))
+    .sort((a,b)=> broadcastFinished
+      ? (Number(a.finished)-Number(b.finished)) || a.name.localeCompare(b.name,"pt-BR")
+      : 0);
+  const [broadcastPending,setBroadcastPending]=useState<Record<string,{motivo:string;resumo:string}>>({});
+  const [broadcastPendingBusy,setBroadcastPendingBusy]=useState(false);
+  async function loadPending7d(){
+    if(broadcastPendingBusy) return;
+    setBroadcastPendingBusy(true);setBroadcastError("");
+    try{
+      const r=await getPending7d(broadcastList.map(t=>tenantPhone(t)));
+      if(r.error){setBroadcastError(r.error);return;}
+      const map:Record<string,{motivo:string;resumo:string}>={};
+      const phones=new Set<string>();
+      (r.pending||[]).forEach(x=>{ map[x.telefone]={motivo:x.motivo,resumo:x.resumo}; phones.add(x.telefone.replace(/\D/g,"")); });
+      setBroadcastPending(map);
+      // Seleciona só os pendentes; o resto desliga (dá pra religar no toggle).
+      setBroadcastOff(new Set(broadcastList.filter(t=>{
+        const d=tenantPhone(t).replace(/\D/g,"");
+        const canon=d.length<=11?"55"+d:d;
+        return !phones.has(canon);
+      }).map(t=>t.id)));
+      setNotice((r.pending||[]).length+" lead(s) pendente(s) nos últimos 7 dias selecionado(s).");
+    }catch{ setBroadcastError("Não consegui consultar os pendentes agora."); }
+    finally{ setBroadcastPendingBusy(false); }
+  }
   const broadcastOn=broadcastList.filter(t=>!broadcastOff.has(t.id));
   async function sendBroadcastNow(){
-    if(broadcastBusy||!broadcastMsg.trim()||!broadcastOn.length) return;
+    if(broadcastBusy||!broadcastOn.length) return;
     setBroadcastBusy(true);setBroadcastError("");
     try{
-      const r=await sendBroadcast(broadcastMsg.trim(),broadcastOn.map(t=>({telefone:tenantPhone(t),nome:t.name,contexto:[
+      const r=await sendBroadcast(broadcastMsg.trim()||"Retomar a conversa de onde parou, perguntar como anda a busca e oferecer enviar as opções que combinam com o perfil dele.",broadcastOn.map(t=>({telefone:tenantPhone(t),nome:t.name,contexto:[
         t.checkin&&t.checkout?("período "+t.checkin+" a "+t.checkout):"",
         t.guests?("pessoas: "+t.guests):"",
         t.budget?("orçamento até R$ "+t.budget.toLocaleString("pt-BR")):"",
@@ -648,6 +673,9 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
         "qualificação: "+t.qualifiedFields+" campo(s) confirmado(s)",
         t.lastMessageSentAt?("última mensagem nossa em "+t.lastMessageSentAt):"ainda sem mensagem marcada",
         t.finished?"pedido finalizado":"pedido ativo",
+        broadcastPending[tenantPhone(t).replace(/\D/g,"").length<=11?"55"+tenantPhone(t).replace(/\D/g,""):tenantPhone(t).replace(/\D/g,"")]
+          ? ("pendência: "+broadcastPending[tenantPhone(t).replace(/\D/g,"").length<=11?"55"+tenantPhone(t).replace(/\D/g,""):tenantPhone(t).replace(/\D/g,"")].motivo+"; conversa recente: "+broadcastPending[tenantPhone(t).replace(/\D/g,"").length<=11?"55"+tenantPhone(t).replace(/\D/g,""):tenantPhone(t).replace(/\D/g,"")].resumo)
+          : "",
       ].filter(Boolean).join("; ")})));
       if(r.error){setBroadcastError(r.error);return;}
       setNotice("Mensagem enviada para "+(r.sent??0)+" lead(s)"+((r.failed??0)>0?"; "+r.failed+" falharam.":"."));
@@ -1278,14 +1306,15 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
         <section className="info-modal broadcast-modal" role="dialog" aria-modal="true" aria-label="Enviar mensagem para todos" onClick={e=>e.stopPropagation()}>
           <div className="info-head"><div><small className="kicker">WHATSAPP · TODOS</small><h2>Enviar mensagem para todos</h2></div>
           <button type="button" className="info-close" aria-label="Fechar" disabled={broadcastBusy} onClick={()=>setBroadcastOpen(false)}>×</button></div>
-          <p className="info-text">Use {"{nome}"} onde quiser o primeiro nome de cada lead. Confira a lista e desligue quem não deve receber.</p>
-          <label className="tunnel-field"><span>Mensagem</span>
-            <textarea rows={5} value={broadcastMsg} onChange={e=>setBroadcastMsg(e.currentTarget.value)} /></label>
-          <label className="broadcast-finished"><input type="checkbox" checked={broadcastFinished} onChange={e=>setBroadcastFinished(e.currentTarget.checked)} /> Incluir pedidos finalizados</label>
+          <p className="info-text">A caixa abaixo é a instrução para a IA: ela escreve a mensagem de cada lead pelo contexto dele. Confira a lista e desligue quem não deve receber.</p>
+          <label className="tunnel-field"><span>Instrução para a IA</span>
+            <textarea rows={4} value={broadcastMsg} placeholder="Ex.: retomar a conversa de onde parou, perguntar como anda a busca e oferecer enviar as opções que combinam com o perfil dele" onChange={e=>setBroadcastMsg(e.currentTarget.value)} /></label>
+          <label className="broadcast-finished"><input type="checkbox" checked={broadcastFinished} onChange={e=>setBroadcastFinished(e.currentTarget.checked)} /> Leads inativos</label>
+          <button type="button" className="btn secondary" disabled={broadcastPendingBusy||broadcastBusy} onClick={()=>void loadPending7d()}>{broadcastPendingBusy?"Consultando WAHA…":"Selecionar pendentes dos últimos 7 dias"}</button>
           <p className="info-text">{broadcastOn.length} de {broadcastList.length} lead(s) vão receber.</p>
           <div className="broadcast-list">
             {broadcastList.map(t=><div key={t.id} className="broadcast-row">
-              <span className="broadcast-name">{t.name}{t.finished?" · finalizado":""}</span>
+              <span className="broadcast-name">{t.name}{t.finished?" · finalizado":""}{broadcastPending[tenantPhone(t).replace(/\D/g,"").length<=11?"55"+tenantPhone(t).replace(/\D/g,""):tenantPhone(t).replace(/\D/g,"")]?" · pendente":""}</span>
               <BotSwitch on={!broadcastOff.has(t.id)} label={"Receber mensagem: "+t.name} onToggle={()=>setBroadcastOff(prev=>{const next=new Set(prev); if(next.has(t.id))next.delete(t.id); else next.add(t.id); return next;})} />
             </div>)}
             {!broadcastList.length&&<p className="info-text">Nenhum lead com telefone válido nesta lista.</p>}
@@ -1295,7 +1324,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
             <button type="button" className="btn secondary" disabled={broadcastBusy} onClick={()=>setBroadcastOpen(false)}>Cancelar</button>
             {broadcastConfirm
               ? <button type="button" className="btn primary" disabled={broadcastBusy} onClick={()=>void sendBroadcastNow()}>{broadcastBusy?"Enviando…":"Confirmar envio para "+broadcastOn.length}</button>
-              : <button type="button" className="btn primary" disabled={!broadcastMsg.trim()||!broadcastOn.length} onClick={()=>setBroadcastConfirm(true)}>{"Enviar para "+broadcastOn.length}</button>}
+              : <button type="button" className="btn primary" disabled={!broadcastOn.length} onClick={()=>setBroadcastConfirm(true)}>{"Enviar para "+broadcastOn.length}</button>}
           </div>
         </section>
       </div>}
