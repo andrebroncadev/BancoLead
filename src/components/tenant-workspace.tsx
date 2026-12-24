@@ -627,7 +627,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
   const [tunnelError,setTunnelError]=useState("");
   const tunnelResolveRef=useRef<((ok:boolean)=>void)|null>(null);
   const [broadcastOpen,setBroadcastOpen]=useState(false);
-  const [broadcastMsg,setBroadcastMsg]=useState("Oi, {nome}! Tudo bem? Passando pra saber se você ainda está procurando casa pra temporada — tenho opções novas aqui em Juquehy e consigo te mandar as que combinam com o que você procura. Quer que eu te mostre?");
+  const [broadcastMsg,setBroadcastMsg]=useState("Oi, {nome}! Tudo bem? Como anda sua busca? Dei uma olhada aqui e separei umas opções em Juquehy que combinam com o que você me passou — quer que eu te envie?");
   const [broadcastFinished,setBroadcastFinished]=useState(false);
   const [broadcastOff,setBroadcastOff]=useState<Set<string>>(new Set());
   const [broadcastBusy,setBroadcastBusy]=useState(false);
