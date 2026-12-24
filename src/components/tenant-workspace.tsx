@@ -632,11 +632,11 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
   const [broadcastOff,setBroadcastOff]=useState<Set<string>>(new Set());
   const [broadcastBusy,setBroadcastBusy]=useState(false);
   const [broadcastError,setBroadcastError]=useState("");
+  const [broadcastConfirm,setBroadcastConfirm]=useState(false);
   const broadcastList=tenants.filter(t=>validBotPhone(tenantPhone(t))&&(broadcastFinished||!t.finished));
   const broadcastOn=broadcastList.filter(t=>!broadcastOff.has(t.id));
   async function sendBroadcastNow(){
     if(broadcastBusy||!broadcastMsg.trim()||!broadcastOn.length) return;
-    if(!window.confirm("Enviar esta mensagem para "+broadcastOn.length+" lead(s) no WhatsApp?")) return;
     setBroadcastBusy(true);setBroadcastError("");
     try{
       const r=await sendBroadcast(broadcastMsg.trim(),broadcastOn.map(t=>({telefone:tenantPhone(t),nome:t.name})));
@@ -1264,7 +1264,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
       <div className="section-title"><div><h2>{view==="finalizados"?"Pedidos finalizados":"Leads"}</h2></div>{isAdmin&&view!=="finalizados"&&<span className={`bot-global-control${pulseId==="global"?" ux-pulse":""}`}><button type="button" className="tunnel-open-btn" onClick={()=>{void openTunnelScreen();}}>Túnel WAHA</button><span className="bot-global-label">{botGlobalBusy?"Salvando…":"Bot (todas)"}</span><BotSwitch large on={botAllOn} busy={botGlobalBusy} disabled={!botStatesLoaded||!botEligible.length} label={botAllOn?"Desligar o bot de todos os leads":"Ligar o bot para todos os leads"} onToggle={toggleBotGlobal}/></span>}</div>
       {view!=="finalizados"&&botStatesLoaded&&botOnCount>0&&<p className="bot-global-state">{botAllOn?`● Bot ligado para todos os leads elegíveis (${botEligible.length})`:`● Bot ligado em ${botOnCount} de ${botEligible.length} conversas`}</p>}
 
-      {isAdmin&&<div className="broadcast-entry"><button type="button" className="broadcast-open-btn" onClick={()=>{setBroadcastError("");setBroadcastOpen(true);}}>Enviar mensagem para todos</button></div>}
+      {isAdmin&&<div className="broadcast-entry"><button type="button" className="broadcast-open-btn" onClick={()=>{setBroadcastError("");setBroadcastConfirm(false);setBroadcastOpen(true);}}>Enviar mensagem para todos</button></div>}
       {broadcastOpen&&<div className="info-backdrop" role="presentation" onClick={()=>{if(!broadcastBusy)setBroadcastOpen(false);}}>
         <section className="info-modal broadcast-modal" role="dialog" aria-modal="true" aria-label="Enviar mensagem para todos" onClick={e=>e.stopPropagation()}>
           <div className="info-head"><div><small className="kicker">WHATSAPP · TODOS</small><h2>Enviar mensagem para todos</h2></div>
@@ -1284,7 +1284,9 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
           {broadcastError&&<p className="tunnel-error" role="alert">{broadcastError}</p>}
           <div className="tunnel-actions">
             <button type="button" className="btn secondary" disabled={broadcastBusy} onClick={()=>setBroadcastOpen(false)}>Cancelar</button>
-            <button type="button" className="btn primary" disabled={broadcastBusy||!broadcastMsg.trim()||!broadcastOn.length} onClick={()=>void sendBroadcastNow()}>{broadcastBusy?"Enviando…":"Enviar para "+broadcastOn.length}</button>
+            {broadcastConfirm
+              ? <button type="button" className="btn primary" disabled={broadcastBusy} onClick={()=>void sendBroadcastNow()}>{broadcastBusy?"Enviando…":"Confirmar envio para "+broadcastOn.length}</button>
+              : <button type="button" className="btn primary" disabled={!broadcastMsg.trim()||!broadcastOn.length} onClick={()=>setBroadcastConfirm(true)}>{"Enviar para "+broadcastOn.length}</button>}
           </div>
         </section>
       </div>}
