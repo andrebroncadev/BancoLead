@@ -6,7 +6,7 @@ export type NavPosition = "auto" | "bottom" | "left" | "right";
 export const themeChoices: { id: ThemeChoice; label: string; description: string }[] = [
   { id: "system", label: "Do sistema", description: "Acompanha o dispositivo" },
   { id: "light", label: "Claro", description: "Superfícies claras" },
-  { id: "dark", label: "Escuro", description: "Cinza profundo" },
+  { id: "dark", label: "Ultra Dark", description: "Preto profundo, igual ao BancoImob" },
   { id: "navy", label: "Azul escuro", description: "Azul-marinho e contraste suave" },
 ];
 export const navChoices: { id: NavPosition; label: string }[] = [
@@ -31,7 +31,7 @@ export function applyAppearance() {
   root.dataset.palette = theme === "navy" ? "navy" : "default";
   root.dataset.navPosition = nav;
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute("content", theme === "navy" ? "#101c30" : dark ? "#131b26" : "#f7f5ef");
+  if (meta) meta.setAttribute("content", theme === "navy" ? "#101c30" : dark ? "#080808" : "#f7f5ef");
 }
 export function setAppearance(choice: { theme?: ThemeChoice; nav?: NavPosition }) {
   try {
