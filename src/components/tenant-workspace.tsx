@@ -7,7 +7,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { haptic } from "@/components/elastic";
-import { getBotActive, getBotStatesVerified, markLastMessageSent, saveWahaTunnelUrl, setBotActive, setBotAll, setLeadFinished, updateLead, updateLeadCharacteristics } from "@/app/actions";
+import { getBotActive, getBotStatesVerified, markLastMessageSent, getWahaTunnelUrl, saveWahaTunnelUrl, setBotActive, setBotAll, setLeadFinished, updateLead, updateLeadCharacteristics } from "@/app/actions";
 import { BudgetInput, PeoplePicker } from "@/components/people-budget-inputs";
 import { anuncioUrl, budgetLabel, formatDateBR, formatPeriodBR, relativeActivity, stripAnnouncementLink, whatsappUrl } from "@/lib/consulta";
 import { OFFLINE_QUEUE_EVENT, enqueueOfflineOp, getOfflineSnapshot, listOfflineOps, saveOfflineSnapshot, type OfflineOp } from "@/lib/offline";
@@ -621,6 +621,11 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
   const [botState,setBotState]=useState<Record<string,boolean>>({});
   const [botStatesLoaded,setBotStatesLoaded]=useState(false);
   const [botGlobalBusy,setBotGlobalBusy]=useState(false);
+  const [tunnelOpen,setTunnelOpen]=useState(false);
+  const [tunnelValue,setTunnelValue]=useState("");
+  const [tunnelBusy,setTunnelBusy]=useState(false);
+  const [tunnelError,setTunnelError]=useState("");
+  const tunnelResolveRef=useRef<((ok:boolean)=>void)|null>(null);
   const [botBusyId,setBotBusyId]=useState("");
   const [historyLoading,setHistoryLoading]=useState(false);
   const [matchBusy,setMatchBusy]=useState(false);
@@ -646,18 +651,32 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
   const botOnCount=botEligible.filter(t=>botState[t.id]).length;
   const botAllOn=botStatesLoaded&&botEligible.length>0&&botOnCount===botEligible.length;
 
-  async function confirmWahaTunnel(): Promise<boolean> {
-    const current = "https://metadata-damaged-leaves-taken.trycloudflare.com";
-    const value = window.prompt("Cole o endereço HTTPS atual do túnel Cloudflare (trycloudflare.com):", current);
-    if (value === null) return false;
-    const url = value.trim().replace(/\/+$/, "");
-    if (!/^https:\/\/[a-z0-9.-]+\.trycloudflare\.com$/i.test(url)) {
-      setError("Endereço inválido. Use a URL HTTPS completa terminada em .trycloudflare.com.");
-      return false;
+  function openTunnelScreen(): Promise<boolean> {
+    setTunnelError("");
+    setTunnelOpen(true);
+    getWahaTunnelUrl().then(r=>{ if(r.url) setTunnelValue(r.url); else if(r.error) setTunnelError(r.error); }).catch(()=>{});
+    return new Promise(resolve=>{ tunnelResolveRef.current=resolve; });
+  }
+  function closeTunnelScreen(ok:boolean){
+    setTunnelOpen(false);
+    tunnelResolveRef.current?.(ok);
+    tunnelResolveRef.current=null;
+  }
+  async function saveTunnelScreen(){
+    const url=tunnelValue.trim().replace(/\/+$/,"");
+    if(!/^https:\/\/[a-z0-9.-]+\.trycloudflare\.com$/i.test(url)){
+      setTunnelError("Endereço inválido. Cole a URL HTTPS completa terminada em .trycloudflare.com.");
+      return;
     }
-    const result = await saveWahaTunnelUrl(url);
-    if (result.error) { setError(result.error); return false; }
-    return true;
+    setTunnelBusy(true);setTunnelError("");
+    try{
+      const result=await saveWahaTunnelUrl(url);
+      if(result.error){setTunnelError(result.error);return;}
+      setTunnelValue(result.url||url);
+      setNotice("Endereço do túnel WAHA salvo: "+(result.url||url));
+      closeTunnelScreen(true);
+    }catch{ setTunnelError("Não consegui salvar agora. Confira a conexão e tente de novo."); }
+    finally{ setTunnelBusy(false); }
   }
 
   async function toggleBotGlobal(){
@@ -668,7 +687,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
     if(next) {
       if(!window.confirm("Ligar o bot para todos os leads elegíveis?")) return;
       setError("");
-      if(!(await confirmWahaTunnel())) return;
+      if(!(await openTunnelScreen())) return;
     }
     setBotGlobalBusy(true);setError("");setNotice("");
     try{
@@ -870,7 +889,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
     const next=!previous;
     if(next && isAdmin) {
       setError("");
-      if(!(await confirmWahaTunnel())) return;
+      if(!(await openTunnelScreen())) return;
     }
     const queueBot=async()=>{
       if(!accountId)throw new Error("sem conta");
@@ -1222,9 +1241,27 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
 
   return <div className="tenant-workspace">
     <section className={`tenant-list-panel${showAlpha?" has-alpha":""}`}>
-      <div className="section-title"><div><h2>{view==="finalizados"?"Pedidos finalizados":"Leads"}</h2></div>{isAdmin&&view!=="finalizados"&&<span className={`bot-global-control${pulseId==="global"?" ux-pulse":""}`}><span className="bot-global-label">{botGlobalBusy?"Salvando…":"Bot (todas)"}</span><BotSwitch large on={botAllOn} busy={botGlobalBusy} disabled={!botStatesLoaded||!botEligible.length} label={botAllOn?"Desligar o bot de todos os leads":"Ligar o bot para todos os leads"} onToggle={toggleBotGlobal}/></span>}</div>
+      <div className="section-title"><div><h2>{view==="finalizados"?"Pedidos finalizados":"Leads"}</h2></div>{isAdmin&&view!=="finalizados"&&<span className={`bot-global-control${pulseId==="global"?" ux-pulse":""}`}><button type="button" className="tunnel-open-btn" onClick={()=>{void openTunnelScreen();}}>Túnel WAHA</button><span className="bot-global-label">{botGlobalBusy?"Salvando…":"Bot (todas)"}</span><BotSwitch large on={botAllOn} busy={botGlobalBusy} disabled={!botStatesLoaded||!botEligible.length} label={botAllOn?"Desligar o bot de todos os leads":"Ligar o bot para todos os leads"} onToggle={toggleBotGlobal}/></span>}</div>
       {view!=="finalizados"&&botStatesLoaded&&botOnCount>0&&<p className="bot-global-state">{botAllOn?`● Bot ligado para todos os leads elegíveis (${botEligible.length})`:`● Bot ligado em ${botOnCount} de ${botEligible.length} conversas`}</p>}
-      {visitNotice&&<div className="notice" role="status">👋 {visitNotice}</div>}
+
+      {tunnelOpen&&<div className="info-backdrop" role="presentation" onClick={()=>{if(!tunnelBusy)closeTunnelScreen(false);}}>
+        <section className="info-modal tunnel-modal" role="dialog" aria-modal="true" aria-label="Endereço do túnel WAHA" onClick={e=>e.stopPropagation()}>
+          <div className="info-head"><div><small className="kicker">WHATSAPP · WAHA</small><h2>Endereço do túnel</h2></div>
+          <button type="button" className="info-close" aria-label="Fechar" disabled={tunnelBusy} onClick={()=>closeTunnelScreen(false)}>×</button></div>
+          <p className="info-text">Cole o endereço HTTPS atual do túnel Cloudflare do notebook onde o WAHA está rodando. Ele muda quando o túnel reinicia — salvando aqui, o bot passa a usar o endereço novo.</p>
+          <label className="tunnel-field"><span>Endereço do túnel</span>
+            <input type="url" inputMode="url" autoComplete="off" autoCapitalize="none" spellCheck={false}
+              placeholder="https://exemplo.trycloudflare.com" value={tunnelValue}
+              onChange={e=>setTunnelValue(e.currentTarget.value)}
+              onKeyDown={e=>{if(e.key==="Enter"&&!tunnelBusy)void saveTunnelScreen();}} />
+          </label>
+          {tunnelError&&<p className="tunnel-error" role="alert">{tunnelError}</p>}
+          <div className="tunnel-actions">
+            <button type="button" className="btn secondary" disabled={tunnelBusy} onClick={()=>closeTunnelScreen(false)}>Cancelar</button>
+            <button type="button" className="btn primary" disabled={tunnelBusy||!tunnelValue.trim()} onClick={()=>void saveTunnelScreen()}>{tunnelBusy?"Salvando…":"Salvar endereço"}</button>
+          </div>
+        </section>
+      </div>}      {visitNotice&&<div className="notice" role="status">👋 {visitNotice}</div>}
       {error&&!detailOpen&&!formKind&&<div className="notice error" role="alert" key={error}>{error}</div>}
       {notice&&!detailOpen&&<div className="notice notice-ok" role="status" key={notice}><span className="notice-check" aria-hidden="true">✓</span>{notice}</div>}
       <div className="toolbar tenant-search">

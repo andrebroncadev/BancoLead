@@ -176,6 +176,17 @@ export async function getBotStatesVerified(
 }
 
 
+/** Endereço atual do túnel WAHA salvo no BancoImob. */
+export async function getWahaTunnelUrl(): Promise<{ url?: string; error?: string }> {
+  try {
+    const { status, data } = await botControl("?action=waha-url");
+    if (status !== 200) return { error: typeof data.error === "string" ? data.error : "Não foi possível ler o endereço atual do túnel." };
+    return { url: typeof data.url === "string" ? data.url : "" };
+  } catch {
+    return { error: "Não consegui falar com o BancoImob para ler o túnel atual." };
+  }
+}
+
 /** Atualiza o endereço do túnel WAHA no BancoImob. Só o admin pode alterar. */
 export async function saveWahaTunnelUrl(urlRaw: string): Promise<{ success?: boolean; error?: string; url?: string }> {
   const url = String(urlRaw || "").trim().replace(/\/+$/, "");

@@ -1653,3 +1653,13 @@ html[data-theme="dark"] .sent-chip.fresh{background:#10331f;color:#7fd39a}
 .tenant-special-dates>span{padding:3px 7px;border-radius:6px;background:var(--theme-surface-2);border:1px solid var(--theme-line);font-size:10px;font-weight:800;line-height:1.2;color:var(--theme-text)}
 .wa-special-date-focus{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 14px}
 .wa-special-date-focus strong{display:block;width:100%;padding:12px 14px;border-radius:12px;border:1px solid var(--theme-gold);background:var(--theme-surface-2);color:var(--theme-text);font-size:clamp(22px,6vw,30px);font-weight:900;line-height:1.1;letter-spacing:-.03em}
+
+/* Tela do túnel WAHA (Andre 24/12) */
+.tunnel-open-btn{min-height:40px;padding:8px 14px;border-radius:999px;border:1px solid var(--theme-line);background:var(--theme-surface);color:var(--theme-text);font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.tunnel-modal{width:min(520px,100%)}
+.tunnel-field{display:grid;gap:7px;margin:14px 0 4px;font-size:13px;font-weight:700}
+.tunnel-field input{width:100%;min-height:52px;padding:12px 14px;border:1px solid var(--theme-line);border-radius:12px;background:var(--theme-surface);color:var(--theme-text);font:inherit;font-size:16px}
+.tunnel-error{margin:10px 0 0;color:#b3261e;font-size:13px;line-height:1.45}
+.tunnel-actions{display:flex;gap:10px;justify-content:flex-end;margin-top:18px}
+.tunnel-actions .btn{min-height:48px;padding:12px 18px}
+@media(max-width:600px){.tunnel-actions .btn{flex:1}}
