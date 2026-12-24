@@ -204,7 +204,7 @@ export async function saveWahaTunnelUrl(urlRaw: string): Promise<{ success?: boo
 
 /** Mensagem para vários leads (reativação/boas festas). Só admin; o
  * envio sai pelo WAHA via BancoImob, um a um, com {nome} personalizado. */
-export async function sendBroadcast(message: string, recipients: { telefone: string; nome: string }[]): Promise<{ success?: boolean; sent?: number; failed?: number; results?: { nome: string; ok: boolean; error?: string }[]; error?: string }> {
+export async function sendBroadcast(message: string, recipients: { telefone: string; nome: string; contexto?: string }[]): Promise<{ success?: boolean; sent?: number; failed?: number; results?: { nome: string; ok: boolean; error?: string }[]; error?: string }> {
   try {
     const { status, data } = await botControl("", { method: "POST", body: { action: "broadcast", message, recipients } });
     if (status !== 200) return { error: typeof data.error === "string" ? data.error : "Não foi possível enviar a mensagem para todos." };

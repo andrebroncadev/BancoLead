@@ -639,7 +639,16 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
     if(broadcastBusy||!broadcastMsg.trim()||!broadcastOn.length) return;
     setBroadcastBusy(true);setBroadcastError("");
     try{
-      const r=await sendBroadcast(broadcastMsg.trim(),broadcastOn.map(t=>({telefone:tenantPhone(t),nome:t.name})));
+      const r=await sendBroadcast(broadcastMsg.trim(),broadcastOn.map(t=>({telefone:tenantPhone(t),nome:t.name,contexto:[
+        t.checkin&&t.checkout?("período "+t.checkin+" a "+t.checkout):"",
+        t.guests?("pessoas: "+t.guests):"",
+        t.budget?("orçamento até R$ "+t.budget.toLocaleString("pt-BR")):"",
+        t.locations?.length?("localização: "+t.locations.join(", ")):"",
+        t.bedrooms?("dormitórios: "+t.bedrooms):"",
+        "qualificação: "+t.qualifiedFields+" campo(s) confirmado(s)",
+        t.lastMessageSentAt?("última mensagem nossa em "+t.lastMessageSentAt):"ainda sem mensagem marcada",
+        t.finished?"pedido finalizado":"pedido ativo",
+      ].filter(Boolean).join("; ")})));
       if(r.error){setBroadcastError(r.error);return;}
       setNotice("Mensagem enviada para "+(r.sent??0)+" lead(s)"+((r.failed??0)>0?"; "+r.failed+" falharam.":"."));
       setBroadcastOpen(false);
