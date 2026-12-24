@@ -396,7 +396,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           {view === "minha-ia" ? (
             <section id="minha-ia"><AiTraining initial={parseIaTreino(user.user_metadata?.ia_treino)} accountLabel={user.email || "sua conta"} /></section>
           ) : view === "pendencias" ? (
-            <section id="pendencias"><Pendencias items={tenants.flatMap(t => (t.promessas || []).map(pr => ({ leadId: t.id, leadName: t.name, profileId: t.profileId, texto: pr.texto, em: pr.em })))} /></section>
+            <section id="pendencias"><Pendencias phones={tenants.map(t => t.phone || "").filter(Boolean)} items={tenants.flatMap(t => (t.promessas || []).map(pr => ({ leadId: t.id, leadName: t.name, profileId: t.profileId, texto: pr.texto, em: pr.em })))} /></section>
           ) : view === "dashboard" ? (
             <section id="dashboard"><DashboardComercial records={tenants.map(t => ({ id: t.id, createdAt: t.createdAt, finalizedAt: t.finalizedAt, finished: t.finished, reason: t.finishReason }))} /></section>
           ) : (

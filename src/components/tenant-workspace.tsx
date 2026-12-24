@@ -628,6 +628,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
   const [tunnelError,setTunnelError]=useState("");
   const tunnelResolveRef=useRef<((ok:boolean)=>void)|null>(null);
   const [broadcastOpen,setBroadcastOpen]=useState(false);
+  const [topOpen,setTopOpen]=useState(false);
   const [broadcastMsg,setBroadcastMsg]=useState("");
   const [broadcastFinished,setBroadcastFinished]=useState(false);
   const [broadcastOff,setBroadcastOff]=useState<Set<string>>(new Set());
@@ -1346,14 +1347,17 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
             <button type="button" className="btn primary" disabled={tunnelBusy||!tunnelValue.trim()} onClick={()=>void saveTunnelScreen()}>{tunnelBusy?"Salvando…":"Salvar endereço"}</button>
           </div>
         </section>
-      </div>}      {tenants.some(t=>t.promessas?.length)&&<div className="notice aviso-qualificado" role="status">📌 <strong>Promessas pendentes do bot:</strong>{tenants.filter(t=>t.promessas?.length).map(t=><div key={t.id}>{t.name}: {t.promessas!.map(pr=><span key={pr.texto}>{pr.texto} <button type="button" className="btn secondary" onClick={()=>{void markPromiseDone(t.profileId,pr.texto).then(()=>window.location.reload());}}>Feito</button> </span>)}</div>)}</div>}
+      </div>}      {topOpen&&<>{tenants.some(t=>t.promessas?.length)&&<div className="notice aviso-qualificado" role="status">📌 <strong>Promessas pendentes do bot:</strong>{tenants.filter(t=>t.promessas?.length).map(t=><div key={t.id}>{t.name}: {t.promessas!.map(pr=><span key={pr.texto}>{pr.texto} <button type="button" className="btn secondary" onClick={()=>{void markPromiseDone(t.profileId,pr.texto).then(()=>window.location.reload());}}>Feito</button> </span>)}</div>)}</div>}
       {visitNotice&&<div className="notice" role="status">👋 {visitNotice}</div>}
       {error&&!detailOpen&&!formKind&&<div className="notice error" role="alert" key={error}>{error}</div>}
       {notice&&!detailOpen&&<div className="notice notice-ok" role="status" key={notice}><span className="notice-check" aria-hidden="true">✓</span>{notice}</div>}
+      </>}
       <div className="toolbar tenant-search">
         <input type="search" inputMode="search" enterKeyHint="search" autoComplete="off" aria-label="Buscar lead, telefone ou praia" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Buscar lead, telefone ou praia…"/>
         {query&&<button type="button" className="search-clear" aria-label="Limpar busca" onClick={()=>setQuery("")}>×</button>}
+        <button type="button" className="search-clear" aria-label={topOpen?"Recolher opções":"Expandir opções"} aria-expanded={topOpen} onClick={()=>setTopOpen(v=>!v)}>{topOpen?"∧":"∨"}</button>
       </div>
+      {topOpen&&<>
       <div className="special-date-filter"><label htmlFor="special-date-filter">Ocasião</label><select id="special-date-filter" value={specialDateFilter} onChange={e=>setSpecialDateFilter(e.target.value)}><option value="">Todas as datas</option>{["Réveillon","Natal","Páscoa","Carnaval","Sexta-feira Santa","Corpus Christi","Dia das Mães","Dia dos Pais","Dia dos Namorados","Tiradentes","Dia do Trabalho","Dia da Mulher","Dia do Consumidor","Dia de São Sebastião","Independência do Brasil","Dia das Crianças","Nossa Senhora Aparecida","Dia do Professor","Finados","Proclamação da República","Consciência Negra","Black Friday"].map(label=><option key={label} value={label}>{label}</option>)}</select></div>
 
       
@@ -1367,6 +1371,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
           <button key={key} type="button" className={`sort-chip${sortKey===key?" active":""}`} aria-pressed={sortKey===key}
             onClick={()=>chooseSort(key)}>{label}{sortKey===key?(sortDir===1?" ↑":" ↓"):""}</button>)}
       </div>
+      </>}
       <div className={`tenant-list ${mobileView==="grid"?"is-grid":"is-list"}`}>
         {visible.slice(0,renderCount).map(tenant=>{
           const wa=whatsappUrl(tenant.phone||tenant.whatsapp?.phone);

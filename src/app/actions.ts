@@ -243,6 +243,18 @@ export async function markPromiseDone(profileId: string, texto: string): Promise
   }
 }
 
+/** Varre o WhatsApp (7 dias) atrás de promessas já feitas e sobe pras Pendências. */
+export async function scanPromises(phones: string[]): Promise<{ found?: number; error?: string }> {
+  try {
+    const { status, data } = await botControl("", { method: "POST", body: { action: "scan-promises", phones } });
+    if (status !== 200) return { error: typeof data.error === "string" ? data.error : "Não foi possível varrer o WhatsApp." };
+    revalidatePath("/");
+    return { found: typeof data.found === "number" ? data.found : 0 };
+  } catch {
+    return { error: "Não consegui falar com o BancoImob para varrer o WhatsApp." };
+  }
+}
+
 /** Ativa/pausa a IA no WhatsApp para este lead. Só quem o Andre ativar
  * aqui recebe resposta automática; conversa pessoal fica fora. */
 export async function setBotActive(phoneRaw: string, active: boolean): Promise<{ success?: boolean; active?: boolean; error?: string }> {

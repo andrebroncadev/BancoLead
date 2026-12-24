@@ -1,10 +1,10 @@
 "use client";
 import { useState } from "react";
-import { markPromiseDone } from "@/app/actions";
+import { markPromiseDone, scanPromises } from "@/app/actions";
 
 type Item = { leadId: string; leadName: string; profileId: string; texto: string; em: string | null };
 
-export function Pendencias({ items }: { items: Item[] }) {
+export function Pendencias({ items, phones = [] }: { items: Item[]; phones?: string[] }) {
   const [list, setList] = useState(items);
   const [busy, setBusy] = useState("");
   async function resolve(item: Item) {
@@ -15,9 +15,16 @@ export function Pendencias({ items }: { items: Item[] }) {
     setBusy("");
     if (!r.error) setList((cur) => cur.filter((x) => !(x.profileId === item.profileId && x.texto === item.texto)));
   }
-  if (!list.length) return <div className="notice notice-ok" role="status">Nenhuma promessa pendente. Quando o bot prometer algo a um lead, aparece aqui.</div>;
+  const [scanning, setScanning] = useState(false);
+  const scanButton = (
+    <button type="button" className="btn secondary" disabled={scanning} onClick={() => { setScanning(true); void scanPromises(phones).then(() => window.location.reload()); }}>
+      {scanning ? "Varrendo WhatsApp…" : "Buscar promessas no WhatsApp (7 dias)"}
+    </button>
+  );
+  if (!list.length) return <div><div className="notice notice-ok" role="status">Nenhuma promessa pendente. Quando o bot prometer algo a um lead, aparece aqui.</div>{scanButton}</div>;
   return (
     <div>
+      <div style={{ marginBottom: 12 }}>{scanButton}</div>
       {list.map((item) => (
         <div key={item.profileId + item.texto} className="notice aviso-qualificado" role="status" style={{ display: "flex", gap: 12, alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" }}>
           <span>📌 <strong>{item.leadName}:</strong> {item.texto}
