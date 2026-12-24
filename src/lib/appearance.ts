@@ -1,13 +1,14 @@
 export const THEME_STORAGE = "bancolead-theme";
 export const NAV_STORAGE = "bancolead-nav-position";
 export const APPEARANCE_EVENT = "bancolead:appearance";
-export type ThemeChoice = "system" | "light" | "dark" | "navy";
+export type ThemeChoice = "system" | "light" | "dark" | "navy" | "navy-dark";
 export type NavPosition = "auto" | "bottom" | "left" | "right";
 export const themeChoices: { id: ThemeChoice; label: string; description: string }[] = [
   { id: "system", label: "Do sistema", description: "Acompanha o dispositivo" },
   { id: "light", label: "Claro", description: "Superfícies claras" },
   { id: "dark", label: "Ultra Dark", description: "Preto profundo, igual ao BancoImob" },
-  { id: "navy", label: "Azul escuro", description: "Azul-marinho e contraste suave" },
+  { id: "navy", label: "Azul claro", description: "O azul do BancoLead" },
+  { id: "navy-dark", label: "Azul escuro", description: "O azul do BancoImob" },
 ];
 export const navChoices: { id: NavPosition; label: string }[] = [
   { id: "auto", label: "Automática" }, { id: "bottom", label: "Embaixo" },
@@ -25,13 +26,13 @@ export function readAppearance(): { theme: ThemeChoice; nav: NavPosition } {
 }
 export function applyAppearance() {
   const { theme, nav } = readAppearance();
-  const dark = theme === "dark" || theme === "navy" || (theme === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
+  const dark = theme === "dark" || theme === "navy" || theme === "navy-dark" || (theme === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
   const root = document.documentElement;
   root.dataset.theme = dark ? "dark" : "light";
-  root.dataset.palette = theme === "navy" ? "navy" : "default";
+  root.dataset.palette = theme === "navy" ? "navy" : theme === "navy-dark" ? "navy-dark" : "default";
   root.dataset.navPosition = nav;
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute("content", theme === "navy" ? "#101c30" : dark ? "#080808" : "#f7f5ef");
+  if (meta) meta.setAttribute("content", theme === "navy" ? "#101c30" : theme === "navy-dark" ? "#222326" : dark ? "#080808" : "#f7f5ef");
 }
 export function setAppearance(choice: { theme?: ThemeChoice; nav?: NavPosition }) {
   try {

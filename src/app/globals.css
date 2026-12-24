@@ -1671,3 +1671,9 @@ html[data-theme="dark"][data-palette="default"]{--theme-bg:#080808;--theme-surfa
 html[data-theme="dark"][data-palette="default"] body{background:#080808;color:#f2ead9}
 html[data-theme="dark"][data-palette="default"] :is(input,select,textarea){background:#0d0d0d!important;border-color:#3d3d3d!important;color:#f2ead9!important}
 html[data-theme="dark"][data-palette="navy"]{--theme-bg:#131b26;--theme-surface:#1c2735;--theme-surface-2:#263447;--theme-surface-3:#33445c;--theme-text:#f4f1e8;--theme-muted:#a9b4c2;--theme-line:#3a4c66;--theme-navy:#2e5379;--theme-navy-2:#3a648c;--theme-gold:#d2b46b}
+
+/* Azul escuro (Andre 24/12): o azul do BancoImob, mais fechado que
+ * o Azul claro do BL — superfícies cinza-azuladas do BI. */
+html[data-theme="dark"][data-palette="navy-dark"]{--theme-bg:#222326;--theme-surface:#2b2e33;--theme-surface-2:#303d4c;--theme-surface-3:#3a4656;--theme-text:#f2f2f2;--theme-muted:#bfc7d0;--theme-line:#4a5563;--theme-navy:#33567f;--theme-navy-2:#3d6494;--theme-gold:#d2b46b}
+html[data-theme="dark"][data-palette="navy-dark"] body{background:#222326;color:#f2f2f2}
+html[data-theme="dark"][data-palette="navy-dark"] :is(input,select,textarea){background:#202c39!important;border-color:#bfc7d0!important;color:#f2f2f2!important}
