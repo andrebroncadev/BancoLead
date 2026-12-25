@@ -288,6 +288,35 @@ export async function sendBroadcast(message: string, recipients: { telefone: str
   }
 }
 
+export type BroadcastJobProgress = {
+  id: string; status: string; ocasiao: string;
+  total: number; enviados: number; pulados: number; falhas: number; pendentes: number;
+};
+
+/** Envio comemorativo em segundo plano pelo PC do Andre: a fila vive
+ * no servidor local dele (atrás do mesmo túnel), então fechar o app
+ * não para o envio. A lista só passa por aqui — não é salva no
+ * BancoLead, banco, cache nem log. */
+export async function startBroadcastJob(message: string, recipients: { telefone: string; nome: string; chatId: string }[], ocasiao: string): Promise<{ job?: BroadcastJobProgress; error?: string }> {
+  try {
+    const { status, data } = await botControl("", { method: "POST", timeoutMs: 30000, body: { action: "broadcast-job", message, recipients, personalizarOcasiao: true, ocasiao } });
+    if (status !== 200 || !data.job) return { error: typeof data.error === "string" ? data.error : "O servidor do seu PC não aceitou o envio." };
+    return { job: data.job as BroadcastJobProgress };
+  } catch {
+    return { error: "Não consegui falar com o BancoImob para iniciar o envio em segundo plano." };
+  }
+}
+
+export async function getBroadcastJobProgress(jobId: string): Promise<{ job?: BroadcastJobProgress; error?: string }> {
+  try {
+    const { status, data } = await botControl("?action=broadcast-job-progress&jobId=" + encodeURIComponent(jobId), { timeoutMs: 15000 });
+    if (status !== 200 || !data.job) return { error: typeof data.error === "string" ? data.error : "Não consegui consultar o progresso." };
+    return { job: data.job as BroadcastJobProgress };
+  } catch {
+    return { error: "Não consegui consultar o progresso agora." };
+  }
+}
+
 /** Pendentes dos últimos 7 dias no WAHA para os telefones informados. */
 export async function getPending7d(phones: string[]): Promise<{ pending?: { telefone: string; motivo: string; ultima_em: string; resumo: string }[]; error?: string }> {
   try {

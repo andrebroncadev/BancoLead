@@ -7,7 +7,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { haptic } from "@/components/elastic";
-import { getBotActive, getBotStatesVerified, markLastMessageSent, getWahaTunnelUrl, saveWahaTunnelUrl, getPending7d, markPromiseDone, sendBroadcast, getWhatsappChats, setBotActive, setBotAll, setLeadFinished, updateLead, updateLeadCharacteristics, type WhatsappChatsDiagnostics } from "@/app/actions";
+import { getBotActive, getBotStatesVerified, markLastMessageSent, getWahaTunnelUrl, saveWahaTunnelUrl, getPending7d, markPromiseDone, sendBroadcast, startBroadcastJob, getBroadcastJobProgress, getWhatsappChats, type BroadcastJobProgress, setBotActive, setBotAll, setLeadFinished, updateLead, updateLeadCharacteristics, type WhatsappChatsDiagnostics } from "@/app/actions";
 import { BudgetInput, PeoplePicker } from "@/components/people-budget-inputs";
 import { anuncioUrl, budgetLabel, formatDateBR, formatPeriodBR, relativeActivity, stripAnnouncementLink, whatsappUrl } from "@/lib/consulta";
 import { OFFLINE_QUEUE_EVENT, enqueueOfflineOp, getOfflineSnapshot, listOfflineOps, saveOfflineSnapshot, type OfflineOp } from "@/lib/offline";
@@ -720,7 +720,27 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
   const [snowOccasion,setSnowOccasion]=useState<BroadcastOccasion|null>(null);
   const [broadcastOccasionId,setBroadcastOccasionId]=useState("natal");
   const [broadcastProgress,setBroadcastProgress]=useState("");
+  /* Segundo plano pelo PC: id + contadores do trabalho no servidor
+   * local do Andre. Só isso fica na tela — a lista nunca é salva. */
+  const [broadcastJob,setBroadcastJob]=useState<BroadcastJobProgress|null>(null);
   useEffect(()=>{ setSnowOccasion(currentOccasion()); },[]);
+  useEffect(()=>{
+    if(!broadcastJob||broadcastJob.status==="concluido") return;
+    const timer=setInterval(async()=>{
+      const r=await getBroadcastJobProgress(broadcastJob.id).catch(()=>null);
+      if(r?.job) setBroadcastJob(r.job);
+    },5000);
+    return ()=>clearInterval(timer);
+  },[broadcastJob?.id,broadcastJob?.status]);
+  /* Com a tela de progresso aberta, segura a tela acesa (Wake Lock).
+   * Fechou o app, o envio segue no PC do mesmo jeito. */
+  useEffect(()=>{
+    if(!broadcastJob||broadcastJob.status==="concluido") return;
+    let lock:{release:()=>Promise<void>}|null=null;
+    const nav=navigator as Navigator&{wakeLock?:{request:(t:string)=>Promise<{release:()=>Promise<void>}>}};
+    nav.wakeLock?.request("screen").then(l=>{lock=l;}).catch(()=>{});
+    return ()=>{ lock?.release().catch(()=>{}); };
+  },[broadcastJob?.id,broadcastJob?.status]);
   function closeBroadcast(){
     if(broadcastBusy) return;
     setBroadcastOpen(false);setBroadcastWhatsapp(null);setBroadcastWhatsappDiag(null);setBroadcastConfirm(false);
@@ -869,6 +889,28 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
     setBroadcastWhatsapp(null);
     setBroadcastWhatsappDiag(null);
     setBroadcastConfirm(false);
+  }
+  /* Segundo plano pelo PC (pedido do Andre): a fila roda no servidor
+   * local dele, ao lado do WAHA. Disparou, pode fechar o app; o
+   * progresso aparece aqui enquanto a tela estiver aberta e o push
+   * avisa quando terminar. O envio pela tela continua como reserva. */
+  async function startBackgroundBroadcast(){
+    if(broadcastBusy||!broadcastWhatsappOn.length) return;
+    const message=broadcastMsg.trim();
+    if(!message){setBroadcastError("Escreva a mensagem base antes de enviar.");return;}
+    setBroadcastBusy(true);setBroadcastError("");
+    try{
+      // Pede permissão de notificação para o aviso de término (push).
+      if("Notification" in window&&Notification.permission==="default"){
+        await Notification.requestPermission().catch(()=>{});
+      }
+      const r=await startBroadcastJob(message,broadcastWhatsappOn.map(c=>({telefone:c.telefone,nome:c.nome,chatId:c.chatId})),broadcastOccasionId);
+      if(r.error||!r.job){setBroadcastError(r.error||"O servidor do seu PC não aceitou o envio.");return;}
+      setBroadcastJob(r.job);
+      setBroadcastConfirm(false);
+      setNotice("Envio em segundo plano iniciado no seu PC para "+r.job.total+" pessoa(s). Pode fechar o app: ele continua sozinho e avisa por notificação quando terminar.");
+    }catch{ setBroadcastError("Não consegui iniciar o envio em segundo plano agora."); }
+    finally{ setBroadcastBusy(false); }
   }
   async function sendBroadcastNow(){
     if(broadcastBusy||!broadcastTotalOn) return;
@@ -1560,10 +1602,19 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
             {!broadcastTotalList&&<p className="info-text">{broadcastWhatsapp?"Nenhuma conversa individual encontrada no seu WhatsApp.":"Nenhum lead com telefone válido nesta lista."}</p>}
           </div>
           {broadcastProgress&&<p className="info-text" role="status">{broadcastProgress}</p>}
+          {broadcastJob&&<div className="info-text" role="status">
+            <p>{broadcastJob.status==="concluido"
+              ? "Envio em segundo plano terminou: "+broadcastJob.enviados+" enviada(s), "+broadcastJob.pulados+" pulada(s) (deseducada/excluída), "+broadcastJob.falhas+" falha(s), de "+broadcastJob.total+"."
+              : "Enviando em segundo plano pelo seu PC: "+broadcastJob.enviados+" de "+broadcastJob.total+" enviada(s)"+(broadcastJob.pulados?", "+broadcastJob.pulados+" pulada(s)":"")+(broadcastJob.falhas?", "+broadcastJob.falhas+" falha(s)":"")+". Pode fechar o app — continua sozinho no PC e avisa por notificação quando terminar. Só deixe o notebook ligado e sem suspender."}</p>
+            {broadcastJob.status!=="concluido"&&<p>Para o aviso chegar com o app fechado, libere no Android: Configurações → Apps → BancoLead → Bateria → Sem restrições; e permita as notificações do app. Sobrepor outros apps não é necessário.</p>}
+          </div>}
           {broadcastError&&<p className="tunnel-error" role="alert">{broadcastError}</p>}
           <div className="tunnel-actions">
-            <button type="button" className="btn secondary" disabled={broadcastBusy} onClick={closeBroadcast}>Cancelar</button>
-            {broadcastConfirm
+            <button type="button" className="btn secondary" disabled={broadcastBusy} onClick={closeBroadcast}>{broadcastJob&&broadcastJob.status!=="concluido"?"Fechar (segue no PC)":"Cancelar"}</button>
+            {broadcastConfirm&&broadcastWhatsapp
+              ? <><button type="button" className="btn primary" disabled={broadcastBusy} onClick={()=>void startBackgroundBroadcast()}>{broadcastBusy?"Iniciando…":"Enviar em 2º plano pelo meu PC ("+broadcastTotalOn+")"}</button>
+                <button type="button" className="btn secondary" disabled={broadcastBusy} onClick={()=>void sendBroadcastNow()}>{broadcastBusy?(broadcastProgress||"Enviando…"):"Enviar por esta tela ("+broadcastTotalOn+")"}</button></>
+              : broadcastConfirm
               ? <button type="button" className="btn primary" disabled={broadcastBusy} onClick={()=>void sendBroadcastNow()}>{broadcastBusy?(broadcastProgress||"Enviando…"):"Confirmar envio para "+broadcastTotalOn}</button>
               : <button type="button" className="btn primary" disabled={!broadcastTotalOn||broadcastWhatsappBusy} onClick={()=>setBroadcastConfirm(true)}>{"Enviar para "+broadcastTotalOn}</button>}
           </div>
