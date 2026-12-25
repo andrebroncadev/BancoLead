@@ -7,7 +7,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { haptic } from "@/components/elastic";
-import { getBotActive, getBotStatesVerified, markLastMessageSent, getWahaTunnelUrl, saveWahaTunnelUrl, getPending7d, markPromiseDone, sendBroadcast, getWhatsappChats, setBotActive, setBotAll, setLeadFinished, updateLead, updateLeadCharacteristics } from "@/app/actions";
+import { getBotActive, getBotStatesVerified, markLastMessageSent, getWahaTunnelUrl, saveWahaTunnelUrl, getPending7d, markPromiseDone, sendBroadcast, getWhatsappChats, setBotActive, setBotAll, setLeadFinished, updateLead, updateLeadCharacteristics, type WhatsappChatsDiagnostics } from "@/app/actions";
 import { BudgetInput, PeoplePicker } from "@/components/people-budget-inputs";
 import { anuncioUrl, budgetLabel, formatDateBR, formatPeriodBR, relativeActivity, stripAnnouncementLink, whatsappUrl } from "@/lib/consulta";
 import { OFFLINE_QUEUE_EVENT, enqueueOfflineOp, getOfflineSnapshot, listOfflineOps, saveOfflineSnapshot, type OfflineOp } from "@/lib/offline";
@@ -640,9 +640,12 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
    * localStorage ou log (condição do Andre). null = lista de leads. */
   const [broadcastWhatsapp,setBroadcastWhatsapp]=useState<{nome:string;telefone:string}[]|null>(null);
   const [broadcastWhatsappBusy,setBroadcastWhatsappBusy]=useState(false);
+  /* Diagnóstico da carga (só contadores/fonte/sessão, sem nome nem
+   * telefone): explica na tela uma lista vazia. Também transitório. */
+  const [broadcastWhatsappDiag,setBroadcastWhatsappDiag]=useState<WhatsappChatsDiagnostics|null>(null);
   function closeBroadcast(){
     if(broadcastBusy) return;
-    setBroadcastOpen(false);setBroadcastWhatsapp(null);setBroadcastConfirm(false);
+    setBroadcastOpen(false);setBroadcastWhatsapp(null);setBroadcastWhatsappDiag(null);setBroadcastConfirm(false);
   }
   const broadcastList=tenants.filter(t=>validBotPhone(tenantPhone(t))&&(broadcastFinished||!t.finished))
     .sort((a,b)=> broadcastFinished
@@ -678,12 +681,36 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
       if(r.error){setBroadcastError(r.error);return;}
       const chats=r.chats||[];
       setBroadcastWhatsapp(chats);
+      setBroadcastWhatsappDiag(r.diagnostics||null);
       setBroadcastOff(new Set());
       setBroadcastConfirm(false);
       if(!broadcastMsg.trim()) setBroadcastMsg("Olá, {nome}! Passando pra te desejar um Feliz Natal, com muita saúde e paz pra você e sua família. Obrigado pela confiança. Um abraço, André");
       setNotice(chats.length+" conversa(s) individual(is) do seu WhatsApp carregada(s)"+((r.skippedGroups||r.skippedNoPhone)?" ("+(r.skippedGroups||0)+" grupo(s)/status/canal e "+(r.skippedNoPhone||0)+" sem telefone válido ficaram fora)":"")+". Confira a lista antes de enviar.");
     }catch{ setBroadcastError("Não consegui listar as conversas do WhatsApp agora. Confira o servidor e o túnel."); }
     finally{ setBroadcastWhatsappBusy(false); }
+  }
+  /* Resumo do diagnóstico da carga, sem nome/telefone: fonte usada,
+   * sessão/status e quantos ficaram fora e por quê. Com a lista
+   * vazia, mostra também cada fonte tentada. */
+  function whatsappDiagText(){
+    const d=broadcastWhatsappDiag;
+    if(!d) return "";
+    const fonteLabel=d.fonte==="chats"?"conversas":d.fonte==="chats/overview"?"resumo de conversas":d.fonte==="contacts/all"?"contatos":"nenhuma fonte";
+    const parts=[
+      "Fonte: "+fonteLabel,
+      "sessão "+(d.sessao||"?")+(d.statusSessao?" ("+d.statusSessao+")":"")+(d.sessaoTrocada?" — a configurada era "+d.sessaoConfigurada:""),
+      d.totalBruto+" lida(s) no total",
+    ];
+    if(d.gruposStatus) parts.push(d.gruposStatus+" grupo(s)/status/canal fora");
+    if(d.semTelefone) parts.push(d.semTelefone+" sem telefone BR válido fora");
+    if(d.bloqueados) parts.push(d.bloqueados+" bloqueado(s) fora");
+    if(d.proprio) parts.push("seu próprio número fora");
+    let text=parts.join(" · ")+".";
+    if(!broadcastWhatsapp?.length&&d.tentativas.length){
+      text+=" Tentativas: "+d.tentativas.map(t=>t.fonte+" na sessão "+t.sessao+": "+t.totalBruto+" lida(s), "+t.validos+" válida(s)"+(t.httpStatus&&t.httpStatus!==200?" (HTTP "+t.httpStatus+")":"")).join("; ")+".";
+      text+=" Confira no servidor se a sessão do WhatsApp está WORKING e com as conversas carregadas, e tente de novo.";
+    }
+    return text;
   }
   const broadcastOn=broadcastList.filter(t=>!broadcastOff.has(t.id));
   const broadcastWhatsappOn=(broadcastWhatsapp||[]).filter(c=>!broadcastOff.has("wa:"+c.telefone));
@@ -724,6 +751,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
     setNotice("Mensagem enviada para "+sent+" pessoa(s) do seu WhatsApp.");
     setBroadcastOpen(false);
     setBroadcastWhatsapp(null);
+    setBroadcastWhatsappDiag(null);
     setBroadcastConfirm(false);
   }
   async function sendBroadcastNow(){
@@ -1372,7 +1400,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
       <div className="section-title"><div><h2>{view==="finalizados"?"Pedidos finalizados":"Leads"}</h2></div>{isAdmin&&view!=="finalizados"&&<span className={`bot-global-control${pulseId==="global"?" ux-pulse":""}`}><button type="button" className="tunnel-open-btn" onClick={()=>{void openTunnelScreen();}}>Túnel WAHA</button><span className="bot-global-label">{botGlobalBusy?"Salvando…":"Bot (todas)"}</span><BotSwitch large on={botAllOn} busy={botGlobalBusy} disabled={!botStatesLoaded||!botEligible.length} label={botAllOn?"Desligar o bot de todos os leads":"Ligar o bot para todos os leads"} onToggle={toggleBotGlobal}/></span>}</div>
       {view!=="finalizados"&&botStatesLoaded&&botOnCount>0&&<p className="bot-global-state">{botAllOn?`● Bot ligado para todos os leads elegíveis (${botEligible.length})`:`● Bot ligado em ${botOnCount} de ${botEligible.length} conversas`}</p>}
 
-      {isAdmin&&<div className="broadcast-entry"><button type="button" className="broadcast-open-btn" onClick={()=>{setBroadcastError("");setBroadcastConfirm(false);setBroadcastWhatsapp(null);setBroadcastOpen(true);}}>Enviar mensagem para todos</button></div>}
+      {isAdmin&&<div className="broadcast-entry"><button type="button" className="broadcast-open-btn" onClick={()=>{setBroadcastError("");setBroadcastConfirm(false);setBroadcastWhatsapp(null);setBroadcastWhatsappDiag(null);setBroadcastOpen(true);}}>Enviar mensagem para todos</button></div>}
       {broadcastOpen&&<div className="info-backdrop" role="presentation" onClick={closeBroadcast}>
         <section className="info-modal broadcast-modal" role="dialog" aria-modal="true" aria-label="Enviar mensagem para todos" onClick={e=>e.stopPropagation()}>
           <div className="info-head"><div><small className="kicker">WHATSAPP · TODOS</small><h2>Enviar mensagem para todos</h2></div>
@@ -1383,9 +1411,10 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
           {!broadcastWhatsapp&&<label className="broadcast-finished"><input type="checkbox" checked={broadcastFinished} onChange={e=>setBroadcastFinished(e.currentTarget.checked)} /> Leads inativos</label>}
           {!broadcastWhatsapp&&<button type="button" className="btn secondary" disabled={broadcastPendingBusy||broadcastBusy||broadcastWhatsappBusy} onClick={()=>void loadPending7d()}>{broadcastPendingBusy?"Consultando WAHA…":"Selecionar pendentes dos últimos 7 dias"}</button>}
           {broadcastWhatsapp
-            ? <button type="button" className="btn secondary" disabled={broadcastBusy} onClick={()=>{setBroadcastWhatsapp(null);setBroadcastOff(new Set());setBroadcastConfirm(false);}}>Voltar para a lista de leads</button>
+            ? <button type="button" className="btn secondary" disabled={broadcastBusy} onClick={()=>{setBroadcastWhatsapp(null);setBroadcastWhatsappDiag(null);setBroadcastOff(new Set());setBroadcastConfirm(false);}}>Voltar para a lista de leads</button>
             : <button type="button" className="btn secondary" disabled={broadcastWhatsappBusy||broadcastBusy||broadcastPendingBusy} onClick={()=>void loadWhatsappChats()}>{broadcastWhatsappBusy?"Carregando seu WhatsApp…":"Carregar todo meu WhatsApp"}</button>}
           <p className="info-text">{broadcastTotalOn} de {broadcastTotalList} {broadcastWhatsapp?"pessoa(s) do WhatsApp vão receber, em lotes de 25.":"lead(s) vão receber."}</p>
+          {broadcastWhatsapp&&broadcastWhatsappDiag&&<p className="info-text">{whatsappDiagText()}</p>}
           <div className="broadcast-list">
             {broadcastWhatsapp
               ? broadcastWhatsapp.map(c=><div key={"wa:"+c.telefone} className="broadcast-row">

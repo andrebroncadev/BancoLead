@@ -206,7 +206,16 @@ export async function saveWahaTunnelUrl(urlRaw: string): Promise<{ success?: boo
  * proprietários e leads), só admin, via WAHA/BancoImob. A lista é
  * transitória: só volta para a tela conferir e disparar — não vira
  * lead, não é salva em banco, cache nem log. */
-export async function getWhatsappChats(): Promise<{ chats?: { nome: string; telefone: string }[]; total?: number; skippedGroups?: number; skippedNoPhone?: number; error?: string }> {
+/** Diagnóstico seguro da listagem: só contadores, fonte e sessão —
+ * nenhum nome/telefone, para a tela explicar uma lista vazia. */
+export type WhatsappChatsDiagnostics = {
+  fonte: string; totalBruto: number; gruposStatus: number; semTelefone: number;
+  bloqueados: number; proprio: number; validos: number;
+  sessao: string; statusSessao: string; sessaoConfigurada: string; sessaoTrocada: boolean;
+  tentativas: { fonte: string; sessao: string; totalBruto: number; validos: number; gruposStatus: number; semTelefone: number; httpStatus: number }[];
+};
+
+export async function getWhatsappChats(): Promise<{ chats?: { nome: string; telefone: string }[]; total?: number; skippedGroups?: number; skippedNoPhone?: number; diagnostics?: WhatsappChatsDiagnostics; error?: string }> {
   try {
     const { status, data } = await botControl("?action=whatsapp-chats");
     if (status !== 200) return { error: typeof data.error === "string" ? data.error : "Não foi possível listar as conversas do WhatsApp." };
@@ -215,7 +224,25 @@ export async function getWhatsappChats(): Promise<{ chats?: { nome: string; tele
           .map((c) => ({ nome: typeof c?.nome === "string" ? c.nome : "", telefone: typeof c?.telefone === "string" ? c.telefone : "" }))
           .filter((c) => c.telefone)
       : [];
-    return { chats, total: chats.length, skippedGroups: typeof data.skippedGroups === "number" ? data.skippedGroups : 0, skippedNoPhone: typeof data.skippedNoPhone === "number" ? data.skippedNoPhone : 0 };
+    const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+    const str = (v: unknown) => (typeof v === "string" ? v.slice(0, 60) : "");
+    const rawDiag = data.diagnostics && typeof data.diagnostics === "object" ? data.diagnostics as Record<string, unknown> : null;
+    const diagnostics: WhatsappChatsDiagnostics | undefined = rawDiag ? {
+      fonte: str(rawDiag.fonte), totalBruto: num(rawDiag.totalBruto),
+      gruposStatus: num(rawDiag.gruposStatus), semTelefone: num(rawDiag.semTelefone),
+      bloqueados: num(rawDiag.bloqueados), proprio: num(rawDiag.proprio),
+      validos: num(rawDiag.validos), sessao: str(rawDiag.sessao),
+      statusSessao: str(rawDiag.statusSessao), sessaoConfigurada: str(rawDiag.sessaoConfigurada),
+      sessaoTrocada: rawDiag.sessaoTrocada === true,
+      tentativas: Array.isArray(rawDiag.tentativas)
+        ? (rawDiag.tentativas as Record<string, unknown>[]).slice(0, 12).map((t) => ({
+            fonte: str(t?.fonte), sessao: str(t?.sessao), totalBruto: num(t?.totalBruto),
+            validos: num(t?.validos), gruposStatus: num(t?.gruposStatus),
+            semTelefone: num(t?.semTelefone), httpStatus: num(t?.httpStatus),
+          }))
+        : [],
+    } : undefined;
+    return { chats, total: chats.length, skippedGroups: num(data.skippedGroups), skippedNoPhone: num(data.skippedNoPhone), diagnostics };
   } catch {
     return { error: "Não consegui falar com o BancoImob para listar as conversas do WhatsApp." };
   }
