@@ -250,11 +250,13 @@ export async function getWhatsappChats(): Promise<{ chats?: { nome: string; tele
 
 /** Mensagem para vários leads (reativação/boas festas). Só admin; o
  * envio sai pelo WAHA via BancoImob, um a um, com {nome} personalizado.
- * Sem contexto, o texto vai literal (caminho "Todo meu WhatsApp") e
- * nenhum destinatário é gravado em banco/log. */
-export async function sendBroadcast(message: string, recipients: { telefone: string; nome: string; contexto?: string }[]): Promise<{ success?: boolean; sent?: number; failed?: number; results?: { nome: string; telefone?: string; ok: boolean; error?: string }[]; error?: string }> {
+ * Com personalizarNatal (só a tela "Todo meu WhatsApp" manda), o
+ * BancoImob escreve a mensagem de Natal de cada pessoa pelo contexto
+ * da conversa dela, sem gravar destinatário nem contexto em banco/log.
+ * Sem a flag e sem contexto, o texto vai literal. */
+export async function sendBroadcast(message: string, recipients: { telefone: string; nome: string; contexto?: string }[], options?: { personalizarNatal?: boolean }): Promise<{ success?: boolean; sent?: number; failed?: number; results?: { nome: string; telefone?: string; ok: boolean; error?: string }[]; error?: string }> {
   try {
-    const { status, data } = await botControl("", { method: "POST", body: { action: "broadcast", message, recipients } });
+    const { status, data } = await botControl("", { method: "POST", body: { action: "broadcast", message, recipients, ...(options?.personalizarNatal ? { personalizarNatal: true } : {}) } });
     if (status !== 200) return { error: typeof data.error === "string" ? data.error : "Não foi possível enviar a mensagem para todos." };
     return { success: true, sent: typeof data.sent === "number" ? data.sent : 0, failed: typeof data.failed === "number" ? data.failed : 0, results: Array.isArray(data.results) ? data.results as { nome: string; telefone?: string; ok: boolean; error?: string }[] : [] };
   } catch {

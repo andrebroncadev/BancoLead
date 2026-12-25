@@ -716,22 +716,24 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
   const broadcastWhatsappOn=(broadcastWhatsapp||[]).filter(c=>!broadcastOff.has("wa:"+c.telefone));
   const broadcastTotalList=broadcastWhatsapp?broadcastWhatsapp.length:broadcastList.length;
   const broadcastTotalOn=broadcastWhatsapp?broadcastWhatsappOn.length:broadcastOn.length;
-  /* Envio "Todo meu WhatsApp": texto literal (sem contexto/IA), em lotes
-   * de 25 (função do BancoImob tem teto de 60 e 60s). Quem já recebeu é
+  /* Envio "Todo meu WhatsApp": mensagem de Natal personalizada pelo
+   * contexto de cada conversa (o BancoImob lê as últimas mensagens e
+   * escreve a de cada pessoa; nada é salvo no BancoLead), em lotes de
+   * 8 (histórico + IA por pessoa, função com teto de 60s). Quem já recebeu é
    * desligado na lista na hora; se um lote falhar, para e reporta, sem
    * repetir lote já enviado. */
   async function sendWhatsappBroadcastNow(){
     const message=broadcastMsg.trim();
     if(!message){setBroadcastError("Escreva a mensagem que vai para todo o seu WhatsApp. Use {nome} para o primeiro nome de cada pessoa.");return;}
     const recipients=[...broadcastWhatsappOn];
-    const batchSize=25;
+    const batchSize=8;
     const totalBatches=Math.ceil(recipients.length/batchSize);
     let sent=0,failed=0,batchesDone=0;
     const sentIds=new Set<string>();
     for(let i=0;i<recipients.length;i+=batchSize){
       const batch=recipients.slice(i,i+batchSize);
       let r;
-      try{ r=await sendBroadcast(message,batch.map(c=>({telefone:c.telefone,nome:c.nome}))); }
+      try{ r=await sendBroadcast(message,batch.map(c=>({telefone:c.telefone,nome:c.nome})),{personalizarNatal:true}); }
       catch{ r={error:"Não consegui falar com o BancoImob para enviar."}; }
       if(r.error){
         setBroadcastOff(prev=>new Set([...prev,...sentIds]));
@@ -1405,15 +1407,15 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
         <section className="info-modal broadcast-modal" role="dialog" aria-modal="true" aria-label="Enviar mensagem para todos" onClick={e=>e.stopPropagation()}>
           <div className="info-head"><div><small className="kicker">WHATSAPP · TODOS</small><h2>Enviar mensagem para todos</h2></div>
           <button type="button" className="info-close" aria-label="Fechar" disabled={broadcastBusy} onClick={closeBroadcast}>×</button></div>
-          <p className="info-text">{broadcastWhatsapp?"Todo o seu WhatsApp: conversas individuais (pessoal, proprietários e leads), fora grupos e status. O texto abaixo vai literal para cada pessoa, com {nome} virando o primeiro nome. Confira a lista e desligue quem não deve receber.":"A caixa abaixo é a instrução para a IA: ela escreve a mensagem de cada lead pelo contexto dele. Confira a lista e desligue quem não deve receber."}</p>
-          <label className="tunnel-field"><span>{broadcastWhatsapp?"Mensagem (vai literal, {nome} = primeiro nome)":"Instrução para a IA"}</span>
+          <p className="info-text">{broadcastWhatsapp?"Todo o seu WhatsApp: conversas individuais (pessoal, proprietários e leads), fora grupos e status. Cada mensagem é personalizada pelo contexto da conversa da pessoa, a partir do texto base abaixo ({nome} = primeiro nome). Ninguém dessa lista é salvo no BancoLead. Confira a lista e desligue quem não deve receber.":"A caixa abaixo é a instrução para a IA: ela escreve a mensagem de cada lead pelo contexto dele. Confira a lista e desligue quem não deve receber."}</p>
+          <label className="tunnel-field"><span>{broadcastWhatsapp?"Mensagem base (personalizada por conversa, {nome} = primeiro nome)":"Instrução para a IA"}</span>
             <textarea rows={4} value={broadcastMsg} placeholder={broadcastWhatsapp?"Ex.: Olá, {nome}! Passando pra te desejar um Feliz Natal…":"Ex.: retomar a conversa de onde parou, perguntar como anda a busca e oferecer enviar as opções que combinam com o perfil dele"} onChange={e=>setBroadcastMsg(e.currentTarget.value)} /></label>
           {!broadcastWhatsapp&&<label className="broadcast-finished"><input type="checkbox" checked={broadcastFinished} onChange={e=>setBroadcastFinished(e.currentTarget.checked)} /> Leads inativos</label>}
           {!broadcastWhatsapp&&<button type="button" className="btn secondary" disabled={broadcastPendingBusy||broadcastBusy||broadcastWhatsappBusy} onClick={()=>void loadPending7d()}>{broadcastPendingBusy?"Consultando WAHA…":"Selecionar pendentes dos últimos 7 dias"}</button>}
           {broadcastWhatsapp
             ? <button type="button" className="btn secondary" disabled={broadcastBusy} onClick={()=>{setBroadcastWhatsapp(null);setBroadcastWhatsappDiag(null);setBroadcastOff(new Set());setBroadcastConfirm(false);}}>Voltar para a lista de leads</button>
             : <button type="button" className="btn secondary" disabled={broadcastWhatsappBusy||broadcastBusy||broadcastPendingBusy} onClick={()=>void loadWhatsappChats()}>{broadcastWhatsappBusy?"Carregando seu WhatsApp…":"Carregar todo meu WhatsApp"}</button>}
-          <p className="info-text">{broadcastTotalOn} de {broadcastTotalList} {broadcastWhatsapp?"pessoa(s) do WhatsApp vão receber, em lotes de 25.":"lead(s) vão receber."}</p>
+          <p className="info-text">{broadcastTotalOn} de {broadcastTotalList} {broadcastWhatsapp?"pessoa(s) do WhatsApp vão receber, em lotes de 8.":"lead(s) vão receber."}</p>
           {broadcastWhatsapp&&broadcastWhatsappDiag&&<p className="info-text">{whatsappDiagText()}</p>}
           <div className="broadcast-list">
             {broadcastWhatsapp
