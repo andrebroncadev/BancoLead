@@ -801,6 +801,8 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
     if(d.cus||d.lid) parts.push(d.cus+" com telefone · "+d.lid+" oculta(s) (@lid)");
     if(d.semTelefoneConhecido) parts.push(d.semTelefoneConhecido+" sem telefone conhecido (entram pelo ID da conversa)");
     if(d.semNomeFora) parts.push(d.semNomeFora+" sem nome fora");
+    if(d.excluidosNome) parts.push(d.excluidosNome+" excluído(s) por nome fora");
+    if(d.empresasFora) parts.push(d.empresasFora+" empresa(s) fora");
     if(d.idInvalido) parts.push(d.idInvalido+" ID(s) inválido(s) fora");
     if(d.duplicados) parts.push(d.duplicados+" duplicada(s) unida(s)");
     if(d.bloqueados) parts.push(d.bloqueados+" bloqueado(s) fora");
@@ -830,7 +832,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
     if(!message){setBroadcastError("Escreva a mensagem que vai para todo o seu WhatsApp. Use {nome} para o primeiro nome de cada pessoa.");return;}
     const recipients=[...broadcastWhatsappOn];
     const batches=chunkBroadcast(recipients,25,5);
-    let sent=0,failed=0,processed=0;
+    let sent=0,failed=0,skipped=0,processed=0;
     const sentIds=new Set<string>();
     setBroadcastProgress("Enviando… 0 de "+recipients.length);
     for(let b=0;b<batches.length;b++){
@@ -847,18 +849,22 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
         }
         sent+=r.sent??0;
         failed+=r.failed??0;
+        skipped+=r.skipped??0;
         processed+=batch.length;
-        (r.results||[]).forEach(res=>{ if(res.ok&&res.chatId) sentIds.add("wa:"+res.chatId); });
+        /* Quem recebeu e quem foi pulado (deseducada/excluída) fica
+         * desligado como resolvido, para não duplicar nem repetir. */
+        (r.results||[]).forEach(res=>{ if((res.ok||res.skipped)&&res.chatId) sentIds.add("wa:"+res.chatId); });
         setBroadcastOff(prev=>new Set([...prev,...sentIds]));
         setBroadcastProgress("Enviando… "+processed+" de "+recipients.length+" (lote "+(b+1)+" de "+batches.length+")");
       }
     }
     setBroadcastProgress("");
+    const skippedText=skipped>0?" "+skipped+" pulado(s) (deseducada/excluída) ficaram desligados.":"";
     if(failed>0){
-      setBroadcastError("Mensagem enviada para "+sent+" pessoa(s) do WhatsApp; "+failed+" falharam e continuam ligadas na lista. Quem já recebeu ficou desligado para não duplicar.");
+      setBroadcastError("Mensagem enviada para "+sent+" pessoa(s) do WhatsApp; "+failed+" falharam e continuam ligadas na lista. Quem já recebeu ficou desligado para não duplicar."+skippedText);
       return;
     }
-    setNotice("Mensagem enviada para "+sent+" pessoa(s) do seu WhatsApp.");
+    setNotice("Mensagem enviada para "+sent+" pessoa(s) do seu WhatsApp."+skippedText);
     setBroadcastOpen(false);
     setBroadcastWhatsapp(null);
     setBroadcastWhatsappDiag(null);
@@ -1515,7 +1521,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
         <section className="info-modal broadcast-modal" role="dialog" aria-modal="true" aria-label="Enviar mensagem para todos" onClick={e=>e.stopPropagation()}>
           <div className="info-head"><div><small className="kicker">WHATSAPP · TODOS</small><h2>Enviar mensagem para todos</h2></div>
           <button type="button" className="info-close" aria-label="Fechar" disabled={broadcastBusy} onClick={closeBroadcast}>×</button></div>
-          <p className="info-text">{broadcastWhatsapp?"Todo o seu WhatsApp: conversas individuais (pessoal, proprietários e leads), fora grupos, status e quem está sem nome. Cada mensagem é personalizada pelo contexto da conversa da pessoa, a partir do texto base abaixo ({nome} = primeiro nome). Ninguém dessa lista é salvo no BancoLead. Confira a lista e desligue quem não deve receber.":"A caixa abaixo é a instrução para a IA: ela escreve a mensagem de cada lead pelo contexto dele. Confira a lista e desligue quem não deve receber."}</p>
+          <p className="info-text">{broadcastWhatsapp?"Todo o seu WhatsApp: conversas individuais (pessoal, proprietários e leads), fora grupos, status, quem está sem nome, empresas e quem você excluiu. Cada mensagem é personalizada pelo contexto da conversa da pessoa, a partir do texto base abaixo ({nome} = primeiro nome). Ninguém dessa lista é salvo no BancoLead. Confira a lista e desligue quem não deve receber.":"A caixa abaixo é a instrução para a IA: ela escreve a mensagem de cada lead pelo contexto dele. Confira a lista e desligue quem não deve receber."}</p>
           <label className="tunnel-field"><span>{broadcastWhatsapp?"Mensagem base (personalizada por conversa, {nome} = primeiro nome)":"Instrução para a IA"}</span>
             <textarea rows={4} value={broadcastMsg} placeholder={broadcastWhatsapp?"Ex.: "+occasionById(broadcastOccasionId).baseText:"Ex.: retomar a conversa de onde parou, perguntar como anda a busca e oferecer enviar as opções que combinam com o perfil dele"} onChange={e=>setBroadcastMsg(e.currentTarget.value)} /></label>
           {!broadcastWhatsapp&&<label className="broadcast-finished"><input type="checkbox" checked={broadcastFinished} onChange={e=>setBroadcastFinished(e.currentTarget.checked)} /> Leads inativos</label>}

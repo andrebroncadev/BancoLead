@@ -214,6 +214,7 @@ export type WhatsappChatsDiagnostics = {
   bloqueados: number; proprio: number; validos: number;
   cus: number; lid: number; semTelefoneConhecido: number;
   idInvalido: number; duplicados: number; semNomeFora: number;
+  excluidosNome: number; empresasFora: number;
   sessao: string; statusSessao: string; sessaoConfigurada: string; sessaoTrocada: boolean;
   tentativas: { fonte: string; sessao: string; totalBruto: number; validos: number; gruposStatus: number; semTelefone: number; httpStatus: number; cus: number; lid: number; semTelefoneConhecido: number; idInvalido: number; duplicados: number }[];
 };
@@ -241,6 +242,7 @@ export async function getWhatsappChats(): Promise<{ chats?: { nome: string; tele
       semTelefoneConhecido: num(rawDiag.semTelefoneConhecido),
       idInvalido: num(rawDiag.idInvalido), duplicados: num(rawDiag.duplicados),
       semNomeFora: num(rawDiag.semNomeFora),
+      excluidosNome: num(rawDiag.excluidosNome), empresasFora: num(rawDiag.empresasFora),
       validos: num(rawDiag.validos), sessao: str(rawDiag.sessao),
       statusSessao: str(rawDiag.statusSessao), sessaoConfigurada: str(rawDiag.sessaoConfigurada),
       sessaoTrocada: rawDiag.sessaoTrocada === true,
@@ -268,7 +270,7 @@ export async function getWhatsappChats(): Promise<{ chats?: { nome: string; tele
  * cada pessoa pelo contexto da conversa dela, sem gravar
  * destinatário nem contexto em banco/log. Sem a flag e sem
  * contexto, o texto vai literal. */
-export async function sendBroadcast(message: string, recipients: { telefone: string; nome: string; contexto?: string; chatId?: string }[], options?: { personalizarOcasiao?: string }): Promise<{ success?: boolean; sent?: number; failed?: number; results?: { nome: string; telefone?: string; chatId?: string; ok: boolean; error?: string }[]; error?: string }> {
+export async function sendBroadcast(message: string, recipients: { telefone: string; nome: string; contexto?: string; chatId?: string }[], options?: { personalizarOcasiao?: string }): Promise<{ success?: boolean; sent?: number; failed?: number; skipped?: number; results?: { nome: string; telefone?: string; chatId?: string; ok: boolean; skipped?: boolean; error?: string }[]; error?: string }> {
   try {
     // O BancoImob tem orçamento duro de ~42s no broadcast de
     // ocasião; 50s aqui distingue "demorou demais" de erro dele,
@@ -276,7 +278,7 @@ export async function sendBroadcast(message: string, recipients: { telefone: str
     const { status, data } = await botControl("", { method: "POST", timeoutMs: 50000, body: { action: "broadcast", message, recipients, ...(options?.personalizarOcasiao ? { personalizarOcasiao: true, ocasiao: options.personalizarOcasiao } : {}) } });
     if (status === 504) return { error: "O BancoImob demorou demais para responder ao envio." };
     if (status !== 200) return { error: typeof data.error === "string" ? data.error : "O BancoImob respondeu com erro ao envio." };
-    return { success: true, sent: typeof data.sent === "number" ? data.sent : 0, failed: typeof data.failed === "number" ? data.failed : 0, results: Array.isArray(data.results) ? data.results as { nome: string; telefone?: string; chatId?: string; ok: boolean; error?: string }[] : [] };
+    return { success: true, sent: typeof data.sent === "number" ? data.sent : 0, failed: typeof data.failed === "number" ? data.failed : 0, skipped: typeof data.skipped === "number" ? data.skipped : 0, results: Array.isArray(data.results) ? data.results as { nome: string; telefone?: string; chatId?: string; ok: boolean; skipped?: boolean; error?: string }[] : [] };
   } catch (e) {
     const name = e && typeof e === "object" && "name" in e ? String((e as { name?: unknown }).name || "") : "";
     if (name === "TimeoutError" || name === "AbortError") {
