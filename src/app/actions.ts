@@ -212,7 +212,7 @@ export type WhatsappChatsDiagnostics = {
   fonte: string; totalBruto: number; gruposStatus: number; semTelefone: number;
   bloqueados: number; proprio: number; validos: number;
   cus: number; lid: number; semTelefoneConhecido: number;
-  idInvalido: number; duplicados: number;
+  idInvalido: number; duplicados: number; semNomeFora: number;
   sessao: string; statusSessao: string; sessaoConfigurada: string; sessaoTrocada: boolean;
   tentativas: { fonte: string; sessao: string; totalBruto: number; validos: number; gruposStatus: number; semTelefone: number; httpStatus: number; cus: number; lid: number; semTelefoneConhecido: number; idInvalido: number; duplicados: number }[];
 };
@@ -223,8 +223,11 @@ export async function getWhatsappChats(): Promise<{ chats?: { nome: string; tele
     if (status !== 200) return { error: typeof data.error === "string" ? data.error : "Não foi possível listar as conversas do WhatsApp." };
     const chats = Array.isArray(data.chats)
       ? (data.chats as Record<string, unknown>[])
-          .map((c) => ({ nome: typeof c?.nome === "string" ? c.nome : "", telefone: typeof c?.telefone === "string" ? c.telefone : "", chatId: typeof c?.chatId === "string" ? c.chatId : "" }))
-          .filter((c) => c.chatId)
+          .map((c) => ({ nome: typeof c?.nome === "string" ? c.nome.trim() : "", telefone: typeof c?.telefone === "string" ? c.telefone : "", chatId: typeof c?.chatId === "string" ? c.chatId : "" }))
+          // "Sem nome" sai: só entra quem tem nome próprio (com
+          // letra; vazio, só número ou só emoji/símbolo fica fora).
+          // O BancoImob já filtra; aqui é a segunda trava da tela.
+          .filter((c) => c.chatId && /\p{L}/u.test(c.nome))
       : [];
     const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
     const str = (v: unknown) => (typeof v === "string" ? v.slice(0, 60) : "");
@@ -236,6 +239,7 @@ export async function getWhatsappChats(): Promise<{ chats?: { nome: string; tele
       cus: num(rawDiag.cus), lid: num(rawDiag.lid),
       semTelefoneConhecido: num(rawDiag.semTelefoneConhecido),
       idInvalido: num(rawDiag.idInvalido), duplicados: num(rawDiag.duplicados),
+      semNomeFora: num(rawDiag.semNomeFora),
       validos: num(rawDiag.validos), sessao: str(rawDiag.sessao),
       statusSessao: str(rawDiag.statusSessao), sessaoConfigurada: str(rawDiag.sessaoConfigurada),
       sessaoTrocada: rawDiag.sessaoTrocada === true,
@@ -258,13 +262,14 @@ export async function getWhatsappChats(): Promise<{ chats?: { nome: string; tele
 
 /** Mensagem para vários leads (reativação/boas festas). Só admin; o
  * envio sai pelo WAHA via BancoImob, um a um, com {nome} personalizado.
- * Com personalizarNatal (só a tela "Todo meu WhatsApp" manda), o
- * BancoImob escreve a mensagem de Natal de cada pessoa pelo contexto
- * da conversa dela, sem gravar destinatário nem contexto em banco/log.
- * Sem a flag e sem contexto, o texto vai literal. */
-export async function sendBroadcast(message: string, recipients: { telefone: string; nome: string; contexto?: string; chatId?: string }[], options?: { personalizarNatal?: boolean }): Promise<{ success?: boolean; sent?: number; failed?: number; results?: { nome: string; telefone?: string; chatId?: string; ok: boolean; error?: string }[]; error?: string }> {
+ * Com personalizarOcasiao (só a tela "Todo meu WhatsApp" manda, com
+ * o id da ocasião comemorativa), o BancoImob escreve a mensagem de
+ * cada pessoa pelo contexto da conversa dela, sem gravar
+ * destinatário nem contexto em banco/log. Sem a flag e sem
+ * contexto, o texto vai literal. */
+export async function sendBroadcast(message: string, recipients: { telefone: string; nome: string; contexto?: string; chatId?: string }[], options?: { personalizarOcasiao?: string }): Promise<{ success?: boolean; sent?: number; failed?: number; results?: { nome: string; telefone?: string; chatId?: string; ok: boolean; error?: string }[]; error?: string }> {
   try {
-    const { status, data } = await botControl("", { method: "POST", body: { action: "broadcast", message, recipients, ...(options?.personalizarNatal ? { personalizarNatal: true } : {}) } });
+    const { status, data } = await botControl("", { method: "POST", body: { action: "broadcast", message, recipients, ...(options?.personalizarOcasiao ? { personalizarOcasiao: true, ocasiao: options.personalizarOcasiao } : {}) } });
     if (status !== 200) return { error: typeof data.error === "string" ? data.error : "Não foi possível enviar a mensagem para todos." };
     return { success: true, sent: typeof data.sent === "number" ? data.sent : 0, failed: typeof data.failed === "number" ? data.failed : 0, results: Array.isArray(data.results) ? data.results as { nome: string; telefone?: string; chatId?: string; ok: boolean; error?: string }[] : [] };
   } catch {

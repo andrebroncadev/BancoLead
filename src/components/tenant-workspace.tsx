@@ -61,7 +61,7 @@ const IconSparkles = () => ico(<><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6
 const IconSliders = () => ico(<><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h13M21 18h-1"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="19" cy="18" r="2"/></>);
 const IconCheck = () => ico(<><circle cx="12" cy="12" r="9"/><path d="m8.5 12.5 2.5 2.5 4.5-5"/></>);
 const IconReopen = () => ico(<><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></>);
-/* Floco de neve: entrada fixa da tela de Natal/todo o WhatsApp (Andre 25/12). */
+/* Floco de neve: entrada da tela de ocasião/todo o WhatsApp (Andre 25/12). */
 const IconSnowflake = () => ico(<><path d="M12 2v20M3.3 7l17.4 10M20.7 7L3.3 17"/><path d="m8.5 4.5 3.5 2 3.5-2M8.5 19.5l3.5-2 3.5 2M4.6 10.2l.4 3.9-3.4 1.9M19.4 10.2l-.4 3.9 3.4 1.9M4.6 13.8l.4-3.9-3.4-1.9M19.4 13.8l-.4-3.9 3.4-1.9"/></>);
 
 const formatDateTime = (value: string | null) => {
@@ -169,6 +169,74 @@ function tenantSpecialDates(tenant: Tenant): SpecialDate[] {
   const y1=Number(tenant.checkin.slice(0,4)),y2=Number(tenant.checkout.slice(0,4));
   const dates=[...new Set([y1-1,y1,y2,y2+1])].flatMap(specialDatesForYear);
   return dates.filter(d=>tenant.checkin!<d.end&&tenant.checkout!>d.start);
+}
+
+/* Datas comemorativas do botão de neve (Andre 25/12): o botão só
+ * aparece na janela da ocasião (7 dias antes até o dia, fuso
+ * America/Sao_Paulo), com o rótulo dela. Fora de janela, a tela
+ * continua acessível por "Enviar mensagem para todos" >
+ * "Carregar todo meu WhatsApp". Os ids são os mesmos da lista
+ * fechada do BancoImob; texto base no tom do Andre, sem vender. */
+type BroadcastOccasion = { id: string; label: string; baseText: string };
+const BROADCAST_OCCASIONS: BroadcastOccasion[] = [
+  { id: "natal", label: "Natal", baseText: "Olá, {nome}! Passando pra te desejar um Feliz Natal, com muita saúde e paz pra você e sua família. Obrigado pela confiança. Um abraço, André" },
+  { id: "ano-novo", label: "Ano Novo", baseText: "Olá, {nome}! Passando pra te desejar um Feliz Ano Novo, com muita saúde e paz pra você e sua família. Que seja um ano de boas notícias. Obrigado pela confiança. Um abraço, André" },
+  { id: "pascoa", label: "Páscoa", baseText: "Olá, {nome}! Passando pra te desejar uma Feliz Páscoa, com muita paz pra você e sua família. Obrigado pela confiança. Um abraço, André" },
+  { id: "dia-das-maes", label: "Dia das Mães", baseText: "Olá, {nome}! Passando pra desejar um feliz Dia das Mães pra você e sua família, com muito carinho. Um abraço, André" },
+  { id: "dia-dos-namorados", label: "Dia dos Namorados", baseText: "Olá, {nome}! Passando pra desejar um feliz Dia dos Namorados pra você, com muito carinho. Um abraço, André" },
+  { id: "dia-dos-pais", label: "Dia dos Pais", baseText: "Olá, {nome}! Passando pra desejar um feliz Dia dos Pais pra você e sua família, com muito carinho. Um abraço, André" },
+];
+function occasionById(id: string): BroadcastOccasion {
+  return BROADCAST_OCCASIONS.find(o=>o.id===id) || BROADCAST_OCCASIONS[0];
+}
+/* Janela [início, fim] e data da ocasião num ano. Ano Novo é 01/01
+ * com janela desde 26/12 do ano anterior. */
+function occasionWindow(id: string, year: number): { start: string; end: string; target: string } {
+  const day=(month:number,d:number)=>new Date(Date.UTC(year,month-1,d));
+  const key=(d:Date)=>dateKey(d);
+  const minus7=(d:Date)=>key(new Date(d.getTime()-7*86400000));
+  switch(id){
+    case "ano-novo": { const t=day(1,1); return { start: key(new Date(Date.UTC(year-1,11,26))), end: key(t), target: key(t) }; }
+    case "pascoa": { const t=easterSunday(year); return { start: minus7(t), end: key(t), target: key(t) }; }
+    case "dia-das-maes": { const t=nthWeekday(year,4,0,2); return { start: minus7(t), end: key(t), target: key(t) }; }
+    case "dia-dos-namorados": { const t=day(6,12); return { start: key(day(6,5)), end: key(t), target: key(t) }; }
+    case "dia-dos-pais": { const t=nthWeekday(year,7,0,2); return { start: minus7(t), end: key(t), target: key(t) }; }
+    default: { const t=day(12,25); return { start: key(day(12,18)), end: key(t), target: key(t) }; }
+  }
+}
+/* Ocasião cuja janela contém o dia (YYYY-MM-DD); sobreposição vale
+ * a data mais perto. Fora de janela, null (botão some). */
+function occasionForDay(dayKey: string): BroadcastOccasion | null {
+  const year=Number(dayKey.slice(0,4));
+  const todayMs=Date.parse(dayKey+"T00:00:00Z");
+  let best: { occasion: BroadcastOccasion; distance: number } | null = null;
+  for(const occasion of BROADCAST_OCCASIONS){
+    for(const y of [year-1,year,year+1]){
+      const w=occasionWindow(occasion.id,y);
+      if(dayKey<w.start||dayKey>w.end) continue;
+      const distance=Math.abs(Date.parse(w.target+"T00:00:00Z")-todayMs);
+      if(!best||distance<best.distance) best={occasion,distance};
+    }
+  }
+  return best?.occasion || null;
+}
+function currentOccasion(now: Date = new Date()): BroadcastOccasion | null {
+  const dayKey=new Intl.DateTimeFormat("en-CA",{timeZone:"America/Sao_Paulo",year:"numeric",month:"2-digit",day:"2-digit"}).format(now);
+  return occasionForDay(dayKey);
+}
+/* Lote de 25 fatiado em sub-lotes sequenciais de 5: cada requisição
+ * fica parecida com a antiga de 8 e cabe com folga nos 60s do
+ * backend (histórico + IA com concorrência 4, envio um a um com
+ * respiro). O Andre clica uma vez; a tela anda sozinha. */
+function chunkBroadcast<T>(items: T[], batchSize = 25, subBatchSize = 5): T[][][] {
+  const batches: T[][][] = [];
+  for(let i=0;i<items.length;i+=batchSize){
+    const batch=items.slice(i,i+batchSize);
+    const subs: T[][] = [];
+    for(let j=0;j<batch.length;j+=subBatchSize) subs.push(batch.slice(j,j+subBatchSize));
+    batches.push(subs);
+  }
+  return batches;
 }
 
 function tenantSummaryLine(tenant: Tenant): string {
@@ -645,6 +713,14 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
   /* Diagnóstico da carga (só contadores/fonte/sessão, sem nome nem
    * telefone): explica na tela uma lista vazia. Também transitório. */
   const [broadcastWhatsappDiag,setBroadcastWhatsappDiag]=useState<WhatsappChatsDiagnostics|null>(null);
+  /* Ocasião do botão de neve: só existe na janela da data (fuso
+   * America/Sao_Paulo); calculado depois de montar para não
+   * divergir da renderização do servidor. A ocasião do envio em
+   * curso fica em broadcastOccasionId (padrão Natal, caminho antigo). */
+  const [snowOccasion,setSnowOccasion]=useState<BroadcastOccasion|null>(null);
+  const [broadcastOccasionId,setBroadcastOccasionId]=useState("natal");
+  const [broadcastProgress,setBroadcastProgress]=useState("");
+  useEffect(()=>{ setSnowOccasion(currentOccasion()); },[]);
   function closeBroadcast(){
     if(broadcastBusy) return;
     setBroadcastOpen(false);setBroadcastWhatsapp(null);setBroadcastWhatsappDiag(null);setBroadcastConfirm(false);
@@ -675,7 +751,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
     }catch{ setBroadcastError("Não consegui consultar os pendentes agora."); }
     finally{ setBroadcastPendingBusy(false); }
   }
-  async function loadWhatsappChats(){
+  async function loadWhatsappChats(occasionOverride?: BroadcastOccasion){
     if(broadcastWhatsappBusy||broadcastBusy) return;
     setBroadcastWhatsappBusy(true);setBroadcastError("");
     try{
@@ -686,22 +762,28 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
       setBroadcastWhatsappDiag(r.diagnostics||null);
       setBroadcastOff(new Set());
       setBroadcastConfirm(false);
-      if(!broadcastMsg.trim()) setBroadcastMsg("Olá, {nome}! Passando pra te desejar um Feliz Natal, com muita saúde e paz pra você e sua família. Obrigado pela confiança. Um abraço, André");
+      // Texto base da ocasião vigente: preenche se vazio ou se ainda
+      // é a base de outra ocasião (ex.: abriu no Natal, voltou no
+      // Ano Novo pelo caminho antigo). Texto editado pelo Andre fica.
+      const occasion=occasionOverride||snowOccasion||occasionById(broadcastOccasionId);
+      setBroadcastOccasionId(occasion.id);
+      if(!broadcastMsg.trim()||BROADCAST_OCCASIONS.some(o=>o.baseText===broadcastMsg.trim())) setBroadcastMsg(occasion.baseText);
       setNotice(chats.length+" conversa(s) individual(is) do seu WhatsApp carregada(s)"+(r.skippedGroups?" ("+r.skippedGroups+" grupo(s)/status/canal ficaram fora)":"")+". Confira a lista antes de enviar.");
     }catch{ setBroadcastError("Não consegui listar as conversas do WhatsApp agora. Confira o servidor e o túnel."); }
     finally{ setBroadcastWhatsappBusy(false); }
   }
-  /* Botão de neve (Andre 25/12): entrada fixa na tela principal que
-   * abre direto o modo "Todo meu WhatsApp" com o texto base de Natal
-   * e já carrega a lista transitória. Ele confere, desliga quem
+  /* Botão de neve (Andre 25/12): aparece só na janela da ocasião,
+   * abre direto o modo "Todo meu WhatsApp" com o texto base dela e
+   * já carrega a lista transitória. Ele confere, desliga quem
    * quiser e decide o envio; nada é salvo no BancoLead. */
-  function openNatalWhatsapp(){
+  function openOccasionWhatsapp(occasion: BroadcastOccasion){
     if(broadcastBusy) return;
-    setBroadcastError("");setBroadcastConfirm(false);setBroadcastOff(new Set());
+    setBroadcastError("");setBroadcastConfirm(false);setBroadcastOff(new Set());setBroadcastProgress("");
     setBroadcastWhatsapp([]);setBroadcastWhatsappDiag(null);
-    setBroadcastMsg("Olá, {nome}! Passando pra te desejar um Feliz Natal, com muita saúde e paz pra você e sua família. Obrigado pela confiança. Um abraço, André");
+    setBroadcastOccasionId(occasion.id);
+    setBroadcastMsg(occasion.baseText);
     setBroadcastOpen(true);
-    void loadWhatsappChats();
+    void loadWhatsappChats(occasion);
   }
   /* Resumo do diagnóstico da carga, sem nome/telefone: fonte usada,
    * sessão/status e quantos ficaram fora e por quê. Com a lista
@@ -718,6 +800,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
     if(d.gruposStatus) parts.push(d.gruposStatus+" grupo(s)/status/canal fora");
     if(d.cus||d.lid) parts.push(d.cus+" com telefone · "+d.lid+" oculta(s) (@lid)");
     if(d.semTelefoneConhecido) parts.push(d.semTelefoneConhecido+" sem telefone conhecido (entram pelo ID da conversa)");
+    if(d.semNomeFora) parts.push(d.semNomeFora+" sem nome fora");
     if(d.idInvalido) parts.push(d.idInvalido+" ID(s) inválido(s) fora");
     if(d.duplicados) parts.push(d.duplicados+" duplicada(s) unida(s)");
     if(d.bloqueados) parts.push(d.bloqueados+" bloqueado(s) fora");
@@ -733,36 +816,44 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
   const broadcastWhatsappOn=(broadcastWhatsapp||[]).filter(c=>!broadcastOff.has("wa:"+c.chatId));
   const broadcastTotalList=broadcastWhatsapp?broadcastWhatsapp.length:broadcastList.length;
   const broadcastTotalOn=broadcastWhatsapp?broadcastWhatsappOn.length:broadcastOn.length;
-  /* Envio "Todo meu WhatsApp": mensagem de Natal personalizada pelo
-   * contexto de cada conversa (o BancoImob lê as últimas mensagens e
-   * escreve a de cada pessoa; nada é salvo no BancoLead), em lotes de
-   * 8 (histórico + IA por pessoa, função com teto de 60s). Quem já recebeu é
-   * desligado na lista na hora; se um lote falhar, para e reporta, sem
-   * repetir lote já enviado. */
+  /* Envio "Todo meu WhatsApp": mensagem da ocasião personalizada
+   * pelo contexto de cada conversa (o BancoImob lê as últimas
+   * mensagens e escreve a de cada pessoa; nada é salvo no
+   * BancoLead), em lotes de 25. Cada lote anda sozinho em sub-lotes
+   * sequenciais de 5 (uma requisição por sub-lote, para caber nos
+   * 60s do backend com histórico + IA + respiro entre envios), com
+   * progresso na tela. Quem já recebeu é desligado na lista a cada
+   * sub-lote; se um sub-lote falhar, para e reporta, sem repetir
+   * quem já recebeu nem sub-lote concluído. */
   async function sendWhatsappBroadcastNow(){
     const message=broadcastMsg.trim();
     if(!message){setBroadcastError("Escreva a mensagem que vai para todo o seu WhatsApp. Use {nome} para o primeiro nome de cada pessoa.");return;}
     const recipients=[...broadcastWhatsappOn];
-    const batchSize=8;
-    const totalBatches=Math.ceil(recipients.length/batchSize);
-    let sent=0,failed=0,batchesDone=0;
+    const batches=chunkBroadcast(recipients,25,5);
+    let sent=0,failed=0,processed=0;
     const sentIds=new Set<string>();
-    for(let i=0;i<recipients.length;i+=batchSize){
-      const batch=recipients.slice(i,i+batchSize);
-      let r;
-      try{ r=await sendBroadcast(message,batch.map(c=>({telefone:c.telefone,nome:c.nome,chatId:c.chatId})),{personalizarNatal:true}); }
-      catch{ r={error:"Não consegui falar com o BancoImob para enviar."}; }
-      if(r.error){
+    setBroadcastProgress("Enviando… 0 de "+recipients.length);
+    for(let b=0;b<batches.length;b++){
+      for(let sub=0;sub<batches[b].length;sub++){
+        const batch=batches[b][sub];
+        let r;
+        try{ r=await sendBroadcast(message,batch.map(c=>({telefone:c.telefone,nome:c.nome,chatId:c.chatId})),{personalizarOcasiao:broadcastOccasionId}); }
+        catch{ r={error:"Não consegui falar com o BancoImob para enviar."}; }
+        if(r.error){
+          setBroadcastOff(prev=>new Set([...prev,...sentIds]));
+          setBroadcastProgress("");
+          setBroadcastError("Parei no lote "+(b+1)+" de "+batches.length+": "+r.error+" Já receberam "+sent+" pessoa(s); quem já recebeu ficou desligado na lista para não duplicar. Se foi tempo esgotado, confira no WhatsApp antes de tentar de novo: parte desse lote pode ter recebido.");
+          return;
+        }
+        sent+=r.sent??0;
+        failed+=r.failed??0;
+        processed+=batch.length;
+        (r.results||[]).forEach(res=>{ if(res.ok&&res.chatId) sentIds.add("wa:"+res.chatId); });
         setBroadcastOff(prev=>new Set([...prev,...sentIds]));
-        setBroadcastError("Parei no lote "+(batchesDone+1)+" de "+totalBatches+": "+r.error+" Já receberam "+sent+" pessoa(s) em "+batchesDone+" lote(s); quem já recebeu ficou desligado na lista para não duplicar. Se foi tempo esgotado, confira no WhatsApp antes de tentar de novo: parte desse lote pode ter recebido.");
-        return;
+        setBroadcastProgress("Enviando… "+processed+" de "+recipients.length+" (lote "+(b+1)+" de "+batches.length+")");
       }
-      batchesDone++;
-      sent+=r.sent??0;
-      failed+=r.failed??0;
-      (r.results||[]).forEach(res=>{ if(res.ok&&res.chatId) sentIds.add("wa:"+res.chatId); });
-      setBroadcastOff(prev=>new Set([...prev,...sentIds]));
     }
+    setBroadcastProgress("");
     if(failed>0){
       setBroadcastError("Mensagem enviada para "+sent+" pessoa(s) do WhatsApp; "+failed+" falharam e continuam ligadas na lista. Quem já recebeu ficou desligado para não duplicar.");
       return;
@@ -1419,14 +1510,14 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
       <div className="section-title"><div><h2>{view==="finalizados"?"Pedidos finalizados":"Leads"}</h2></div>{isAdmin&&view!=="finalizados"&&<span className={`bot-global-control${pulseId==="global"?" ux-pulse":""}`}><button type="button" className="tunnel-open-btn" onClick={()=>{void openTunnelScreen();}}>Túnel WAHA</button><span className="bot-global-label">{botGlobalBusy?"Salvando…":"Bot (todas)"}</span><BotSwitch large on={botAllOn} busy={botGlobalBusy} disabled={!botStatesLoaded||!botEligible.length} label={botAllOn?"Desligar o bot de todos os leads":"Ligar o bot para todos os leads"} onToggle={toggleBotGlobal}/></span>}</div>
       {view!=="finalizados"&&botStatesLoaded&&botOnCount>0&&<p className="bot-global-state">{botAllOn?`● Bot ligado para todos os leads elegíveis (${botEligible.length})`:`● Bot ligado em ${botOnCount} de ${botEligible.length} conversas`}</p>}
 
-      {isAdmin&&<div className="broadcast-entry"><button type="button" className="broadcast-open-btn" onClick={()=>{setBroadcastError("");setBroadcastConfirm(false);setBroadcastWhatsapp(null);setBroadcastWhatsappDiag(null);setBroadcastOpen(true);}}>Enviar mensagem para todos</button><button type="button" className="natal-open-btn" title="Mensagem de Natal — todo meu WhatsApp" aria-label="Mensagem de Natal — todo meu WhatsApp" onClick={openNatalWhatsapp}><IconSnowflake/>Natal</button></div>}
+      {isAdmin&&<div className="broadcast-entry"><button type="button" className="broadcast-open-btn" onClick={()=>{setBroadcastError("");setBroadcastConfirm(false);setBroadcastWhatsapp(null);setBroadcastWhatsappDiag(null);setBroadcastOpen(true);}}>Enviar mensagem para todos</button>{snowOccasion&&<button type="button" className="natal-open-btn" title={snowOccasion.label+" — todo meu WhatsApp"} aria-label={snowOccasion.label+" — todo meu WhatsApp"} onClick={()=>openOccasionWhatsapp(snowOccasion)}><IconSnowflake/>{snowOccasion.label}</button>}</div>}
       {broadcastOpen&&<div className="info-backdrop" role="presentation" onClick={closeBroadcast}>
         <section className="info-modal broadcast-modal" role="dialog" aria-modal="true" aria-label="Enviar mensagem para todos" onClick={e=>e.stopPropagation()}>
           <div className="info-head"><div><small className="kicker">WHATSAPP · TODOS</small><h2>Enviar mensagem para todos</h2></div>
           <button type="button" className="info-close" aria-label="Fechar" disabled={broadcastBusy} onClick={closeBroadcast}>×</button></div>
-          <p className="info-text">{broadcastWhatsapp?"Todo o seu WhatsApp: conversas individuais (pessoal, proprietários e leads), fora grupos e status. Cada mensagem é personalizada pelo contexto da conversa da pessoa, a partir do texto base abaixo ({nome} = primeiro nome). Ninguém dessa lista é salvo no BancoLead. Confira a lista e desligue quem não deve receber.":"A caixa abaixo é a instrução para a IA: ela escreve a mensagem de cada lead pelo contexto dele. Confira a lista e desligue quem não deve receber."}</p>
+          <p className="info-text">{broadcastWhatsapp?"Todo o seu WhatsApp: conversas individuais (pessoal, proprietários e leads), fora grupos, status e quem está sem nome. Cada mensagem é personalizada pelo contexto da conversa da pessoa, a partir do texto base abaixo ({nome} = primeiro nome). Ninguém dessa lista é salvo no BancoLead. Confira a lista e desligue quem não deve receber.":"A caixa abaixo é a instrução para a IA: ela escreve a mensagem de cada lead pelo contexto dele. Confira a lista e desligue quem não deve receber."}</p>
           <label className="tunnel-field"><span>{broadcastWhatsapp?"Mensagem base (personalizada por conversa, {nome} = primeiro nome)":"Instrução para a IA"}</span>
-            <textarea rows={4} value={broadcastMsg} placeholder={broadcastWhatsapp?"Ex.: Olá, {nome}! Passando pra te desejar um Feliz Natal…":"Ex.: retomar a conversa de onde parou, perguntar como anda a busca e oferecer enviar as opções que combinam com o perfil dele"} onChange={e=>setBroadcastMsg(e.currentTarget.value)} /></label>
+            <textarea rows={4} value={broadcastMsg} placeholder={broadcastWhatsapp?"Ex.: "+occasionById(broadcastOccasionId).baseText:"Ex.: retomar a conversa de onde parou, perguntar como anda a busca e oferecer enviar as opções que combinam com o perfil dele"} onChange={e=>setBroadcastMsg(e.currentTarget.value)} /></label>
           {!broadcastWhatsapp&&<label className="broadcast-finished"><input type="checkbox" checked={broadcastFinished} onChange={e=>setBroadcastFinished(e.currentTarget.checked)} /> Leads inativos</label>}
           {!broadcastWhatsapp&&<button type="button" className="btn secondary" disabled={broadcastPendingBusy||broadcastBusy||broadcastWhatsappBusy} onClick={()=>void loadPending7d()}>{broadcastPendingBusy?"Consultando WAHA…":"Selecionar pendentes dos últimos 7 dias"}</button>}
           {broadcastWhatsapp
@@ -1435,7 +1526,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
                 : !broadcastWhatsapp.length&&<button type="button" className="btn secondary" disabled={broadcastBusy} onClick={()=>void loadWhatsappChats()}>Carregar todo meu WhatsApp</button>}
               <button type="button" className="btn secondary" disabled={broadcastBusy||broadcastWhatsappBusy} onClick={()=>{setBroadcastWhatsapp(null);setBroadcastWhatsappDiag(null);setBroadcastOff(new Set());setBroadcastConfirm(false);}}>Voltar para a lista de leads</button></>
             : <button type="button" className="btn secondary" disabled={broadcastWhatsappBusy||broadcastBusy||broadcastPendingBusy} onClick={()=>void loadWhatsappChats()}>{broadcastWhatsappBusy?"Carregando seu WhatsApp…":"Carregar todo meu WhatsApp"}</button>}
-          <p className="info-text">{broadcastTotalOn} de {broadcastTotalList} {broadcastWhatsapp?"pessoa(s) do WhatsApp vão receber, em lotes de 8.":"lead(s) vão receber."}</p>
+          <p className="info-text">{broadcastTotalOn} de {broadcastTotalList} {broadcastWhatsapp?"pessoa(s) do WhatsApp vão receber, em lotes de 25.":"lead(s) vão receber."}</p>
           {broadcastWhatsapp&&broadcastWhatsappDiag&&<p className="info-text">{whatsappDiagText()}</p>}
           <div className="broadcast-list">
             {broadcastWhatsapp
@@ -1449,11 +1540,12 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
                 </div>)}
             {!broadcastTotalList&&<p className="info-text">{broadcastWhatsapp?"Nenhuma conversa individual encontrada no seu WhatsApp.":"Nenhum lead com telefone válido nesta lista."}</p>}
           </div>
+          {broadcastProgress&&<p className="info-text" role="status">{broadcastProgress}</p>}
           {broadcastError&&<p className="tunnel-error" role="alert">{broadcastError}</p>}
           <div className="tunnel-actions">
             <button type="button" className="btn secondary" disabled={broadcastBusy} onClick={closeBroadcast}>Cancelar</button>
             {broadcastConfirm
-              ? <button type="button" className="btn primary" disabled={broadcastBusy} onClick={()=>void sendBroadcastNow()}>{broadcastBusy?"Enviando…":"Confirmar envio para "+broadcastTotalOn}</button>
+              ? <button type="button" className="btn primary" disabled={broadcastBusy} onClick={()=>void sendBroadcastNow()}>{broadcastBusy?(broadcastProgress||"Enviando…"):"Confirmar envio para "+broadcastTotalOn}</button>
               : <button type="button" className="btn primary" disabled={!broadcastTotalOn||broadcastWhatsappBusy} onClick={()=>setBroadcastConfirm(true)}>{"Enviar para "+broadcastTotalOn}</button>}
           </div>
         </section>
