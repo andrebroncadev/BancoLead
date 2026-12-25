@@ -61,6 +61,8 @@ const IconSparkles = () => ico(<><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6
 const IconSliders = () => ico(<><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h13M21 18h-1"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="19" cy="18" r="2"/></>);
 const IconCheck = () => ico(<><circle cx="12" cy="12" r="9"/><path d="m8.5 12.5 2.5 2.5 4.5-5"/></>);
 const IconReopen = () => ico(<><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></>);
+/* Floco de neve: entrada fixa da tela de Natal/todo o WhatsApp (Andre 25/12). */
+const IconSnowflake = () => ico(<><path d="M12 2v20M3.3 7l17.4 10M20.7 7L3.3 17"/><path d="m8.5 4.5 3.5 2 3.5-2M8.5 19.5l3.5-2 3.5 2M4.6 10.2l.4 3.9-3.4 1.9M19.4 10.2l-.4 3.9 3.4 1.9M4.6 13.8l.4-3.9-3.4-1.9M19.4 13.8l-.4-3.9 3.4-1.9"/></>);
 
 const formatDateTime = (value: string | null) => {
   if (!value) return null;
@@ -688,6 +690,18 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
       setNotice(chats.length+" conversa(s) individual(is) do seu WhatsApp carregada(s)"+(r.skippedGroups?" ("+r.skippedGroups+" grupo(s)/status/canal ficaram fora)":"")+". Confira a lista antes de enviar.");
     }catch{ setBroadcastError("Não consegui listar as conversas do WhatsApp agora. Confira o servidor e o túnel."); }
     finally{ setBroadcastWhatsappBusy(false); }
+  }
+  /* Botão de neve (Andre 25/12): entrada fixa na tela principal que
+   * abre direto o modo "Todo meu WhatsApp" com o texto base de Natal
+   * e já carrega a lista transitória. Ele confere, desliga quem
+   * quiser e decide o envio; nada é salvo no BancoLead. */
+  function openNatalWhatsapp(){
+    if(broadcastBusy) return;
+    setBroadcastError("");setBroadcastConfirm(false);setBroadcastOff(new Set());
+    setBroadcastWhatsapp([]);setBroadcastWhatsappDiag(null);
+    setBroadcastMsg("Olá, {nome}! Passando pra te desejar um Feliz Natal, com muita saúde e paz pra você e sua família. Obrigado pela confiança. Um abraço, André");
+    setBroadcastOpen(true);
+    void loadWhatsappChats();
   }
   /* Resumo do diagnóstico da carga, sem nome/telefone: fonte usada,
    * sessão/status e quantos ficaram fora e por quê. Com a lista
@@ -1405,7 +1419,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
       <div className="section-title"><div><h2>{view==="finalizados"?"Pedidos finalizados":"Leads"}</h2></div>{isAdmin&&view!=="finalizados"&&<span className={`bot-global-control${pulseId==="global"?" ux-pulse":""}`}><button type="button" className="tunnel-open-btn" onClick={()=>{void openTunnelScreen();}}>Túnel WAHA</button><span className="bot-global-label">{botGlobalBusy?"Salvando…":"Bot (todas)"}</span><BotSwitch large on={botAllOn} busy={botGlobalBusy} disabled={!botStatesLoaded||!botEligible.length} label={botAllOn?"Desligar o bot de todos os leads":"Ligar o bot para todos os leads"} onToggle={toggleBotGlobal}/></span>}</div>
       {view!=="finalizados"&&botStatesLoaded&&botOnCount>0&&<p className="bot-global-state">{botAllOn?`● Bot ligado para todos os leads elegíveis (${botEligible.length})`:`● Bot ligado em ${botOnCount} de ${botEligible.length} conversas`}</p>}
 
-      {isAdmin&&<div className="broadcast-entry"><button type="button" className="broadcast-open-btn" onClick={()=>{setBroadcastError("");setBroadcastConfirm(false);setBroadcastWhatsapp(null);setBroadcastWhatsappDiag(null);setBroadcastOpen(true);}}>Enviar mensagem para todos</button></div>}
+      {isAdmin&&<div className="broadcast-entry"><button type="button" className="broadcast-open-btn" onClick={()=>{setBroadcastError("");setBroadcastConfirm(false);setBroadcastWhatsapp(null);setBroadcastWhatsappDiag(null);setBroadcastOpen(true);}}>Enviar mensagem para todos</button><button type="button" className="natal-open-btn" title="Mensagem de Natal — todo meu WhatsApp" aria-label="Mensagem de Natal — todo meu WhatsApp" onClick={openNatalWhatsapp}><IconSnowflake/>Natal</button></div>}
       {broadcastOpen&&<div className="info-backdrop" role="presentation" onClick={closeBroadcast}>
         <section className="info-modal broadcast-modal" role="dialog" aria-modal="true" aria-label="Enviar mensagem para todos" onClick={e=>e.stopPropagation()}>
           <div className="info-head"><div><small className="kicker">WHATSAPP · TODOS</small><h2>Enviar mensagem para todos</h2></div>
@@ -1416,7 +1430,10 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
           {!broadcastWhatsapp&&<label className="broadcast-finished"><input type="checkbox" checked={broadcastFinished} onChange={e=>setBroadcastFinished(e.currentTarget.checked)} /> Leads inativos</label>}
           {!broadcastWhatsapp&&<button type="button" className="btn secondary" disabled={broadcastPendingBusy||broadcastBusy||broadcastWhatsappBusy} onClick={()=>void loadPending7d()}>{broadcastPendingBusy?"Consultando WAHA…":"Selecionar pendentes dos últimos 7 dias"}</button>}
           {broadcastWhatsapp
-            ? <button type="button" className="btn secondary" disabled={broadcastBusy} onClick={()=>{setBroadcastWhatsapp(null);setBroadcastWhatsappDiag(null);setBroadcastOff(new Set());setBroadcastConfirm(false);}}>Voltar para a lista de leads</button>
+            ? <>{broadcastWhatsappBusy
+                ? <button type="button" className="btn secondary" disabled>Carregando seu WhatsApp…</button>
+                : !broadcastWhatsapp.length&&<button type="button" className="btn secondary" disabled={broadcastBusy} onClick={()=>void loadWhatsappChats()}>Carregar todo meu WhatsApp</button>}
+              <button type="button" className="btn secondary" disabled={broadcastBusy||broadcastWhatsappBusy} onClick={()=>{setBroadcastWhatsapp(null);setBroadcastWhatsappDiag(null);setBroadcastOff(new Set());setBroadcastConfirm(false);}}>Voltar para a lista de leads</button></>
             : <button type="button" className="btn secondary" disabled={broadcastWhatsappBusy||broadcastBusy||broadcastPendingBusy} onClick={()=>void loadWhatsappChats()}>{broadcastWhatsappBusy?"Carregando seu WhatsApp…":"Carregar todo meu WhatsApp"}</button>}
           <p className="info-text">{broadcastTotalOn} de {broadcastTotalList} {broadcastWhatsapp?"pessoa(s) do WhatsApp vão receber, em lotes de 8.":"lead(s) vão receber."}</p>
           {broadcastWhatsapp&&broadcastWhatsappDiag&&<p className="info-text">{whatsappDiagText()}</p>}
