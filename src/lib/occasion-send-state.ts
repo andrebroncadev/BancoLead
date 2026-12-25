@@ -189,3 +189,31 @@ export function applySubBatchResult(
 export function isOccasionSendComplete(state: OccasionSendState): boolean {
   return remainingRecipients(state).length === 0;
 }
+
+/** Modo "Só quem faltou" (Andre 25/12/2026): a exceção é só para
+ * os 23 da lista dele que ficaram fora do envio — não para a lista
+ * inteira de novo. Devolve o conjunto de desligados ("wa:"+chatId)
+ * desse modo: todo mundo que NÃO é da lista desliga, e quem é da
+ * lista mas já estava desligado (já recebeu, incerto ou desligado
+ * na mão) continua desligado — nunca religa. */
+export function offIdsForOnlyMissing(
+  recipients: OccasionRecipient[],
+  currentOff: ReadonlySet<string>,
+): Set<string> {
+  const off = new Set<string>();
+  recipients.forEach((r) => {
+    const id = "wa:" + r.chatId;
+    if (!r.incluidoLista || currentOff.has(id)) off.add(id);
+  });
+  return off;
+}
+
+/** Quem recebe no modo "Só quem faltou": só incluídos da lista que
+ * não estão desligados. Mesmo se um toggle for religado na tela,
+ * quem não é da lista não entra no envio desse modo. */
+export function onlyMissingRecipients(
+  recipients: OccasionRecipient[],
+  off: ReadonlySet<string>,
+): OccasionRecipient[] {
+  return recipients.filter((r) => r.incluidoLista && !off.has("wa:" + r.chatId));
+}

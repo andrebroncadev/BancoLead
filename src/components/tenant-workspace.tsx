@@ -11,7 +11,7 @@ import { getBotActive, getBotStatesVerified, markLastMessageSent, getWahaTunnelU
 import { BudgetInput, PeoplePicker } from "@/components/people-budget-inputs";
 import { anuncioUrl, budgetLabel, formatDateBR, formatPeriodBR, relativeActivity, stripAnnouncementLink, whatsappUrl } from "@/lib/consulta";
 import { OFFLINE_QUEUE_EVENT, enqueueOfflineOp, getOfflineSnapshot, listOfflineOps, saveOfflineSnapshot, type OfflineOp } from "@/lib/offline";
-import { OCCASION_SEND_STORAGE_KEY, applySubBatchResult, interruptOccasionSend, isOccasionSendComplete, newOccasionSendState, parseOccasionSendState, remainingRecipients, resumeOccasionSend, uncertainRecipients, type OccasionSendState } from "@/lib/occasion-send-state";
+import { OCCASION_SEND_STORAGE_KEY, applySubBatchResult, interruptOccasionSend, isOccasionSendComplete, newOccasionSendState, offIdsForOnlyMissing, onlyMissingRecipients, parseOccasionSendState, remainingRecipients, resumeOccasionSend, uncertainRecipients, type OccasionSendState } from "@/lib/occasion-send-state";
 
 type WhatsappMessage = { role: string; message: string };
 type WhatsappInfo = {
@@ -716,6 +716,11 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
   /* Diagnóstico da carga (só contadores/fonte/sessão, sem nome nem
    * telefone): explica na tela uma lista vazia. Também transitório. */
   const [broadcastWhatsappDiag,setBroadcastWhatsappDiag]=useState<WhatsappChatsDiagnostics|null>(null);
+  /* Modo "Só quem faltou" (Andre 25/12/2026): a exceção é só para
+   * os 23 da lista dele. Ligado, o envio vai somente para os
+   * incluídos da lista que ainda não receberam — todo o resto fica
+   * desligado e fora do envio mesmo se um toggle for mexido. */
+  const [broadcastOnlyMissing,setBroadcastOnlyMissing]=useState(false);
   /* Ocasião do botão de neve: só existe na janela da data (fuso
    * America/Sao_Paulo); calculado depois de montar para não
    * divergir da renderização do servidor. A ocasião do envio em
@@ -765,6 +770,10 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
     setBroadcastMsg(interrupted.message);
     setBroadcastOccasionId(interrupted.occasionId);
     setBroadcastOff(new Set([...interrupted.doneIds,...interrupted.uncertainIds].map(id=>"wa:"+id)));
+    /* Envio interrompido que era só de quem faltou volta nesse modo:
+     * a retomada segue só com os restantes da lista, sem religar
+     * quem já recebeu nem trazer o resto de volta. */
+    setBroadcastOnlyMissing(interrupted.recipients.length>0&&interrupted.recipients.every(c=>c.incluidoLista));
     setBroadcastConfirm(true);
     setBroadcastOpen(true);
     const rest=remainingRecipients(interrupted).length;
@@ -818,7 +827,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
   },[broadcastJob?.id,broadcastJob?.status]);
   function closeBroadcast(){
     if(broadcastBusy) return;
-    setBroadcastOpen(false);setBroadcastWhatsapp(null);setBroadcastWhatsappDiag(null);setBroadcastConfirm(false);
+    setBroadcastOpen(false);setBroadcastWhatsapp(null);setBroadcastWhatsappDiag(null);setBroadcastConfirm(false);setBroadcastOnlyMissing(false);
   }
   const broadcastList=tenants.filter(t=>validBotPhone(tenantPhone(t))&&(broadcastFinished||!t.finished))
     .sort((a,b)=> broadcastFinished
@@ -857,6 +866,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
       setBroadcastWhatsapp(chats);
       setBroadcastWhatsappDiag(r.diagnostics||null);
       setBroadcastOff(new Set());
+      setBroadcastOnlyMissing(false);
       setBroadcastConfirm(false);
       // Texto base da ocasião vigente: preenche se vazio ou se ainda
       // é a base de outra ocasião (ex.: abriu no Natal, voltou no
@@ -874,7 +884,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
    * quiser e decide o envio; nada é salvo no BancoLead. */
   function openOccasionWhatsapp(occasion: BroadcastOccasion){
     if(broadcastBusy) return;
-    setBroadcastError("");setBroadcastConfirm(false);setBroadcastOff(new Set());setBroadcastProgress("");
+    setBroadcastError("");setBroadcastConfirm(false);setBroadcastOff(new Set());setBroadcastOnlyMissing(false);setBroadcastProgress("");
     setBroadcastWhatsapp([]);setBroadcastWhatsappDiag(null);
     setBroadcastOccasionId(occasion.id);
     setBroadcastMsg(occasion.baseText);
@@ -912,7 +922,27 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
     return text;
   }
   const broadcastOn=broadcastList.filter(t=>!broadcastOff.has(t.id));
-  const broadcastWhatsappOn=(broadcastWhatsapp||[]).filter(c=>!broadcastOff.has("wa:"+c.chatId));
+  /* No modo "Só quem faltou", quem recebe é só incluído da lista
+   * não desligado — trava na derivação, não só no toggle. */
+  const broadcastWhatsappOn=broadcastOnlyMissing
+    ? onlyMissingRecipients(broadcastWhatsapp||[],broadcastOff)
+    : (broadcastWhatsapp||[]).filter(c=>!broadcastOff.has("wa:"+c.chatId));
+  const broadcastMissingFound=(broadcastWhatsapp||[]).filter(c=>c.incluidoLista).length;
+  const broadcastMissingTotal=broadcastWhatsappDiag?.incluidosListaTotal||23;
+  function selectOnlyMissing(){
+    if(!broadcastWhatsapp||broadcastBusy||phoneSending) return;
+    // Desliga todo o resto; quem é da lista e já estava desligado
+    // (já recebeu/incerto/manual) continua desligado.
+    setBroadcastOff(prev=>offIdsForOnlyMissing(broadcastWhatsapp,prev));
+    setBroadcastOnlyMissing(true);
+    setBroadcastConfirm(false);
+    setBroadcastError("");
+  }
+  function clearOnlyMissing(){
+    setBroadcastOnlyMissing(false);
+    setBroadcastOff(new Set());
+    setBroadcastConfirm(false);
+  }
   const broadcastTotalList=broadcastWhatsapp?broadcastWhatsapp.length:broadcastList.length;
   const broadcastTotalOn=broadcastWhatsapp?broadcastWhatsappOn.length:broadcastOn.length;
   /* Envio "Todo meu WhatsApp": mensagem da ocasião personalizada
@@ -1709,15 +1739,22 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
             ? <>{broadcastWhatsappBusy
                 ? <button type="button" className="btn secondary" disabled>Carregando seu WhatsApp…</button>
                 : !broadcastWhatsapp.length&&<button type="button" className="btn secondary" disabled={broadcastBusy} onClick={()=>void loadWhatsappChats()}>Carregar todo meu WhatsApp</button>}
-              <button type="button" className="btn secondary" disabled={broadcastBusy||broadcastWhatsappBusy} onClick={()=>{setBroadcastWhatsapp(null);setBroadcastWhatsappDiag(null);setBroadcastOff(new Set());setBroadcastConfirm(false);}}>Voltar para a lista de leads</button></>
+              <button type="button" className="btn secondary" disabled={broadcastBusy||broadcastWhatsappBusy} onClick={()=>{setBroadcastWhatsapp(null);setBroadcastWhatsappDiag(null);setBroadcastOff(new Set());setBroadcastOnlyMissing(false);setBroadcastConfirm(false);}}>Voltar para a lista de leads</button></>
             : <button type="button" className="btn secondary" disabled={broadcastWhatsappBusy||broadcastBusy||broadcastPendingBusy} onClick={()=>void loadWhatsappChats()}>{broadcastWhatsappBusy?"Carregando seu WhatsApp…":"Carregar todo meu WhatsApp"}</button>}
           <p className="info-text">{broadcastTotalOn} de {broadcastTotalList} {broadcastWhatsapp?"pessoa(s) do WhatsApp vão receber, em lotes de 25.":"lead(s) vão receber."}</p>
           {broadcastWhatsapp&&broadcastWhatsappDiag&&<p className="info-text">{whatsappDiagText()}</p>}
+          {broadcastWhatsapp&&!broadcastWhatsappBusy&&<div className="info-text">
+            {broadcastOnlyMissing
+              ? <><p><strong>Só quem faltou:</strong> o envio vai somente para {broadcastTotalOn} pessoa(s) da sua lista que ainda não receberam. Todo o resto está desligado e fora deste envio.</p>
+                <button type="button" className="btn secondary" disabled={broadcastBusy||phoneSending||!!phoneSend} onClick={clearOnlyMissing}>Voltar para a lista completa</button></>
+              : <button type="button" className="btn secondary" disabled={broadcastBusy||phoneSending||!!phoneSend||!broadcastMissingFound} onClick={selectOnlyMissing}>{"Só quem faltou ("+broadcastMissingFound+" de "+broadcastMissingTotal+")"}</button>}
+            {!broadcastMissingFound&&<p>Nenhum dos {broadcastMissingTotal} da sua lista foi encontrado nesta carga — confira se o servidor está com as conversas carregadas e carregue de novo.</p>}
+          </div>}
           <div className="broadcast-list">
             {broadcastWhatsapp
               ? broadcastWhatsapp.map(c=><div key={"wa:"+c.chatId} className="broadcast-row">
-                  <span className="broadcast-name">{c.nome||"Sem nome"}</span>
-                  <BotSwitch on={!broadcastOff.has("wa:"+c.chatId)} label={"Receber mensagem: "+(c.nome||"Sem nome")} onToggle={()=>setBroadcastOff(prev=>{const next=new Set(prev); const id="wa:"+c.chatId; if(next.has(id))next.delete(id); else next.add(id); return next;})} />
+                  <span className="broadcast-name">{c.nome||"Sem nome"}{c.incluidoLista&&<span style={{marginLeft:8,padding:"2px 8px",borderRadius:999,border:"1px solid var(--theme-line)",fontSize:12,opacity:.85}}>faltou</span>}</span>
+                  <BotSwitch on={broadcastOnlyMissing?!c.incluidoLista?false:!broadcastOff.has("wa:"+c.chatId):!broadcastOff.has("wa:"+c.chatId)} disabled={broadcastOnlyMissing&&!c.incluidoLista} label={"Receber mensagem: "+(c.nome||"Sem nome")} onToggle={()=>setBroadcastOff(prev=>{const next=new Set(prev); const id="wa:"+c.chatId; if(next.has(id))next.delete(id); else next.add(id); return next;})} />
                 </div>)
               : broadcastList.map(t=><div key={t.id} className="broadcast-row">
                   <span className="broadcast-name">{t.name}{t.finished?" · finalizado":""}{broadcastPending[tenantPhone(t).replace(/\D/g,"").length<=11?"55"+tenantPhone(t).replace(/\D/g,""):tenantPhone(t).replace(/\D/g,"")]?" · pendente":""}</span>
@@ -1745,8 +1782,8 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
           <div className="tunnel-actions">
             <button type="button" className="btn secondary" disabled={broadcastBusy} onClick={closeBroadcast}>{broadcastJob&&broadcastJob.status!=="concluido"?"Fechar (segue no PC)":"Cancelar"}</button>
             {broadcastConfirm&&broadcastWhatsapp
-              ? <><button type="button" className="btn primary" disabled={broadcastBusy||phoneSending||!!phoneSend} onClick={()=>void sendBroadcastNow()}>{phoneSending?(broadcastProgress||"Enviando pelo celular…"):phoneSend?"Retome ou descarte o envio interrompido acima":"Enviar pelo celular ("+broadcastTotalOn+")"}</button>
-                <button type="button" className="btn secondary" disabled={broadcastBusy||phoneSending} onClick={()=>void startBackgroundBroadcast()}>{broadcastBusy&&!phoneSending?"Iniciando…":"Enviar em 2º plano pelo meu PC ("+broadcastTotalOn+")"}</button></>
+              ? <><button type="button" className="btn primary" disabled={broadcastBusy||phoneSending||!!phoneSend} onClick={()=>void sendBroadcastNow()}>{phoneSending?(broadcastProgress||"Enviando pelo celular…"):phoneSend?"Retome ou descarte o envio interrompido acima":(broadcastOnlyMissing?"Enviar pelo celular só pra quem faltou (":"Enviar pelo celular (")+broadcastTotalOn+")"}</button>
+                <button type="button" className="btn secondary" disabled={broadcastBusy||phoneSending} onClick={()=>void startBackgroundBroadcast()}>{broadcastBusy&&!phoneSending?"Iniciando…":(broadcastOnlyMissing?"Enviar pelo PC só pra quem faltou (":"Enviar em 2º plano pelo meu PC (")+broadcastTotalOn+")"}</button></>
               : broadcastConfirm
               ? <button type="button" className="btn primary" disabled={broadcastBusy} onClick={()=>void sendBroadcastNow()}>{broadcastBusy?(broadcastProgress||"Enviando…"):"Confirmar envio para "+broadcastTotalOn}</button>
               : <button type="button" className="btn primary" disabled={!broadcastTotalOn||broadcastWhatsappBusy} onClick={()=>setBroadcastConfirm(true)}>{"Enviar para "+broadcastTotalOn}</button>}
