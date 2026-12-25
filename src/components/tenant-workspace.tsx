@@ -638,7 +638,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
   /* "Todo meu WhatsApp": lista transitória, só na memória da tela para
    * conferir/desligar/disparar. Nunca vira lead nem é salva em banco,
    * localStorage ou log (condição do Andre). null = lista de leads. */
-  const [broadcastWhatsapp,setBroadcastWhatsapp]=useState<{nome:string;telefone:string}[]|null>(null);
+  const [broadcastWhatsapp,setBroadcastWhatsapp]=useState<{nome:string;telefone:string;chatId:string}[]|null>(null);
   const [broadcastWhatsappBusy,setBroadcastWhatsappBusy]=useState(false);
   /* Diagnóstico da carga (só contadores/fonte/sessão, sem nome nem
    * telefone): explica na tela uma lista vazia. Também transitório. */
@@ -685,7 +685,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
       setBroadcastOff(new Set());
       setBroadcastConfirm(false);
       if(!broadcastMsg.trim()) setBroadcastMsg("Olá, {nome}! Passando pra te desejar um Feliz Natal, com muita saúde e paz pra você e sua família. Obrigado pela confiança. Um abraço, André");
-      setNotice(chats.length+" conversa(s) individual(is) do seu WhatsApp carregada(s)"+((r.skippedGroups||r.skippedNoPhone)?" ("+(r.skippedGroups||0)+" grupo(s)/status/canal e "+(r.skippedNoPhone||0)+" sem telefone válido ficaram fora)":"")+". Confira a lista antes de enviar.");
+      setNotice(chats.length+" conversa(s) individual(is) do seu WhatsApp carregada(s)"+(r.skippedGroups?" ("+r.skippedGroups+" grupo(s)/status/canal ficaram fora)":"")+". Confira a lista antes de enviar.");
     }catch{ setBroadcastError("Não consegui listar as conversas do WhatsApp agora. Confira o servidor e o túnel."); }
     finally{ setBroadcastWhatsappBusy(false); }
   }
@@ -702,7 +702,10 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
       d.totalBruto+" lida(s) no total",
     ];
     if(d.gruposStatus) parts.push(d.gruposStatus+" grupo(s)/status/canal fora");
-    if(d.semTelefone) parts.push(d.semTelefone+" sem telefone BR válido fora");
+    if(d.cus||d.lid) parts.push(d.cus+" com telefone · "+d.lid+" oculta(s) (@lid)");
+    if(d.semTelefoneConhecido) parts.push(d.semTelefoneConhecido+" sem telefone conhecido (entram pelo ID da conversa)");
+    if(d.idInvalido) parts.push(d.idInvalido+" ID(s) inválido(s) fora");
+    if(d.duplicados) parts.push(d.duplicados+" duplicada(s) unida(s)");
     if(d.bloqueados) parts.push(d.bloqueados+" bloqueado(s) fora");
     if(d.proprio) parts.push("seu próprio número fora");
     let text=parts.join(" · ")+".";
@@ -713,7 +716,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
     return text;
   }
   const broadcastOn=broadcastList.filter(t=>!broadcastOff.has(t.id));
-  const broadcastWhatsappOn=(broadcastWhatsapp||[]).filter(c=>!broadcastOff.has("wa:"+c.telefone));
+  const broadcastWhatsappOn=(broadcastWhatsapp||[]).filter(c=>!broadcastOff.has("wa:"+c.chatId));
   const broadcastTotalList=broadcastWhatsapp?broadcastWhatsapp.length:broadcastList.length;
   const broadcastTotalOn=broadcastWhatsapp?broadcastWhatsappOn.length:broadcastOn.length;
   /* Envio "Todo meu WhatsApp": mensagem de Natal personalizada pelo
@@ -733,7 +736,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
     for(let i=0;i<recipients.length;i+=batchSize){
       const batch=recipients.slice(i,i+batchSize);
       let r;
-      try{ r=await sendBroadcast(message,batch.map(c=>({telefone:c.telefone,nome:c.nome})),{personalizarNatal:true}); }
+      try{ r=await sendBroadcast(message,batch.map(c=>({telefone:c.telefone,nome:c.nome,chatId:c.chatId})),{personalizarNatal:true}); }
       catch{ r={error:"Não consegui falar com o BancoImob para enviar."}; }
       if(r.error){
         setBroadcastOff(prev=>new Set([...prev,...sentIds]));
@@ -743,7 +746,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
       batchesDone++;
       sent+=r.sent??0;
       failed+=r.failed??0;
-      (r.results||[]).forEach(res=>{ if(res.ok&&res.telefone) sentIds.add("wa:"+res.telefone); });
+      (r.results||[]).forEach(res=>{ if(res.ok&&res.chatId) sentIds.add("wa:"+res.chatId); });
       setBroadcastOff(prev=>new Set([...prev,...sentIds]));
     }
     if(failed>0){
@@ -1419,15 +1422,15 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
           {broadcastWhatsapp&&broadcastWhatsappDiag&&<p className="info-text">{whatsappDiagText()}</p>}
           <div className="broadcast-list">
             {broadcastWhatsapp
-              ? broadcastWhatsapp.map(c=><div key={"wa:"+c.telefone} className="broadcast-row">
-                  <span className="broadcast-name">{c.nome||"Sem nome"} · {c.telefone}</span>
-                  <BotSwitch on={!broadcastOff.has("wa:"+c.telefone)} label={"Receber mensagem: "+(c.nome||c.telefone)} onToggle={()=>setBroadcastOff(prev=>{const next=new Set(prev); const id="wa:"+c.telefone; if(next.has(id))next.delete(id); else next.add(id); return next;})} />
+              ? broadcastWhatsapp.map(c=><div key={"wa:"+c.chatId} className="broadcast-row">
+                  <span className="broadcast-name">{c.nome||"Sem nome"}</span>
+                  <BotSwitch on={!broadcastOff.has("wa:"+c.chatId)} label={"Receber mensagem: "+(c.nome||"Sem nome")} onToggle={()=>setBroadcastOff(prev=>{const next=new Set(prev); const id="wa:"+c.chatId; if(next.has(id))next.delete(id); else next.add(id); return next;})} />
                 </div>)
               : broadcastList.map(t=><div key={t.id} className="broadcast-row">
                   <span className="broadcast-name">{t.name}{t.finished?" · finalizado":""}{broadcastPending[tenantPhone(t).replace(/\D/g,"").length<=11?"55"+tenantPhone(t).replace(/\D/g,""):tenantPhone(t).replace(/\D/g,"")]?" · pendente":""}</span>
                   <BotSwitch on={!broadcastOff.has(t.id)} label={"Receber mensagem: "+t.name} onToggle={()=>setBroadcastOff(prev=>{const next=new Set(prev); if(next.has(t.id))next.delete(t.id); else next.add(t.id); return next;})} />
                 </div>)}
-            {!broadcastTotalList&&<p className="info-text">{broadcastWhatsapp?"Nenhuma conversa individual com telefone válido no seu WhatsApp.":"Nenhum lead com telefone válido nesta lista."}</p>}
+            {!broadcastTotalList&&<p className="info-text">{broadcastWhatsapp?"Nenhuma conversa individual encontrada no seu WhatsApp.":"Nenhum lead com telefone válido nesta lista."}</p>}
           </div>
           {broadcastError&&<p className="tunnel-error" role="alert">{broadcastError}</p>}
           <div className="tunnel-actions">

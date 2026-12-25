@@ -211,18 +211,20 @@ export async function saveWahaTunnelUrl(urlRaw: string): Promise<{ success?: boo
 export type WhatsappChatsDiagnostics = {
   fonte: string; totalBruto: number; gruposStatus: number; semTelefone: number;
   bloqueados: number; proprio: number; validos: number;
+  cus: number; lid: number; semTelefoneConhecido: number;
+  idInvalido: number; duplicados: number;
   sessao: string; statusSessao: string; sessaoConfigurada: string; sessaoTrocada: boolean;
-  tentativas: { fonte: string; sessao: string; totalBruto: number; validos: number; gruposStatus: number; semTelefone: number; httpStatus: number }[];
+  tentativas: { fonte: string; sessao: string; totalBruto: number; validos: number; gruposStatus: number; semTelefone: number; httpStatus: number; cus: number; lid: number; semTelefoneConhecido: number; idInvalido: number; duplicados: number }[];
 };
 
-export async function getWhatsappChats(): Promise<{ chats?: { nome: string; telefone: string }[]; total?: number; skippedGroups?: number; skippedNoPhone?: number; diagnostics?: WhatsappChatsDiagnostics; error?: string }> {
+export async function getWhatsappChats(): Promise<{ chats?: { nome: string; telefone: string; chatId: string }[]; total?: number; skippedGroups?: number; skippedNoPhone?: number; diagnostics?: WhatsappChatsDiagnostics; error?: string }> {
   try {
     const { status, data } = await botControl("?action=whatsapp-chats");
     if (status !== 200) return { error: typeof data.error === "string" ? data.error : "Não foi possível listar as conversas do WhatsApp." };
     const chats = Array.isArray(data.chats)
       ? (data.chats as Record<string, unknown>[])
-          .map((c) => ({ nome: typeof c?.nome === "string" ? c.nome : "", telefone: typeof c?.telefone === "string" ? c.telefone : "" }))
-          .filter((c) => c.telefone)
+          .map((c) => ({ nome: typeof c?.nome === "string" ? c.nome : "", telefone: typeof c?.telefone === "string" ? c.telefone : "", chatId: typeof c?.chatId === "string" ? c.chatId : "" }))
+          .filter((c) => c.chatId)
       : [];
     const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
     const str = (v: unknown) => (typeof v === "string" ? v.slice(0, 60) : "");
@@ -231,6 +233,9 @@ export async function getWhatsappChats(): Promise<{ chats?: { nome: string; tele
       fonte: str(rawDiag.fonte), totalBruto: num(rawDiag.totalBruto),
       gruposStatus: num(rawDiag.gruposStatus), semTelefone: num(rawDiag.semTelefone),
       bloqueados: num(rawDiag.bloqueados), proprio: num(rawDiag.proprio),
+      cus: num(rawDiag.cus), lid: num(rawDiag.lid),
+      semTelefoneConhecido: num(rawDiag.semTelefoneConhecido),
+      idInvalido: num(rawDiag.idInvalido), duplicados: num(rawDiag.duplicados),
       validos: num(rawDiag.validos), sessao: str(rawDiag.sessao),
       statusSessao: str(rawDiag.statusSessao), sessaoConfigurada: str(rawDiag.sessaoConfigurada),
       sessaoTrocada: rawDiag.sessaoTrocada === true,
@@ -239,6 +244,9 @@ export async function getWhatsappChats(): Promise<{ chats?: { nome: string; tele
             fonte: str(t?.fonte), sessao: str(t?.sessao), totalBruto: num(t?.totalBruto),
             validos: num(t?.validos), gruposStatus: num(t?.gruposStatus),
             semTelefone: num(t?.semTelefone), httpStatus: num(t?.httpStatus),
+            cus: num(t?.cus), lid: num(t?.lid),
+            semTelefoneConhecido: num(t?.semTelefoneConhecido),
+            idInvalido: num(t?.idInvalido), duplicados: num(t?.duplicados),
           }))
         : [],
     } : undefined;
@@ -254,11 +262,11 @@ export async function getWhatsappChats(): Promise<{ chats?: { nome: string; tele
  * BancoImob escreve a mensagem de Natal de cada pessoa pelo contexto
  * da conversa dela, sem gravar destinatário nem contexto em banco/log.
  * Sem a flag e sem contexto, o texto vai literal. */
-export async function sendBroadcast(message: string, recipients: { telefone: string; nome: string; contexto?: string }[], options?: { personalizarNatal?: boolean }): Promise<{ success?: boolean; sent?: number; failed?: number; results?: { nome: string; telefone?: string; ok: boolean; error?: string }[]; error?: string }> {
+export async function sendBroadcast(message: string, recipients: { telefone: string; nome: string; contexto?: string; chatId?: string }[], options?: { personalizarNatal?: boolean }): Promise<{ success?: boolean; sent?: number; failed?: number; results?: { nome: string; telefone?: string; chatId?: string; ok: boolean; error?: string }[]; error?: string }> {
   try {
     const { status, data } = await botControl("", { method: "POST", body: { action: "broadcast", message, recipients, ...(options?.personalizarNatal ? { personalizarNatal: true } : {}) } });
     if (status !== 200) return { error: typeof data.error === "string" ? data.error : "Não foi possível enviar a mensagem para todos." };
-    return { success: true, sent: typeof data.sent === "number" ? data.sent : 0, failed: typeof data.failed === "number" ? data.failed : 0, results: Array.isArray(data.results) ? data.results as { nome: string; telefone?: string; ok: boolean; error?: string }[] : [] };
+    return { success: true, sent: typeof data.sent === "number" ? data.sent : 0, failed: typeof data.failed === "number" ? data.failed : 0, results: Array.isArray(data.results) ? data.results as { nome: string; telefone?: string; chatId?: string; ok: boolean; error?: string }[] : [] };
   } catch {
     return { error: "Não consegui falar com o BancoImob para enviar." };
   }
