@@ -11,6 +11,7 @@ import { getBotActive, getBotStatesVerified, markLastMessageSent, getWahaTunnelU
 import { BudgetInput, PeoplePicker } from "@/components/people-budget-inputs";
 import { anuncioUrl, budgetLabel, formatDateBR, formatPeriodBR, relativeActivity, stripAnnouncementLink, whatsappUrl } from "@/lib/consulta";
 import { OFFLINE_QUEUE_EVENT, enqueueOfflineOp, getOfflineSnapshot, listOfflineOps, saveOfflineSnapshot, type OfflineOp } from "@/lib/offline";
+import { OCCASION_SEND_STORAGE_KEY, applySubBatchResult, interruptOccasionSend, isOccasionSendComplete, newOccasionSendState, parseOccasionSendState, remainingRecipients, resumeOccasionSend, uncertainRecipients, type OccasionSendState } from "@/lib/occasion-send-state";
 
 type WhatsappMessage = { role: string; message: string };
 type WhatsappInfo = {
@@ -705,9 +706,11 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
   const [broadcastBusy,setBroadcastBusy]=useState(false);
   const [broadcastError,setBroadcastError]=useState("");
   const [broadcastConfirm,setBroadcastConfirm]=useState(false);
-  /* "Todo meu WhatsApp": lista transitória, só na memória da tela para
-   * conferir/desligar/disparar. Nunca vira lead nem é salva em banco,
-   * localStorage ou log (condição do Andre). null = lista de leads. */
+  /* "Todo meu WhatsApp": lista transitória para conferir/desligar/
+   * disparar. Nunca vira lead nem é salva em banco/servidor/log
+   * (condição do Andre). Única exceção: durante o envio pelo
+   * celular, o andamento fica só neste aparelho para retomar sem
+   * duplicar, apagado ao concluir. null = lista de leads. */
   const [broadcastWhatsapp,setBroadcastWhatsapp]=useState<{nome:string;telefone:string;chatId:string}[]|null>(null);
   const [broadcastWhatsappBusy,setBroadcastWhatsappBusy]=useState(false);
   /* Diagnóstico da carga (só contadores/fonte/sessão, sem nome nem
@@ -720,6 +723,78 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
   const [snowOccasion,setSnowOccasion]=useState<BroadcastOccasion|null>(null);
   const [broadcastOccasionId,setBroadcastOccasionId]=useState("natal");
   const [broadcastProgress,setBroadcastProgress]=useState("");
+  /* Segundo plano NO CELULAR (decisão do Andre: PC fica para depois):
+   * o envio anda pela tela com Wake Lock e notificação; se o app
+   * for congelado/fechado, o estado guardado só neste aparelho
+   * (nunca no BancoLead/banco/servidor) permite retomar sem
+   * duplicar. É apagado ao concluir. */
+  const [phoneSend,setPhoneSend]=useState<OccasionSendState|null>(null);
+  const [phoneSending,setPhoneSending]=useState(false);
+  const phoneStopRef=useRef(false);
+  const phoneSendRef=useRef<OccasionSendState|null>(null);
+  function persistPhoneSend(state:OccasionSendState|null){
+    phoneSendRef.current=state;
+    setPhoneSend(state);
+    try{
+      if(state) localStorage.setItem(OCCASION_SEND_STORAGE_KEY,JSON.stringify(state));
+      else localStorage.removeItem(OCCASION_SEND_STORAGE_KEY);
+    }catch{/* sem armazenamento local, segue só na tela */}
+  }
+  function notifyPhoneSend(title:string,body:string){
+    try{
+      if(typeof Notification==="undefined"||Notification.permission!=="granted") return;
+      if(navigator.serviceWorker?.ready){
+        void navigator.serviceWorker.ready.then(reg=>reg.showNotification(title,{body,tag:"bl-occasion-send"})).catch(()=>{ try{ new Notification(title,{body}); }catch{/* ok */} });
+      }else{
+        new Notification(title,{body});
+      }
+    }catch{/* notificação é aviso, nunca trava o envio */}
+  }
+  /* Reabriu o app com envio interrompido: reconhece, marca o
+   * sub-lote que estava no ar como incerto (não reenvia) e abre a
+   * tela já com quem recebeu desligado, para retomar. */
+  useEffect(()=>{
+    if(!isAdmin) return;
+    let saved:OccasionSendState|null=null;
+    try{ saved=parseOccasionSendState(localStorage.getItem(OCCASION_SEND_STORAGE_KEY)); }catch{ saved=null; }
+    if(!saved) return;
+    const interrupted=interruptOccasionSend(saved);
+    persistPhoneSend(interrupted);
+    setBroadcastWhatsapp(interrupted.recipients);
+    setBroadcastWhatsappDiag(null);
+    setBroadcastMsg(interrupted.message);
+    setBroadcastOccasionId(interrupted.occasionId);
+    setBroadcastOff(new Set([...interrupted.doneIds,...interrupted.uncertainIds].map(id=>"wa:"+id)));
+    setBroadcastConfirm(true);
+    setBroadcastOpen(true);
+    const rest=remainingRecipients(interrupted).length;
+    const uncertain=uncertainRecipients(interrupted).length;
+    setBroadcastProgress("Envio interrompido recuperado: "+interrupted.counts.sent+" enviada(s), "+interrupted.counts.skipped+" pulada(s), "+interrupted.counts.failed+" falha(s)"+(interrupted.counts.base?", "+interrupted.counts.base+" no texto base":"")+" de "+interrupted.recipients.length+". Restam "+rest+" para enviar"+(uncertain?"; "+uncertain+" incerta(s) não serão reenviadas — confira no WhatsApp":"")+".");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[isAdmin]);
+  /* Wake Lock durante todo o envio pelo celular, reacquirido ao
+   * voltar para a tela; liberado ao terminar/parar. */
+  useEffect(()=>{
+    if(!phoneSending) return;
+    let lock:{release:()=>Promise<void>}|null=null;
+    let alive=true;
+    const nav=navigator as Navigator&{wakeLock?:{request:(t:string)=>Promise<{release:()=>Promise<void>}>}};
+    const acquire=()=>{
+      if(document.visibilityState!=="visible") return;
+      nav.wakeLock?.request("screen").then(l=>{ if(alive) lock=l; else void l.release().catch(()=>{}); }).catch(()=>{});
+    };
+    acquire();
+    document.addEventListener("visibilitychange",acquire);
+    window.addEventListener("pageshow",acquire);
+    window.addEventListener("focus",acquire);
+    return ()=>{
+      alive=false;
+      document.removeEventListener("visibilitychange",acquire);
+      window.removeEventListener("pageshow",acquire);
+      window.removeEventListener("focus",acquire);
+      void lock?.release().catch(()=>{});
+    };
+  },[phoneSending]);
   /* Segundo plano pelo PC: id + contadores do trabalho no servidor
    * local do Andre. Só isso fica na tela — a lista nunca é salva. */
   const [broadcastJob,setBroadcastJob]=useState<BroadcastJobProgress|null>(null);
@@ -772,7 +847,8 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
     finally{ setBroadcastPendingBusy(false); }
   }
   async function loadWhatsappChats(occasionOverride?: BroadcastOccasion){
-    if(broadcastWhatsappBusy||broadcastBusy) return;
+    if(broadcastWhatsappBusy||broadcastBusy||phoneSending) return;
+    if(phoneSendRef.current){setBroadcastError("Há um envio interrompido guardado neste aparelho. Retome ou descarte ele antes de carregar a lista de novo, para não duplicar.");return;}
     setBroadcastWhatsappBusy(true);setBroadcastError("");
     try{
       const r=await getWhatsappChats();
@@ -847,49 +923,95 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
    * progresso na tela. Quem já recebeu é desligado na lista a cada
    * sub-lote; se um sub-lote falhar, para e reporta, sem repetir
    * quem já recebeu nem sub-lote concluído. */
-  async function sendWhatsappBroadcastNow(){
-    const message=broadcastMsg.trim();
+  async function sendWhatsappBroadcastNow(resumeState?:OccasionSendState){
+    const message=(resumeState?.message||broadcastMsg).trim();
     if(!message){setBroadcastError("Escreva a mensagem que vai para todo o seu WhatsApp. Use {nome} para o primeiro nome de cada pessoa.");return;}
-    const recipients=[...broadcastWhatsappOn];
-    const batches=chunkBroadcast(recipients,25,5);
-    let sent=0,failed=0,skipped=0,processed=0,baseFallback=0;
-    const sentIds=new Set<string>();
-    setBroadcastProgress("Enviando… 0 de "+recipients.length);
-    for(let b=0;b<batches.length;b++){
-      for(let sub=0;sub<batches[b].length;sub++){
-        const batch=batches[b][sub];
-        let r;
-        try{ r=await sendBroadcast(message,batch.map(c=>({telefone:c.telefone,nome:c.nome,chatId:c.chatId})),{personalizarOcasiao:broadcastOccasionId}); }
-        catch{ r={error:"Não consegui falar com o BancoImob para enviar."}; }
-        if(r.error){
-          setBroadcastOff(prev=>new Set([...prev,...sentIds]));
-          setBroadcastProgress("");
-          setBroadcastError("Parei no lote "+(b+1)+" de "+batches.length+": "+r.error+" Já receberam "+sent+" pessoa(s); quem já recebeu ficou desligado na lista para não duplicar."+(/demorou demais/i.test(r.error)?" Confira no WhatsApp antes de tentar de novo: parte desse lote pode ter recebido.":""));
+    const occasionId=resumeState?.occasionId||broadcastOccasionId;
+    let state=resumeState?resumeOccasionSend(resumeState):newOccasionSendState(occasionId,message,[...broadcastWhatsappOn]);
+    if(!state.recipients.length){setBroadcastError("Ninguém selecionado para receber.");return;}
+    // Permissão de notificação ao disparar: avisa ao terminar/parar.
+    try{
+      if("Notification" in window&&Notification.permission==="default") await Notification.requestPermission().catch(()=>{});
+    }catch{/* segue sem notificação */}
+    phoneStopRef.current=false;
+    setPhoneSending(true);
+    state={...state,status:"enviando",lastError:undefined};
+    persistPhoneSend(state);
+    setBroadcastWhatsapp(state.recipients);
+    const total=state.recipients.length;
+    const summary=(st:OccasionSendState)=>st.counts.sent+" enviada(s), "+st.counts.skipped+" pulada(s), "+st.counts.failed+" falha(s)"+(st.counts.base?", "+st.counts.base+" no texto base":"")+" de "+total;
+    try{
+      while(!isOccasionSendComplete(state)){
+        if(phoneStopRef.current){
+          state={...state,status:"parado",inflightIds:[]};
+          persistPhoneSend(state);
+          setBroadcastProgress("Envio parado por você: "+summary(state)+". Restam "+remainingRecipients(state).length+" — retome quando quiser, quem já recebeu não recebe de novo.");
+          notifyPhoneSend("BancoLead — envio parado",summary(state)+". Restam "+remainingRecipients(state).length+" para retomar.");
           return;
         }
-        sent+=r.sent??0;
-        failed+=r.failed??0;
-        skipped+=r.skipped??0;
-        baseFallback+=r.baseFallback??0;
-        processed+=batch.length;
-        /* Quem recebeu e quem foi pulado (deseducada/excluída) fica
-         * desligado como resolvido, para não duplicar nem repetir. */
-        (r.results||[]).forEach(res=>{ if((res.ok||res.skipped)&&res.chatId) sentIds.add("wa:"+res.chatId); });
-        setBroadcastOff(prev=>new Set([...prev,...sentIds]));
-        setBroadcastProgress("Enviando… "+processed+" de "+recipients.length+" (lote "+(b+1)+" de "+batches.length+")");
+        const remaining=remainingRecipients(state);
+        const batches=chunkBroadcast(remaining,25,5);
+        const batch=batches[0][0];
+        const processedBefore=total-remaining.length;
+        const batchNo=Math.floor(processedBefore/25)+1;
+        const batchesTotal=Math.ceil(total/25);
+        const subNo=Math.floor((processedBefore%25)/5)+1;
+        const subsTotal=Math.min(5,Math.ceil((total-(batchNo-1)*25)/5));
+        state={...state,inflightIds:batch.map(c=>c.chatId)};
+        persistPhoneSend(state);
+        setBroadcastProgress("Enviando pelo celular… "+processedBefore+" de "+total+" (lote "+batchNo+" de "+batchesTotal+", sub-lote "+subNo+" de "+subsTotal+") · "+summary(state));
+        let r;
+        try{ r=await sendBroadcast(message,batch.map(c=>({telefone:c.telefone,nome:c.nome,chatId:c.chatId})),{personalizarOcasiao:occasionId}); }
+        catch{ r={error:"Não consegui falar com o BancoImob para enviar."}; }
+        if(r.error){
+          // Sub-lote no ar com erro é incerto: pode ter recebido.
+          // Não reenvia automaticamente; segue na retomada com os demais.
+          state={...interruptOccasionSend(state),status:"erro",lastError:r.error};
+          persistPhoneSend(state);
+          setBroadcastOff(new Set([...state.doneIds,...state.uncertainIds].map(id=>"wa:"+id)));
+          const uncertain=uncertainRecipients(state);
+          setBroadcastError("Parei no lote "+batchNo+" de "+batchesTotal+": "+r.error+" "+summary(state)+". O sub-lote que estava no ar ("+uncertain.map(c=>c.nome||"sem nome").join(", ")+") ficou incerto e não será reenviado — confira no WhatsApp. Retome para enviar aos demais.");
+          setBroadcastProgress("");
+          notifyPhoneSend("BancoLead — envio parou por erro",summary(state)+". Abra o app para retomar sem duplicar.");
+          return;
+        }
+        if(!(r.results||[]).length&&batch.length){
+          state={...interruptOccasionSend(state),status:"erro",lastError:"Envio sem confirmação por pessoa."};
+          persistPhoneSend(state);
+          setBroadcastOff(new Set([...state.doneIds,...state.uncertainIds].map(id=>"wa:"+id)));
+          setBroadcastError("O envio voltou sem confirmação por pessoa, então o sub-lote no ar ficou incerto e não será reenviado. "+summary(state)+". Retome para enviar aos demais.");
+          setBroadcastProgress("");
+          notifyPhoneSend("BancoLead — envio parou sem confirmação",summary(state)+". Abra o app para retomar.");
+          return;
+        }
+        state=applySubBatchResult(state,batch,r);
+        persistPhoneSend(state);
+        setBroadcastOff(new Set([...state.doneIds,...state.uncertainIds].map(id=>"wa:"+id)));
+        setBroadcastProgress("Enviando pelo celular… "+(total-remainingRecipients(state).length)+" de "+total+" (lote "+batchNo+" de "+batchesTotal+") · "+summary(state));
       }
+      const uncertain=uncertainRecipients(state);
+      const finalText="Envio terminou: "+summary(state)+"."+(uncertain.length?" "+uncertain.length+" incerta(s) ("+uncertain.map(c=>c.nome||"sem nome").join(", ")+") não foram reenviadas — confira no WhatsApp.":"")+(state.failedIds.length?" Toque em retomar para tentar só as falhas de novo.":"");
+      // Com falha confirmada, o estado local fica para retomar só
+      // as falhas; sem falha, concluiu e o estado é apagado.
+      persistPhoneSend(state.failedIds.length?{...state,status:"parado",inflightIds:[]}:null);
+      setBroadcastProgress(finalText);
+      setNotice(finalText);
+      notifyPhoneSend("BancoLead — envio terminou",summary(state)+(uncertain.length?". "+uncertain.length+" incerta(s) para conferir no WhatsApp.":"."));
+      if(!state.failedIds.length) setBroadcastConfirm(false);
+    }finally{
+      setPhoneSending(false);
     }
+  }
+  function stopPhoneSend(){
+    phoneStopRef.current=true;
+    setBroadcastProgress("Parando depois do sub-lote atual… quem já recebeu não recebe de novo.");
+  }
+  function discardPhoneSend(){
+    if(phoneSending) return;
+    persistPhoneSend(null);
     setBroadcastProgress("");
-    const skippedText=(skipped>0?" "+skipped+" pulado(s) (deseducada/excluída) ficaram desligados.":"")+(baseFallback>0?" "+baseFallback+" saíram com o texto base (sem contexto na conversa).":"");
-    if(failed>0){
-      setBroadcastError("Mensagem enviada para "+sent+" pessoa(s) do WhatsApp; "+failed+" falharam e continuam ligadas na lista. Quem já recebeu ficou desligado para não duplicar."+skippedText);
-      return;
-    }
-    setNotice("Mensagem enviada para "+sent+" pessoa(s) do seu WhatsApp."+skippedText);
-    setBroadcastOpen(false);
-    setBroadcastWhatsapp(null);
-    setBroadcastWhatsappDiag(null);
-    setBroadcastConfirm(false);
+    setBroadcastError("");
+    setNotice("Envio interrompido descartado neste aparelho. Nada foi reenviado.");
   }
   /* Segundo plano pelo PC (pedido do Andre): a fila roda no servidor
    * local dele, ao lado do WAHA. Disparou, pode fechar o app; o
@@ -913,11 +1035,11 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
     }catch{ setBroadcastError("Não consegui iniciar o envio em segundo plano agora."); }
     finally{ setBroadcastBusy(false); }
   }
-  async function sendBroadcastNow(){
+  async function sendBroadcastNow(resumeState?:OccasionSendState){
     if(broadcastBusy||!broadcastTotalOn) return;
     setBroadcastBusy(true);setBroadcastError("");
     if(broadcastWhatsapp){
-      try{ await sendWhatsappBroadcastNow(); }
+      try{ await sendWhatsappBroadcastNow(resumeState); }
       finally{ setBroadcastBusy(false); }
       return;
     }
@@ -1602,7 +1724,16 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
                 </div>)}
             {!broadcastTotalList&&<p className="info-text">{broadcastWhatsapp?"Nenhuma conversa individual encontrada no seu WhatsApp.":"Nenhum lead com telefone válido nesta lista."}</p>}
           </div>
+          {broadcastWhatsapp&&broadcastConfirm&&!phoneSending&&<div className="info-text">
+            <p><strong>Enviar pelo celular (2º plano do jeito que o app permite):</strong> deixe o BancoLead aberto com a tela acesa — o app segura a tela ligada e avisa por notificação quando terminar. Antes, uma vez só no Android: Configurações → Apps → BancoLead → Bateria → <strong>Sem restrições</strong>, e permita as notificações do app. Se fechar o app, o envio pode pausar; ao reabrir, ele retoma de onde parou sem duplicar quem já recebeu. Sobrepor outros apps não é necessário. O andamento fica guardado só neste aparelho durante o envio e é apagado ao concluir — nada vai para o BancoLead/banco.</p>
+          </div>}
+          {phoneSend&&!phoneSending&&<div className="info-text" role="status">
+            <p>Envio pelo celular interrompido neste aparelho: {phoneSend.counts.sent} enviada(s), {phoneSend.counts.skipped} pulada(s), {phoneSend.counts.failed} falha(s){phoneSend.counts.base?", "+phoneSend.counts.base+" no texto base":""} de {phoneSend.recipients.length}. Restam {remainingRecipients(phoneSend).length+phoneSend.failedIds.length} para enviar{uncertainRecipients(phoneSend).length?"; "+uncertainRecipients(phoneSend).length+" incerta(s) ("+uncertainRecipients(phoneSend).map(c=>c.nome||"sem nome").join(", ")+") não serão reenviadas — confira no WhatsApp":""}.</p>
+            <button type="button" className="btn primary" disabled={broadcastBusy} onClick={()=>void sendBroadcastNow(phoneSend)}>Retomar envio de onde parou</button>{" "}
+            <button type="button" className="btn secondary" disabled={broadcastBusy} onClick={discardPhoneSend}>Descartar envio interrompido</button>
+          </div>}
           {broadcastProgress&&<p className="info-text" role="status">{broadcastProgress}</p>}
+          {phoneSending&&<button type="button" className="btn secondary" onClick={stopPhoneSend}>Parar envio (retoma depois sem duplicar)</button>}
           {broadcastJob&&<div className="info-text" role="status">
             <p>{broadcastJob.status==="concluido"
               ? "Envio em segundo plano terminou: "+broadcastJob.enviados+" enviada(s), "+broadcastJob.pulados+" pulada(s) (deseducada/excluída), "+broadcastJob.falhas+" falha(s), de "+broadcastJob.total+"." + (broadcastJob.base ? " " + broadcastJob.base + " saíram com o texto base (sem contexto)." : "")
@@ -1613,8 +1744,8 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
           <div className="tunnel-actions">
             <button type="button" className="btn secondary" disabled={broadcastBusy} onClick={closeBroadcast}>{broadcastJob&&broadcastJob.status!=="concluido"?"Fechar (segue no PC)":"Cancelar"}</button>
             {broadcastConfirm&&broadcastWhatsapp
-              ? <><button type="button" className="btn primary" disabled={broadcastBusy} onClick={()=>void startBackgroundBroadcast()}>{broadcastBusy?"Iniciando…":"Enviar em 2º plano pelo meu PC ("+broadcastTotalOn+")"}</button>
-                <button type="button" className="btn secondary" disabled={broadcastBusy} onClick={()=>void sendBroadcastNow()}>{broadcastBusy?(broadcastProgress||"Enviando…"):"Enviar por esta tela ("+broadcastTotalOn+")"}</button></>
+              ? <><button type="button" className="btn primary" disabled={broadcastBusy||phoneSending||!!phoneSend} onClick={()=>void sendBroadcastNow()}>{phoneSending?(broadcastProgress||"Enviando pelo celular…"):phoneSend?"Retome ou descarte o envio interrompido acima":"Enviar pelo celular ("+broadcastTotalOn+")"}</button>
+                <button type="button" className="btn secondary" disabled={broadcastBusy||phoneSending} onClick={()=>void startBackgroundBroadcast()}>{broadcastBusy&&!phoneSending?"Iniciando…":"Enviar em 2º plano pelo meu PC ("+broadcastTotalOn+")"}</button></>
               : broadcastConfirm
               ? <button type="button" className="btn primary" disabled={broadcastBusy} onClick={()=>void sendBroadcastNow()}>{broadcastBusy?(broadcastProgress||"Enviando…"):"Confirmar envio para "+broadcastTotalOn}</button>
               : <button type="button" className="btn primary" disabled={!broadcastTotalOn||broadcastWhatsappBusy} onClick={()=>setBroadcastConfirm(true)}>{"Enviar para "+broadcastTotalOn}</button>}
