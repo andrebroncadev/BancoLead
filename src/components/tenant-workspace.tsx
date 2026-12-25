@@ -180,12 +180,12 @@ function tenantSpecialDates(tenant: Tenant): SpecialDate[] {
  * fechada do BancoImob; texto base no tom do Andre, sem vender. */
 type BroadcastOccasion = { id: string; label: string; baseText: string };
 const BROADCAST_OCCASIONS: BroadcastOccasion[] = [
-  { id: "natal", label: "Natal", baseText: "Olá, {nome}! Passando pra te desejar um Feliz Natal, com muita saúde e paz pra você e sua família. Obrigado pela confiança. Um abraço, André" },
-  { id: "ano-novo", label: "Ano Novo", baseText: "Olá, {nome}! Passando pra te desejar um Feliz Ano Novo, com muita saúde e paz pra você e sua família. Que seja um ano de boas notícias. Obrigado pela confiança. Um abraço, André" },
-  { id: "pascoa", label: "Páscoa", baseText: "Olá, {nome}! Passando pra te desejar uma Feliz Páscoa, com muita paz pra você e sua família. Obrigado pela confiança. Um abraço, André" },
-  { id: "dia-das-maes", label: "Dia das Mães", baseText: "Olá, {nome}! Passando pra desejar um feliz Dia das Mães pra você e sua família, com muito carinho. Um abraço, André" },
-  { id: "dia-dos-namorados", label: "Dia dos Namorados", baseText: "Olá, {nome}! Passando pra desejar um feliz Dia dos Namorados pra você, com muito carinho. Um abraço, André" },
-  { id: "dia-dos-pais", label: "Dia dos Pais", baseText: "Olá, {nome}! Passando pra desejar um feliz Dia dos Pais pra você e sua família, com muito carinho. Um abraço, André" },
+  { id: "natal", label: "Natal", baseText: "Olá, {nome}! Passando pra te desejar um Feliz Natal, com muita saúde e paz pra você e sua família." },
+  { id: "ano-novo", label: "Ano Novo", baseText: "Olá, {nome}! Passando pra te desejar um Feliz Ano Novo, com muita saúde e paz pra você e sua família. Que seja um ano de boas notícias." },
+  { id: "pascoa", label: "Páscoa", baseText: "Olá, {nome}! Passando pra te desejar uma Feliz Páscoa, com muita paz pra você e sua família." },
+  { id: "dia-das-maes", label: "Dia das Mães", baseText: "Olá, {nome}! Passando pra desejar um feliz Dia das Mães pra você e sua família, com muito carinho." },
+  { id: "dia-dos-namorados", label: "Dia dos Namorados", baseText: "Olá, {nome}! Passando pra desejar um feliz Dia dos Namorados pra você, com muito carinho." },
+  { id: "dia-dos-pais", label: "Dia dos Pais", baseText: "Olá, {nome}! Passando pra desejar um feliz Dia dos Pais pra você e sua família, com muito carinho." },
 ];
 function occasionById(id: string): BroadcastOccasion {
   return BROADCAST_OCCASIONS.find(o=>o.id===id) || BROADCAST_OCCASIONS[0];
