@@ -202,13 +202,34 @@ export async function saveWahaTunnelUrl(urlRaw: string): Promise<{ success?: boo
   }
 }
 
+/** Todas as conversas individuais do WhatsApp do Andre (pessoal,
+ * proprietários e leads), só admin, via WAHA/BancoImob. A lista é
+ * transitória: só volta para a tela conferir e disparar — não vira
+ * lead, não é salva em banco, cache nem log. */
+export async function getWhatsappChats(): Promise<{ chats?: { nome: string; telefone: string }[]; total?: number; skippedGroups?: number; skippedNoPhone?: number; error?: string }> {
+  try {
+    const { status, data } = await botControl("?action=whatsapp-chats");
+    if (status !== 200) return { error: typeof data.error === "string" ? data.error : "Não foi possível listar as conversas do WhatsApp." };
+    const chats = Array.isArray(data.chats)
+      ? (data.chats as Record<string, unknown>[])
+          .map((c) => ({ nome: typeof c?.nome === "string" ? c.nome : "", telefone: typeof c?.telefone === "string" ? c.telefone : "" }))
+          .filter((c) => c.telefone)
+      : [];
+    return { chats, total: chats.length, skippedGroups: typeof data.skippedGroups === "number" ? data.skippedGroups : 0, skippedNoPhone: typeof data.skippedNoPhone === "number" ? data.skippedNoPhone : 0 };
+  } catch {
+    return { error: "Não consegui falar com o BancoImob para listar as conversas do WhatsApp." };
+  }
+}
+
 /** Mensagem para vários leads (reativação/boas festas). Só admin; o
- * envio sai pelo WAHA via BancoImob, um a um, com {nome} personalizado. */
-export async function sendBroadcast(message: string, recipients: { telefone: string; nome: string; contexto?: string }[]): Promise<{ success?: boolean; sent?: number; failed?: number; results?: { nome: string; ok: boolean; error?: string }[]; error?: string }> {
+ * envio sai pelo WAHA via BancoImob, um a um, com {nome} personalizado.
+ * Sem contexto, o texto vai literal (caminho "Todo meu WhatsApp") e
+ * nenhum destinatário é gravado em banco/log. */
+export async function sendBroadcast(message: string, recipients: { telefone: string; nome: string; contexto?: string }[]): Promise<{ success?: boolean; sent?: number; failed?: number; results?: { nome: string; telefone?: string; ok: boolean; error?: string }[]; error?: string }> {
   try {
     const { status, data } = await botControl("", { method: "POST", body: { action: "broadcast", message, recipients } });
     if (status !== 200) return { error: typeof data.error === "string" ? data.error : "Não foi possível enviar a mensagem para todos." };
-    return { success: true, sent: typeof data.sent === "number" ? data.sent : 0, failed: typeof data.failed === "number" ? data.failed : 0, results: Array.isArray(data.results) ? data.results as { nome: string; ok: boolean; error?: string }[] : [] };
+    return { success: true, sent: typeof data.sent === "number" ? data.sent : 0, failed: typeof data.failed === "number" ? data.failed : 0, results: Array.isArray(data.results) ? data.results as { nome: string; telefone?: string; ok: boolean; error?: string }[] : [] };
   } catch {
     return { error: "Não consegui falar com o BancoImob para enviar." };
   }
