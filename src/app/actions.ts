@@ -215,17 +215,18 @@ export type WhatsappChatsDiagnostics = {
   cus: number; lid: number; semTelefoneConhecido: number;
   idInvalido: number; duplicados: number; semNomeFora: number;
   excluidosNome: number; empresasFora: number;
+  incluidosLista: number; incluidosListaTotal: number;
   sessao: string; statusSessao: string; sessaoConfigurada: string; sessaoTrocada: boolean;
   tentativas: { fonte: string; sessao: string; totalBruto: number; validos: number; gruposStatus: number; semTelefone: number; httpStatus: number; cus: number; lid: number; semTelefoneConhecido: number; idInvalido: number; duplicados: number }[];
 };
 
-export async function getWhatsappChats(): Promise<{ chats?: { nome: string; telefone: string; chatId: string }[]; total?: number; skippedGroups?: number; skippedNoPhone?: number; diagnostics?: WhatsappChatsDiagnostics; error?: string }> {
+export async function getWhatsappChats(): Promise<{ chats?: { nome: string; telefone: string; chatId: string; incluidoLista?: boolean }[]; total?: number; skippedGroups?: number; skippedNoPhone?: number; diagnostics?: WhatsappChatsDiagnostics; error?: string }> {
   try {
     const { status, data } = await botControl("?action=whatsapp-chats");
     if (status !== 200) return { error: typeof data.error === "string" ? data.error : "Não foi possível listar as conversas do WhatsApp." };
     const chats = Array.isArray(data.chats)
       ? (data.chats as Record<string, unknown>[])
-          .map((c) => ({ nome: typeof c?.nome === "string" ? c.nome.trim() : "", telefone: typeof c?.telefone === "string" ? c.telefone : "", chatId: typeof c?.chatId === "string" ? c.chatId : "" }))
+          .map((c) => ({ nome: typeof c?.nome === "string" ? c.nome.trim() : "", telefone: typeof c?.telefone === "string" ? c.telefone : "", chatId: typeof c?.chatId === "string" ? c.chatId : "", incluidoLista: c?.incluidoLista === true }))
           // "Sem nome" sai: só entra quem tem nome próprio (com
           // letra; vazio, só número ou só emoji/símbolo fica fora).
           // O BancoImob já filtra; aqui é a segunda trava da tela.
@@ -243,6 +244,7 @@ export async function getWhatsappChats(): Promise<{ chats?: { nome: string; tele
       idInvalido: num(rawDiag.idInvalido), duplicados: num(rawDiag.duplicados),
       semNomeFora: num(rawDiag.semNomeFora),
       excluidosNome: num(rawDiag.excluidosNome), empresasFora: num(rawDiag.empresasFora),
+      incluidosLista: num(rawDiag.incluidosLista), incluidosListaTotal: num(rawDiag.incluidosListaTotal),
       validos: num(rawDiag.validos), sessao: str(rawDiag.sessao),
       statusSessao: str(rawDiag.statusSessao), sessaoConfigurada: str(rawDiag.sessaoConfigurada),
       sessaoTrocada: rawDiag.sessaoTrocada === true,
@@ -270,7 +272,7 @@ export async function getWhatsappChats(): Promise<{ chats?: { nome: string; tele
  * cada pessoa pelo contexto da conversa dela, sem gravar
  * destinatário nem contexto em banco/log. Sem a flag e sem
  * contexto, o texto vai literal. */
-export async function sendBroadcast(message: string, recipients: { telefone: string; nome: string; contexto?: string; chatId?: string }[], options?: { personalizarOcasiao?: string }): Promise<{ success?: boolean; sent?: number; failed?: number; skipped?: number; baseFallback?: number; results?: { nome: string; telefone?: string; chatId?: string; ok: boolean; skipped?: boolean; error?: string }[]; error?: string }> {
+export async function sendBroadcast(message: string, recipients: { telefone: string; nome: string; contexto?: string; chatId?: string; incluidoLista?: boolean }[], options?: { personalizarOcasiao?: string }): Promise<{ success?: boolean; sent?: number; failed?: number; skipped?: number; baseFallback?: number; results?: { nome: string; telefone?: string; chatId?: string; ok: boolean; skipped?: boolean; error?: string }[]; error?: string }> {
   try {
     // O BancoImob tem orçamento duro de ~42s no broadcast de
     // ocasião; 50s aqui distingue "demorou demais" de erro dele,
@@ -297,7 +299,7 @@ export type BroadcastJobProgress = {
  * no servidor local dele (atrás do mesmo túnel), então fechar o app
  * não para o envio. A lista só passa por aqui — não é salva no
  * BancoLead, banco, cache nem log. */
-export async function startBroadcastJob(message: string, recipients: { telefone: string; nome: string; chatId: string }[], ocasiao: string): Promise<{ job?: BroadcastJobProgress; error?: string }> {
+export async function startBroadcastJob(message: string, recipients: { telefone: string; nome: string; chatId: string; incluidoLista?: boolean }[], ocasiao: string): Promise<{ job?: BroadcastJobProgress; error?: string }> {
   try {
     const { status, data } = await botControl("", { method: "POST", timeoutMs: 30000, body: { action: "broadcast-job", message, recipients, personalizarOcasiao: true, ocasiao } });
     if (status !== 200 || !data.job) return { error: typeof data.error === "string" ? data.error : "O servidor do seu PC não aceitou o envio." };

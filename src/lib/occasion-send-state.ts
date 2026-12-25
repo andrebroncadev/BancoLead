@@ -10,7 +10,7 @@
  * ter recebido, então não reenvia automaticamente — fica marcado
  * para conferência no WhatsApp e o envio segue com os demais. */
 
-export type OccasionRecipient = { nome: string; telefone: string; chatId: string };
+export type OccasionRecipient = { nome: string; telefone: string; chatId: string; incluidoLista?: boolean };
 
 export type OccasionSendCounts = {
   sent: number;

@@ -711,7 +711,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
    * (condição do Andre). Única exceção: durante o envio pelo
    * celular, o andamento fica só neste aparelho para retomar sem
    * duplicar, apagado ao concluir. null = lista de leads. */
-  const [broadcastWhatsapp,setBroadcastWhatsapp]=useState<{nome:string;telefone:string;chatId:string}[]|null>(null);
+  const [broadcastWhatsapp,setBroadcastWhatsapp]=useState<{nome:string;telefone:string;chatId:string;incluidoLista?:boolean}[]|null>(null);
   const [broadcastWhatsappBusy,setBroadcastWhatsappBusy]=useState(false);
   /* Diagnóstico da carga (só contadores/fonte/sessão, sem nome nem
    * telefone): explica na tela uma lista vazia. Também transitório. */
@@ -899,6 +899,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
     if(d.semNomeFora) parts.push(d.semNomeFora+" sem nome fora");
     if(d.excluidosNome) parts.push(d.excluidosNome+" excluído(s) por nome fora");
     if(d.empresasFora) parts.push(d.empresasFora+" empresa(s) fora");
+    if(d.incluidosListaTotal) parts.push("incluídos da sua lista: "+d.incluidosLista+" de "+d.incluidosListaTotal);
     if(d.idInvalido) parts.push(d.idInvalido+" ID(s) inválido(s) fora");
     if(d.duplicados) parts.push(d.duplicados+" duplicada(s) unida(s)");
     if(d.bloqueados) parts.push(d.bloqueados+" bloqueado(s) fora");
@@ -961,7 +962,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
         persistPhoneSend(state);
         setBroadcastProgress("Enviando pelo celular… "+processedBefore+" de "+total+" (lote "+batchNo+" de "+batchesTotal+", sub-lote "+subNo+" de "+subsTotal+") · "+summary(state));
         let r;
-        try{ r=await sendBroadcast(message,batch.map(c=>({telefone:c.telefone,nome:c.nome,chatId:c.chatId})),{personalizarOcasiao:occasionId}); }
+        try{ r=await sendBroadcast(message,batch.map(c=>({telefone:c.telefone,nome:c.nome,chatId:c.chatId,incluidoLista:c.incluidoLista===true})),{personalizarOcasiao:occasionId}); }
         catch{ r={error:"Não consegui falar com o BancoImob para enviar."}; }
         if(r.error){
           // Sub-lote no ar com erro é incerto: pode ter recebido.
@@ -1027,7 +1028,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
       if("Notification" in window&&Notification.permission==="default"){
         await Notification.requestPermission().catch(()=>{});
       }
-      const r=await startBroadcastJob(message,broadcastWhatsappOn.map(c=>({telefone:c.telefone,nome:c.nome,chatId:c.chatId})),broadcastOccasionId);
+      const r=await startBroadcastJob(message,broadcastWhatsappOn.map(c=>({telefone:c.telefone,nome:c.nome,chatId:c.chatId,incluidoLista:c.incluidoLista===true})),broadcastOccasionId);
       if(r.error||!r.job){setBroadcastError(r.error||"O servidor do seu PC não aceitou o envio.");return;}
       setBroadcastJob(r.job);
       setBroadcastConfirm(false);
