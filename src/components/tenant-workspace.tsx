@@ -842,7 +842,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
         if(r.error){
           setBroadcastOff(prev=>new Set([...prev,...sentIds]));
           setBroadcastProgress("");
-          setBroadcastError("Parei no lote "+(b+1)+" de "+batches.length+": "+r.error+" Já receberam "+sent+" pessoa(s); quem já recebeu ficou desligado na lista para não duplicar. Se foi tempo esgotado, confira no WhatsApp antes de tentar de novo: parte desse lote pode ter recebido.");
+          setBroadcastError("Parei no lote "+(b+1)+" de "+batches.length+": "+r.error+" Já receberam "+sent+" pessoa(s); quem já recebeu ficou desligado na lista para não duplicar."+(/demorou demais/i.test(r.error)?" Confira no WhatsApp antes de tentar de novo: parte desse lote pode ter recebido.":""));
           return;
         }
         sent+=r.sent??0;

@@ -109,7 +109,7 @@ function botPhone(phoneRaw: string): string {
   return /^55[1-9][0-9](9[0-9]{8}|[2-5][0-9]{7})$/.test(phone) ? phone : "";
 }
 
-async function botControl(path: string, init?: { method?: string; body?: unknown }) {
+async function botControl(path: string, init?: { method?: string; body?: unknown; timeoutMs?: number }) {
   const supabase = await createSupabaseServerClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return { status: 401, data: { error: "Sua sessão expirou. Entre novamente." } as Record<string, unknown> };
@@ -119,6 +119,7 @@ async function botControl(path: string, init?: { method?: string; body?: unknown
     method: init?.method || "GET",
     headers: { Authorization: "Bearer " + session.access_token, "Content-Type": "application/json" },
     ...(init?.body === undefined ? {} : { body: JSON.stringify(init.body) }),
+    ...(init?.timeoutMs ? { signal: AbortSignal.timeout(init.timeoutMs) } : {}),
     cache: "no-store",
   });
   const data = (await response.json().catch(() => ({}))) as Record<string, unknown>;
@@ -269,10 +270,18 @@ export async function getWhatsappChats(): Promise<{ chats?: { nome: string; tele
  * contexto, o texto vai literal. */
 export async function sendBroadcast(message: string, recipients: { telefone: string; nome: string; contexto?: string; chatId?: string }[], options?: { personalizarOcasiao?: string }): Promise<{ success?: boolean; sent?: number; failed?: number; results?: { nome: string; telefone?: string; chatId?: string; ok: boolean; error?: string }[]; error?: string }> {
   try {
-    const { status, data } = await botControl("", { method: "POST", body: { action: "broadcast", message, recipients, ...(options?.personalizarOcasiao ? { personalizarOcasiao: true, ocasiao: options.personalizarOcasiao } : {}) } });
-    if (status !== 200) return { error: typeof data.error === "string" ? data.error : "Não foi possível enviar a mensagem para todos." };
+    // O BancoImob tem orçamento duro de ~42s no broadcast de
+    // ocasião; 50s aqui distingue "demorou demais" de erro dele,
+    // sem repetir envio automaticamente.
+    const { status, data } = await botControl("", { method: "POST", timeoutMs: 50000, body: { action: "broadcast", message, recipients, ...(options?.personalizarOcasiao ? { personalizarOcasiao: true, ocasiao: options.personalizarOcasiao } : {}) } });
+    if (status === 504) return { error: "O BancoImob demorou demais para responder ao envio." };
+    if (status !== 200) return { error: typeof data.error === "string" ? data.error : "O BancoImob respondeu com erro ao envio." };
     return { success: true, sent: typeof data.sent === "number" ? data.sent : 0, failed: typeof data.failed === "number" ? data.failed : 0, results: Array.isArray(data.results) ? data.results as { nome: string; telefone?: string; chatId?: string; ok: boolean; error?: string }[] : [] };
-  } catch {
+  } catch (e) {
+    const name = e && typeof e === "object" && "name" in e ? String((e as { name?: unknown }).name || "") : "";
+    if (name === "TimeoutError" || name === "AbortError") {
+      return { error: "O BancoImob demorou demais para responder ao envio." };
+    }
     return { error: "Não consegui falar com o BancoImob para enviar." };
   }
 }
