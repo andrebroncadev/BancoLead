@@ -852,7 +852,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
     if(!message){setBroadcastError("Escreva a mensagem que vai para todo o seu WhatsApp. Use {nome} para o primeiro nome de cada pessoa.");return;}
     const recipients=[...broadcastWhatsappOn];
     const batches=chunkBroadcast(recipients,25,5);
-    let sent=0,failed=0,skipped=0,processed=0;
+    let sent=0,failed=0,skipped=0,processed=0,baseFallback=0;
     const sentIds=new Set<string>();
     setBroadcastProgress("Enviando… 0 de "+recipients.length);
     for(let b=0;b<batches.length;b++){
@@ -870,6 +870,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
         sent+=r.sent??0;
         failed+=r.failed??0;
         skipped+=r.skipped??0;
+        baseFallback+=r.baseFallback??0;
         processed+=batch.length;
         /* Quem recebeu e quem foi pulado (deseducada/excluída) fica
          * desligado como resolvido, para não duplicar nem repetir. */
@@ -879,7 +880,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
       }
     }
     setBroadcastProgress("");
-    const skippedText=skipped>0?" "+skipped+" pulado(s) (deseducada/excluída) ficaram desligados.":"";
+    const skippedText=(skipped>0?" "+skipped+" pulado(s) (deseducada/excluída) ficaram desligados.":"")+(baseFallback>0?" "+baseFallback+" saíram com o texto base (sem contexto na conversa).":"");
     if(failed>0){
       setBroadcastError("Mensagem enviada para "+sent+" pessoa(s) do WhatsApp; "+failed+" falharam e continuam ligadas na lista. Quem já recebeu ficou desligado para não duplicar."+skippedText);
       return;
@@ -1604,7 +1605,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
           {broadcastProgress&&<p className="info-text" role="status">{broadcastProgress}</p>}
           {broadcastJob&&<div className="info-text" role="status">
             <p>{broadcastJob.status==="concluido"
-              ? "Envio em segundo plano terminou: "+broadcastJob.enviados+" enviada(s), "+broadcastJob.pulados+" pulada(s) (deseducada/excluída), "+broadcastJob.falhas+" falha(s), de "+broadcastJob.total+"."
+              ? "Envio em segundo plano terminou: "+broadcastJob.enviados+" enviada(s), "+broadcastJob.pulados+" pulada(s) (deseducada/excluída), "+broadcastJob.falhas+" falha(s), de "+broadcastJob.total+"." + (broadcastJob.base ? " " + broadcastJob.base + " saíram com o texto base (sem contexto)." : "")
               : "Enviando em segundo plano pelo seu PC: "+broadcastJob.enviados+" de "+broadcastJob.total+" enviada(s)"+(broadcastJob.pulados?", "+broadcastJob.pulados+" pulada(s)":"")+(broadcastJob.falhas?", "+broadcastJob.falhas+" falha(s)":"")+". Pode fechar o app — continua sozinho no PC e avisa por notificação quando terminar. Só deixe o notebook ligado e sem suspender."}</p>
             {broadcastJob.status!=="concluido"&&<p>Para o aviso chegar com o app fechado, libere no Android: Configurações → Apps → BancoLead → Bateria → Sem restrições; e permita as notificações do app. Sobrepor outros apps não é necessário.</p>}
           </div>}
