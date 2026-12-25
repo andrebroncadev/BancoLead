@@ -619,7 +619,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
     setMarkedStatus(prev=>{const next={...prev};if(revoke)delete next[tenant.id];else next[tenant.id]=status;return next;});
     haptic(10);
     if(!navigator.onLine){
-      setNotice(revoke?`Marcação de ${tenant.name} desfeita neste aparelho. A sincronização depende de conexão.`:`${status==="respondido"?"Marcado como respondido":"Mensagem enviada"} para ${tenant.name} (sem conexão — vale neste aparelho até sincronizar).`);
+      setNotice(revoke?`Marcação de ${tenant.name} desfeita neste aparelho. A sincronização depende de conexão.`:`Mensagem enviada para ${tenant.name} (sem conexão — vale neste aparelho até sincronizar).`);
       return;
     }
     try{
@@ -630,7 +630,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
         setError(r.error);return;
       }
       if(!revoke&&r.at)setMarkedAt(prev=>({...prev,[tenant.id]:r.at as string}));
-      setNotice(revoke?`Marcação de ${tenant.name} desfeita.`:`${status==="respondido"?"Marcado como respondido":"Mensagem enviada"} para ${tenant.name}.`);
+      setNotice(revoke?`Marcação de ${tenant.name} desfeita.`:`Mensagem enviada para ${tenant.name}.`);
     }catch{
       setMarkedAt(prev=>({...prev,[tenant.id]:previous||""}));
       setMarkedStatus(prev=>{const next={...prev};if(previousStatus)next[tenant.id]=previousStatus;else delete next[tenant.id];return next;});
@@ -893,6 +893,19 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
           : "",
       ].filter(Boolean).join("; ")})));
       if(r.error){setBroadcastError(r.error);return;}
+      /* Respondido = mensagem enviada: quem recebeu de verdade fica
+       * com o selo "respondido" no card; o texto que fica é
+       * "Mensagem enviada". Sem results, não marca ninguém. */
+      const canon=(v:string)=>{const d=String(v||"").replace(/\D/g,"");return d.length<=11&&d?"55"+d:d;};
+      const okPhones=new Set((r.results||[]).filter(x=>x.ok).map(x=>canon(x.telefone||"")));
+      const okNames=new Set((r.results||[]).filter(x=>x.ok&&!x.telefone).map(x=>x.nome));
+      const received=broadcastOn.filter(t=>okPhones.has(canon(tenantPhone(t)))||okNames.has(t.name));
+      if(received.length){
+        const at=new Date().toISOString();
+        setMarkedAt(prev=>{const next={...prev};received.forEach(t=>{next[t.id]=at;});return next;});
+        setMarkedStatus(prev=>{const next={...prev};received.forEach(t=>{next[t.id]="respondido";});return next;});
+        await Promise.allSettled(received.map(t=>markLastMessageSent(t.id,false,"respondido")));
+      }
       setNotice("Mensagem enviada para "+(r.sent??0)+" lead(s)"+((r.failed??0)>0?"; "+r.failed+" falharam.":"."));
       setBroadcastOpen(false);
     }catch{ setBroadcastError("Não consegui enviar agora. Confira o túnel WAHA e tente de novo."); }
