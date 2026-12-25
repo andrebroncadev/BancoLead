@@ -11,7 +11,7 @@ import { getBotActive, getBotStatesVerified, markLastMessageSent, getWahaTunnelU
 import { BudgetInput, PeoplePicker } from "@/components/people-budget-inputs";
 import { anuncioUrl, budgetLabel, formatDateBR, formatPeriodBR, relativeActivity, stripAnnouncementLink, whatsappUrl } from "@/lib/consulta";
 import { OFFLINE_QUEUE_EVENT, enqueueOfflineOp, getOfflineSnapshot, listOfflineOps, saveOfflineSnapshot, type OfflineOp } from "@/lib/offline";
-import { OCCASION_SEND_STORAGE_KEY, applySubBatchResult, interruptOccasionSend, isOccasionSendComplete, newOccasionSendState, offIdsForOnlyMissing, onlyMissingRecipients, parseOccasionSendState, remainingRecipients, resumeOccasionSend, uncertainRecipients, type OccasionSendState } from "@/lib/occasion-send-state";
+import { OCCASION_SEND_STORAGE_KEY, applySubBatchResult, interruptOccasionSend, isOccasionSendComplete, newOccasionSendState, offIdsForOnlyMissing, onlyMissingRecipients, selectableMissingCount, parseOccasionSendState, remainingRecipients, resumeOccasionSend, uncertainRecipients, type OccasionSendState } from "@/lib/occasion-send-state";
 
 type WhatsappMessage = { role: string; message: string };
 type WhatsappInfo = {
@@ -711,7 +711,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
    * (condição do Andre). Única exceção: durante o envio pelo
    * celular, o andamento fica só neste aparelho para retomar sem
    * duplicar, apagado ao concluir. null = lista de leads. */
-  const [broadcastWhatsapp,setBroadcastWhatsapp]=useState<{nome:string;telefone:string;chatId:string;incluidoLista?:boolean}[]|null>(null);
+  const [broadcastWhatsapp,setBroadcastWhatsapp]=useState<{nome:string;telefone:string;chatId:string;incluidoLista?:boolean;ambiguoLista?:boolean}[]|null>(null);
   const [broadcastWhatsappBusy,setBroadcastWhatsappBusy]=useState(false);
   /* Diagnóstico da carga (só contadores/fonte/sessão, sem nome nem
    * telefone): explica na tela uma lista vazia. Também transitório. */
@@ -865,7 +865,9 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
       const chats=r.chats||[];
       setBroadcastWhatsapp(chats);
       setBroadcastWhatsappDiag(r.diagnostics||null);
-      setBroadcastOff(new Set());
+      // Nome repetido (ambíguo) nasce desligado: só entra se ele
+      // ligar o registro certo na mão, nunca no automático.
+      setBroadcastOff(new Set(chats.filter(c=>c.ambiguoLista).map(c=>"wa:"+c.chatId)));
       setBroadcastOnlyMissing(false);
       setBroadcastConfirm(false);
       // Texto base da ocasião vigente: preenche se vazio ou se ainda
@@ -910,6 +912,8 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
     if(d.excluidosNome) parts.push(d.excluidosNome+" excluído(s) por nome fora");
     if(d.empresasFora) parts.push(d.empresasFora+" empresa(s) fora");
     if(d.incluidosListaTotal) parts.push("incluídos da sua lista: "+d.incluidosLista+" de "+d.incluidosListaTotal);
+    if(d.incluidosAmbiguos?.length) parts.push("nome repetido, conferir na lista: "+d.incluidosAmbiguos.join(", "));
+    if(d.incluidosNaoEncontrados?.length) parts.push("não encontrados: "+d.incluidosNaoEncontrados.join(", "));
     if(d.idInvalido) parts.push(d.idInvalido+" ID(s) inválido(s) fora");
     if(d.duplicados) parts.push(d.duplicados+" duplicada(s) unida(s)");
     if(d.bloqueados) parts.push(d.bloqueados+" bloqueado(s) fora");
@@ -927,7 +931,8 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
   const broadcastWhatsappOn=broadcastOnlyMissing
     ? onlyMissingRecipients(broadcastWhatsapp||[],broadcastOff)
     : (broadcastWhatsapp||[]).filter(c=>!broadcastOff.has("wa:"+c.chatId));
-  const broadcastMissingFound=(broadcastWhatsapp||[]).filter(c=>c.incluidoLista).length;
+  const broadcastMissingFound=selectableMissingCount(broadcastWhatsapp||[]);
+  const broadcastMissingAmbiguous=(broadcastWhatsapp||[]).filter(c=>c.incluidoLista&&c.ambiguoLista).length;
   const broadcastMissingTotal=broadcastWhatsappDiag?.incluidosListaTotal||23;
   function selectOnlyMissing(){
     if(!broadcastWhatsapp||broadcastBusy||phoneSending) return;
@@ -1747,13 +1752,13 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
             {broadcastOnlyMissing
               ? <><p><strong>Só quem faltou:</strong> o envio vai somente para {broadcastTotalOn} pessoa(s) da sua lista que ainda não receberam. Todo o resto está desligado e fora deste envio.</p>
                 <button type="button" className="btn secondary" disabled={broadcastBusy||phoneSending||!!phoneSend} onClick={clearOnlyMissing}>Voltar para a lista completa</button></>
-              : <button type="button" className="btn secondary" disabled={broadcastBusy||phoneSending||!!phoneSend||!broadcastMissingFound} onClick={selectOnlyMissing}>{"Só quem faltou ("+broadcastMissingFound+" de "+broadcastMissingTotal+")"}</button>}
-            {!broadcastMissingFound&&<p>Nenhum dos {broadcastMissingTotal} da sua lista foi encontrado nesta carga — confira se o servidor está com as conversas carregadas e carregue de novo.</p>}
+              : <button type="button" className="btn secondary" disabled={broadcastBusy||phoneSending||!!phoneSend||(!broadcastMissingFound&&!broadcastMissingAmbiguous)} onClick={selectOnlyMissing}>{"Só quem faltou ("+broadcastMissingFound+" de "+broadcastMissingTotal+")"}</button>}
+            {!broadcastMissingFound&&!broadcastMissingAmbiguous&&<p>Nenhum dos {broadcastMissingTotal} da sua lista foi encontrado nesta carga — confira se o servidor está com as conversas carregadas e carregue de novo.</p>}
           </div>}
           <div className="broadcast-list">
             {broadcastWhatsapp
               ? broadcastWhatsapp.map(c=><div key={"wa:"+c.chatId} className="broadcast-row">
-                  <span className="broadcast-name">{c.nome||"Sem nome"}{c.incluidoLista&&<span style={{marginLeft:8,padding:"2px 8px",borderRadius:999,border:"1px solid var(--theme-line)",fontSize:12,opacity:.85}}>faltou</span>}</span>
+                  <span className="broadcast-name">{c.nome||"Sem nome"}{c.incluidoLista&&<span style={{marginLeft:8,padding:"2px 8px",borderRadius:999,border:"1px solid var(--theme-line)",fontSize:12,opacity:.85}}>{c.ambiguoLista?"faltou · nome repetido, confira":"faltou"}</span>}</span>
                   <BotSwitch on={broadcastOnlyMissing?!c.incluidoLista?false:!broadcastOff.has("wa:"+c.chatId):!broadcastOff.has("wa:"+c.chatId)} disabled={broadcastOnlyMissing&&!c.incluidoLista} label={"Receber mensagem: "+(c.nome||"Sem nome")} onToggle={()=>setBroadcastOff(prev=>{const next=new Set(prev); const id="wa:"+c.chatId; if(next.has(id))next.delete(id); else next.add(id); return next;})} />
                 </div>)
               : broadcastList.map(t=><div key={t.id} className="broadcast-row">
@@ -1786,7 +1791,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
                 <button type="button" className="btn secondary" disabled={broadcastBusy||phoneSending} onClick={()=>void startBackgroundBroadcast()}>{broadcastBusy&&!phoneSending?"Iniciando…":(broadcastOnlyMissing?"Enviar pelo PC só pra quem faltou (":"Enviar em 2º plano pelo meu PC (")+broadcastTotalOn+")"}</button></>
               : broadcastConfirm
               ? <button type="button" className="btn primary" disabled={broadcastBusy} onClick={()=>void sendBroadcastNow()}>{broadcastBusy?(broadcastProgress||"Enviando…"):"Confirmar envio para "+broadcastTotalOn}</button>
-              : <button type="button" className="btn primary" disabled={!broadcastTotalOn||broadcastWhatsappBusy} onClick={()=>setBroadcastConfirm(true)}>{"Enviar para "+broadcastTotalOn}</button>}
+              : <button type="button" className="btn primary" disabled={!broadcastTotalOn||broadcastWhatsappBusy} onClick={()=>setBroadcastConfirm(true)}>{broadcastWhatsapp?(broadcastOnlyMissing?"Enviar pelo celular só pra quem faltou (":"Enviar pelo celular (")+broadcastTotalOn+")":"Enviar para "+broadcastTotalOn}</button>}
           </div>
         </section>
       </div>}

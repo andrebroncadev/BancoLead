@@ -10,7 +10,7 @@
  * ter recebido, então não reenvia automaticamente — fica marcado
  * para conferência no WhatsApp e o envio segue com os demais. */
 
-export type OccasionRecipient = { nome: string; telefone: string; chatId: string; incluidoLista?: boolean };
+export type OccasionRecipient = { nome: string; telefone: string; chatId: string; incluidoLista?: boolean; ambiguoLista?: boolean };
 
 export type OccasionSendCounts = {
   sent: number;
@@ -203,9 +203,18 @@ export function offIdsForOnlyMissing(
   const off = new Set<string>();
   recipients.forEach((r) => {
     const id = "wa:" + r.chatId;
-    if (!r.incluidoLista || currentOff.has(id)) off.add(id);
+    // Ambíguo (nome repetido em 2+ registros, ex.: Ana 2x/Carla 3x)
+    // nunca entra automaticamente: nasce desligado e só entra se o
+    // Andre ligar o registro certo na mão.
+    if (!r.incluidoLista || r.ambiguoLista || currentOff.has(id)) off.add(id);
   });
   return off;
+}
+
+/** Selecionáveis únicos do modo: incluídos não ambíguos. É este
+ * número que bate com o contador "X de 23" e com o botão. */
+export function selectableMissingCount(recipients: OccasionRecipient[]): number {
+  return recipients.filter((r) => r.incluidoLista && !r.ambiguoLista).length;
 }
 
 /** Quem recebe no modo "Só quem faltou": só incluídos da lista que

@@ -216,17 +216,18 @@ export type WhatsappChatsDiagnostics = {
   idInvalido: number; duplicados: number; semNomeFora: number;
   excluidosNome: number; empresasFora: number;
   incluidosLista: number; incluidosListaTotal: number;
+  incluidosNaoEncontrados: string[]; incluidosAmbiguos: string[];
   sessao: string; statusSessao: string; sessaoConfigurada: string; sessaoTrocada: boolean;
   tentativas: { fonte: string; sessao: string; totalBruto: number; validos: number; gruposStatus: number; semTelefone: number; httpStatus: number; cus: number; lid: number; semTelefoneConhecido: number; idInvalido: number; duplicados: number }[];
 };
 
-export async function getWhatsappChats(): Promise<{ chats?: { nome: string; telefone: string; chatId: string; incluidoLista?: boolean }[]; total?: number; skippedGroups?: number; skippedNoPhone?: number; diagnostics?: WhatsappChatsDiagnostics; error?: string }> {
+export async function getWhatsappChats(): Promise<{ chats?: { nome: string; telefone: string; chatId: string; incluidoLista?: boolean; ambiguoLista?: boolean }[]; total?: number; skippedGroups?: number; skippedNoPhone?: number; diagnostics?: WhatsappChatsDiagnostics; error?: string }> {
   try {
     const { status, data } = await botControl("?action=whatsapp-chats");
     if (status !== 200) return { error: typeof data.error === "string" ? data.error : "Não foi possível listar as conversas do WhatsApp." };
     const chats = Array.isArray(data.chats)
       ? (data.chats as Record<string, unknown>[])
-          .map((c) => ({ nome: typeof c?.nome === "string" ? c.nome.trim() : "", telefone: typeof c?.telefone === "string" ? c.telefone : "", chatId: typeof c?.chatId === "string" ? c.chatId : "", incluidoLista: c?.incluidoLista === true }))
+          .map((c) => ({ nome: typeof c?.nome === "string" ? c.nome.trim() : "", telefone: typeof c?.telefone === "string" ? c.telefone : "", chatId: typeof c?.chatId === "string" ? c.chatId : "", incluidoLista: c?.incluidoLista === true, ambiguoLista: c?.ambiguoLista === true }))
           // "Sem nome" sai: só entra quem tem nome próprio (com
           // letra; vazio, só número ou só emoji/símbolo fica fora).
           // O BancoImob já filtra; aqui é a segunda trava da tela.
@@ -245,6 +246,9 @@ export async function getWhatsappChats(): Promise<{ chats?: { nome: string; tele
       semNomeFora: num(rawDiag.semNomeFora),
       excluidosNome: num(rawDiag.excluidosNome), empresasFora: num(rawDiag.empresasFora),
       incluidosLista: num(rawDiag.incluidosLista), incluidosListaTotal: num(rawDiag.incluidosListaTotal),
+      // Só os nomes que o próprio Andre ditou (sem telefone/chatId).
+      incluidosNaoEncontrados: Array.isArray(rawDiag.incluidosNaoEncontrados) ? (rawDiag.incluidosNaoEncontrados as unknown[]).filter((x): x is string => typeof x === "string").map((x) => x.slice(0, 60)).slice(0, 23) : [],
+      incluidosAmbiguos: Array.isArray(rawDiag.incluidosAmbiguos) ? (rawDiag.incluidosAmbiguos as unknown[]).filter((x): x is string => typeof x === "string").map((x) => x.slice(0, 60)).slice(0, 23) : [],
       validos: num(rawDiag.validos), sessao: str(rawDiag.sessao),
       statusSessao: str(rawDiag.statusSessao), sessaoConfigurada: str(rawDiag.sessaoConfigurada),
       sessaoTrocada: rawDiag.sessaoTrocada === true,
