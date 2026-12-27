@@ -8,7 +8,7 @@ import { flushSync } from "react-dom";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { haptic } from "@/components/elastic";
-import { getBotActive, getBotStatesVerified, markLastMessageSent, getWahaTunnelUrl, saveWahaTunnelUrl, getPending7d, markPromiseDone, sendBroadcast, startBroadcastJob, getBroadcastJobProgress, getWhatsappChats, type BroadcastJobProgress, setBotActive, setBotAll, setLeadFinished, updateLead, updateLeadCharacteristics, type WhatsappChatsDiagnostics } from "@/app/actions";
+import { getBotActive, getBotStatesVerified, markLastMessageSent, getWahaTunnelUrl, saveWahaTunnelUrl, getPending7d, markPromiseDone, sendBroadcast, startBroadcastJob, getBroadcastJobProgress, getWhatsappChats, type BroadcastJobProgress, setBotActive, setBotAll, setLeadFinished, updateLead, updateLeadCharacteristics, ensureLeadProfile, type WhatsappChatsDiagnostics } from "@/app/actions";
 import { BudgetInput, PeoplePicker } from "@/components/people-budget-inputs";
 import { anuncioUrl, budgetLabel, formatDateBR, formatPeriodBR, relativeActivity, stripAnnouncementLink, whatsappUrl } from "@/lib/consulta";
 import { OFFLINE_QUEUE_EVENT, enqueueOfflineOp, getOfflineSnapshot, listOfflineOps, saveOfflineSnapshot, type OfflineOp } from "@/lib/offline";
@@ -42,7 +42,8 @@ type Tenant = {
 type Recommendation = {
   id: string; profile_id: string; property_id: string; compatibility_score: number;
   reasoning: string; matched_criteria: string[]; unmatched_criteria: string[];
-  model_name: string; status: string; generated_at: string; budgetStatus?: BudgetStatus; priceLabel?: string | null;
+  model_name: string; status: string; generated_at: string; budgetStatus?: BudgetStatus;
+  availability?: "disponivel" | "a_confirmar" | "indisponivel"; priceLabel?: string | null;
   property?: {
     codigo: string | null; titulo: string; bairro: string | null; cidade: string;
     dormitorios: number; suites: number; capacidade: number; distancia_praia: number | null;
@@ -60,7 +61,6 @@ const IconWhatsApp = () => (
   <svg className="menu-ico wa" viewBox="0 0 24 24" width="17" height="17" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm5.2 14.2c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .2-3.4-.7-2.9-1.2-4.7-4.1-4.9-4.3-.1-.2-1.1-1.5-1.1-2.9s.7-2 1-2.3c.2-.3.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.9 2.1c.1.2.1.4 0 .6l-.4.6-.4.5c-.1.1-.3.3-.1.6.2.3.8 1.4 1.8 2.2 1.2 1.1 2.3 1.5 2.6 1.6.3.1.5.1.7-.1l1-1.2c.2-.3.4-.2.7-.1l2.1 1c.3.2.5.3.6.4 0 .1 0 .7-.2 1.2Z"/></svg>
 );
 const IconPencil = () => ico(<><path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></>);
-const IconSparkles = () => ico(<><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/><circle cx="12" cy="12" r="3"/></>);
 const IconSliders = () => ico(<><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h13M21 18h-1"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="19" cy="18" r="2"/></>);
 const IconCheck = () => ico(<><circle cx="12" cy="12" r="9"/><path d="m8.5 12.5 2.5 2.5 4.5-5"/></>);
 const IconReopen = () => ico(<><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></>);
@@ -316,6 +316,10 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
     }).catch(()=>undefined);
     return ()=>{cancelled=true;};
   },[accountId]);
+  /* Match automático: quando o servidor recalcula (abertura, refresh,
+   * perfil/preço/calendário mudaram), a tela troca as recomendações
+   * sozinha. Offline, valem as do snapshot salvo. */
+  useEffect(()=>{if(navigator.onLine)setRecommendations(initialRecommendations);},[initialRecommendations]);
   const baseTenants=snapshotTenants??serverTenants;
   const tenants=useMemo(()=>{
     const numOrNull=(v:unknown)=>{const n=Number(String(v??"").replace(/\./g,"").replace(",","."));return Number.isFinite(n)&&n>0?n:null;};
@@ -1138,7 +1142,6 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
   }
   const [botBusyId,setBotBusyId]=useState("");
   const [historyLoading,setHistoryLoading]=useState(false);
-  const [matchBusy,setMatchBusy]=useState(false);
   const [exitingId,setExitingId]=useState("");
   /* Render progressivo: primeira leva curta, resto entra ao rolar
    * (content-visibility no CSS cuida do custo de pintura dos demais). */
@@ -1226,9 +1229,45 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
   const current=useMemo(()=>recommendations
     .filter(r=>selectedProfileId && r.profile_id===selectedProfileId)
     .sort((a,b)=>{
+      const avail=(r:Recommendation)=>r.availability==="disponivel"?0:r.availability==="indisponivel"?2:1;
       const rank=(r:Recommendation)=>r.budgetStatus==="dentro"?0:r.budgetStatus==="acima"?2:1;
-      return rank(a)-rank(b) || b.compatibility_score-a.compatibility_score;
+      return avail(a)-avail(b) || rank(a)-rank(b) || b.compatibility_score-a.compatibility_score;
     }),[recommendations,selectedProfileId]);
+  /* Resumo do match no cartão da lista: quantos imóveis livres no
+   * período (ou recomendados, sem período) cada lead tem agora. */
+  const matchCountByProfile=useMemo(()=>{
+    const map=new Map<string,{livres:number;total:number}>();
+    recommendations.forEach(r=>{
+      if(r.availability==="indisponivel")return;
+      const entry=map.get(r.profile_id)||{livres:0,total:0};
+      entry.total+=1;
+      if(r.availability==="disponivel")entry.livres+=1;
+      map.set(r.profile_id,entry);
+    });
+    return map;
+  },[recommendations]);
+  /* Cada lead tem o próprio perfil: abriu o detalhe de quem ainda não
+   * tem, o perfil é criado sozinho e a tela recarrega já com match. */
+  const ensuredProfileRef=useRef<ReadonlySet<string>>(new Set());
+  useEffect(()=>{
+    if(!detailOpen||!selectedId||selectedProfileId||!navigator.onLine)return;
+    if(ensuredProfileRef.current.has(selectedId))return;
+    ensuredProfileRef.current=new Set(ensuredProfileRef.current).add(selectedId);
+    ensureLeadProfile(selectedId).then(r=>{if(r.success)router.refresh();}).catch(()=>undefined);
+  },[detailOpen,selectedId,selectedProfileId,router]);
+  /* Com o detalhe aberto, o match se atualiza sozinho: a cada minuto,
+   * ao voltar para a aba/app e ao focar a janela — sem tocar em nada
+   * enquanto há formulário ou menu aberto. */
+  useEffect(()=>{
+    if(!detailOpen)return;
+    const tick=()=>{
+      if(document.visibilityState==="visible"&&navigator.onLine&&!formKind&&!menuId)router.refresh();
+    };
+    const interval=window.setInterval(tick,60000);
+    document.addEventListener("visibilitychange",tick);
+    window.addEventListener("focus",tick);
+    return ()=>{window.clearInterval(interval);document.removeEventListener("visibilitychange",tick);window.removeEventListener("focus",tick);};
+  },[detailOpen,formKind,menuId,router]);
   const [hiddenIds,setHiddenIds]=useState<ReadonlySet<string>>(new Set());
   /* Depois do refresh do servidor a lista já reflete a verdade: os
    * cartões escondidos pelo desfazer pendente voltam a ser governados
@@ -1708,25 +1747,6 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
     if(navigator.onLine)router.refresh();
   }
 
-  async function match(profileId:string) {
-    if(!profileId||matchBusy) return;
-    if(!navigator.onLine){setError("Atualizar recomendações (IA) precisa de internet. Sem conexão, valem as recomendações já salvas.");return;}
-    setBusy(true);setMatchBusy(true);setError("");setNotice("");
-    try {
-      const response=await fetch(`/api/profiles/${profileId}/analyze`,{method:"POST"});
-      const payload=await response.json().catch(()=>({}));
-      if(!response.ok){
-        const raw=typeof payload.error==="string"?payload.error:"";
-        const limpo=raw&&raw.length<=180&&!/[{}<>]/.test(raw)?raw:"Não foi possível atualizar as recomendações agora. Tente de novo em instantes.";
-        throw new Error(limpo);
-      }
-      setRecommendations(previous=>[...previous.filter(item=>item.profile_id!==profileId||item.status!=="sugerido"),...(payload.recommendations||[])]);
-      setNotice(payload.count? `${payload.count} imóveis recomendados pelos filtros do perfil (catálogo com ${payload.technical_count} imóveis ativos).` : payload.message||"Nenhum imóvel compatível encontrado.");
-    } catch(e) {
-      setError(e instanceof Error?e.message:"Erro inesperado ao analisar.");
-    } finally {setBusy(false);setMatchBusy(false);}
-  }
-
   /* Índice lateral A–Z: a ordem da lista continua a da consulta
    * (atividade recente primeiro — é o que o Andre usa no fluxo do bot);
    * tocar/arrastar na letra rola até o PRIMEIRO lead daquela letra na
@@ -2062,6 +2082,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
             <TenantPortrait name={tenant.name}/>
             <span className="tenant-summary"><strong><Highlight text={tenant.name} query={query}/>{tenant.whatsapp && tenant.whatsapp.nomeConfirmado === false ? " · nome não confirmado" : ""}{activity?` · ${activity}`:""}</strong><small><Highlight text={tenantSummaryLine(tenant)} query={query}/></small>{tenantSpecialDates(tenant).length>0&&<span className="tenant-special-dates" aria-label={tenantSpecialDates(tenant).map(x=>x.label).join(", ")}>{tenantSpecialDates(tenant).map(x=><span key={x.label} title={x.label}>{x.label}</span>)}</span>}<span className="tenant-badges">
               <span className={`folder-badge folder-${folderOf(tenant)}`}>{FOLDER_LABEL[folderOf(tenant)]}</span>
+              {(()=>{const c=tenant.profileId?matchCountByProfile.get(tenant.profileId):undefined;return c?<span className="match-chip">{c.livres?`⌂ ${c.livres} livre${c.livres===1?"":"s"} no período`:`⌂ ${c.total} recomendado${c.total===1?"":"s"}`}</span>:null;})()}
               <span role="button" tabIndex={0} className={`sent-chip${sentLabel(tenant)?(answeredBy(tenant)==="bot"?" sent-bot":" sent-human"):""}`}
                 aria-label={lastSentOf(tenant)?`Desfazer marcação de resposta para ${tenant.name}`:`Marcar que eu respondi ${tenant.name} agora`}
                 onClick={(e)=>{e.stopPropagation();markMessage(tenant);}}
@@ -2115,7 +2136,6 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
         <button type="button" onClick={()=>{closeMenu();markMessage(tenant);}}><IconCheck/>Marcar que eu respondi agora</button>
         <button type="button" onClick={()=>openForm("edit",tenant)}><IconPencil/>Editar o lead</button>
         {wa&&<button type="button" role="menuitem" onClick={()=>openWaBriefing(tenant)}><IconWhatsApp/>Conversar no WhatsApp</button>}
-        {tenant.profileId&&<button type="button" disabled={busy} onClick={()=>{closeMenu();match(tenant.profileId);}}><IconSparkles/>Atualizar recomendações</button>}
         <button type="button" onClick={()=>openForm("features",tenant)}><IconSliders/>Adicionar características</button>
         <button type="button" disabled={busy} onClick={()=>toggleFinished(tenant)}>{tenant.finished?<><IconReopen/>Reabrir pedido</>:<><IconCheck/>Pedido finalizado</>}</button>
       </span>
@@ -2170,6 +2190,8 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
             <ul>{messages.map((item,i)=><li key={i} className={item.role==="cliente"?"msg-client":"msg-agent"}><span>{item.role==="cliente"?"Cliente":"Atendente"}</span><p>{item.message}</p></li>)}</ul>
           </div>}
         </>}
+        <div className="section-title profile-title"><div><h2>Perfil deste lead</h2><small>É deste perfil que os recomendados saem — mudou aqui, o match muda junto, sozinho</small></div></div>
+        {!isWhatsapp&&!!selected.missingInfo?.length&&<p className="qual-missing">Para o match ficar certo, falta: {selected.missingInfo.join(", ")}.</p>}
         <div className="lead-highlights">
           {(()=>{const g=selected.guests ?? (whatsapp?.adultos!=null?whatsapp.adultos+(whatsapp.criancas||0):null);return g!=null&&<div><small>HÓSPEDES</small><strong>{g} pessoa{g===1?"":"s"}</strong></div>;})()}
           {(selected.checkin||selected.checkout)&&<div><small>PERÍODO</small><strong>{formatDateBR(selected.checkin)||"—"} até {formatDateBR(selected.checkout)||"—"}</strong></div>}
@@ -2183,23 +2205,25 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
         </div>
         {Object.entries(selected.amenities||{}).filter(([,v])=>v).length>0&&<div className="tenant-amenities">{Object.entries(selected.amenities).filter(([,v])=>v).map(([k])=><span key={k}>{({piscina:"Piscina",churrasqueira:"Churrasqueira",area_gourmet:"Área gourmet",servico_praia:"Serviço de praia"} as Record<string,string>)[k]||k}</span>)}</div>}
         <div className="match-results">
-          <div className="section-title"><div><h2>Imóveis recomendados</h2><small>Do catálogo do BancoImob, pelos filtros do perfil — dentro do orçamento primeiro</small></div><span className="result-count">{current.length}</span></div>
+          <div className="section-title"><div><h2>Imóveis recomendados</h2><small>Atualiza sozinho pelo perfil, preços e calendário do BancoImob — livres no período primeiro</small></div><span className="result-count">{current.filter(item=>item.availability!=="indisponivel").length}</span></div>
           {error&&<div className="notice error" role="alert" key={error}>{error}</div>}
           {notice&&<div className="notice notice-ok" role="status" key={notice}><span className="notice-check" aria-hidden="true">✓</span>{notice}</div>}
-          {matchBusy&&<div aria-busy="true" aria-label="Analisando imóveis"><div className="skeleton skeleton-match"/><div className="skeleton skeleton-match"/></div>}
-          {current.map(item=><article className="match-card" key={item.id}>
+          {([["disponivel","Livres no período"],["a_confirmar","A confirmar"],["indisponivel","Indisponíveis no período"]] as const).map(([avail,label])=>{
+            const group=current.filter(item=>(item.availability||"a_confirmar")===avail);
+            return group.length?<div key={avail} className="match-group"><h3 className="match-group-title">{label} <span>{group.length}</span></h3>{group.map(item=><article className={`match-card${avail==="indisponivel"?" is-unavailable":""}`} key={item.id}>
             <div className="match-cover" role={item.property?.cover?"button":undefined} tabIndex={item.property?.cover?0:undefined} aria-label={item.property?.cover?"Ampliar foto do imóvel":undefined} onClick={()=>item.property?.cover&&setPreviewImage(item.property.cover)} onKeyDown={e=>{if(item.property?.cover&&(e.key==="Enter"||e.key===" ")){e.preventDefault();setPreviewImage(item.property.cover);}}}>{item.property?.cover?<img src={item.property.cover} alt="" loading="lazy" decoding="async"/>:<span>≈ BancoImob</span>}<b>{item.compatibility_score}%</b></div>
             <div className="match-card-body">
               <div className="match-card-title"><div><small>{item.property?.codigo||"IMÓVEL"} · {item.property?.bairro||item.property?.cidade||"Litoral Norte"}</small><h3>{item.property?.titulo||"Imóvel do catálogo"}</h3></div><a href={anuncioUrl(item.property_id)} target="_blank" rel="noreferrer">Ver anúncio ↗</a></div>
-              <p className="match-price">{item.priceLabel?<strong>{item.priceLabel}</strong>:<strong>Preço a confirmar</strong>}{item.budgetStatus&&<span className={`budget-badge ${item.budgetStatus}`}>{item.budgetStatus==="dentro"?"Dentro do orçamento":item.budgetStatus==="acima"?"Acima do orçamento":"Preço a confirmar"}</span>}</p>
+              <p className="match-price">{item.priceLabel?<strong>{item.priceLabel}</strong>:<strong>Preço a confirmar</strong>}{item.budgetStatus&&<span className={`budget-badge ${item.budgetStatus}`}>{item.budgetStatus==="dentro"?"Dentro do orçamento":item.budgetStatus==="acima"?"Acima do orçamento":"Preço a confirmar"}</span>}{item.availability&&<span className={`budget-badge avail-${item.availability}`}>{item.availability==="disponivel"?"Livre no período":item.availability==="indisponivel"?"Indisponível no período":"Disponibilidade a confirmar"}</span>}</p>
               <p>{stripAnnouncementLink(item.reasoning)}</p>
               <div className="match-facts"><span>{item.property?.dormitorios??"—"} dorm.</span><span>{item.property?.suites??"—"} suítes</span><span>{item.property?.capacidade??"—"} pessoas</span><span>{item.property?.distancia_praia==null?"Distância n/d":item.property.distancia_praia===0?"Pé na areia":`${item.property.distancia_praia} m do mar`}</span></div>
               {item.matched_criteria?.length>0&&<div className="match-tags"><small>ATENDE</small>{item.matched_criteria.map((v,i)=><span className="good" key={i}>✓ {v}</span>)}</div>}
               {item.unmatched_criteria?.length>0&&<div className="match-tags"><small>A CONFIRMAR</small>{item.unmatched_criteria.map((v,i)=><span className="warn" key={i}>! {v}</span>)}</div>}
-              <footer>{item.model_name==="filtros"?"Match por filtros do perfil":`Analisado por ${item.model_name}`} · {new Date(item.generated_at).toLocaleString("pt-BR")}</footer>
+              <footer>{item.model_name==="automatico"?"Match automático":item.model_name==="filtros"?"Match por filtros do perfil":`Analisado por ${item.model_name}`} · atualizado {new Date(item.generated_at).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})}</footer>
             </div>
-          </article>)}
-          {!current.length&&!error&&<div className="empty compact">Ainda sem recomendações para este lead — toque em ⋯ → Atualizar recomendações para rodar o match pelos filtros do perfil.</div>}
+          </article>)}</div>:null;
+          })}
+          {!current.length&&!error&&<div className="empty compact">Nenhum imóvel do catálogo encaixa neste perfil agora. O match roda sozinho: assim que o perfil, um preço ou o calendário mudar, os recomendados aparecem aqui.</div>}
         </div>
       </>
     </section>

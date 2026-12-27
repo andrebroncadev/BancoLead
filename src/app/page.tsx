@@ -44,6 +44,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { countQualifiedFields, missingQualification, priceLabel, sortForConsultation } from "@/lib/consulta";
 import { ANDRE_CORRETOR_ID, isAdminEmail, isTeamEmail, ownerLabelFromEmail, parseIaTreino } from "@/lib/equipe";
 import { ensureWorkspaceId } from "@/lib/workspace";
+import { matchProfile, topMatches, type Availability, type MatchPrice, type MatchProperty, type MatchReservation } from "@/lib/match";
 
 type Lead = { id: string; name: string; phone: string | null; email: string | null; title: string | null; notes: string | null; source: string | null; created_at: string | null; created_by: string | null; ultima_mensagem_enviada_em: string | null; ultima_mensagem_status: string | null };
 type WhatsappMessage = { role: string; message: string };
@@ -66,6 +67,7 @@ type Recommendation = {
   reasoning: string; matched_criteria: string[]; unmatched_criteria: string[];
   model_name: string; status: string; generated_at: string;
   budgetStatus?: BudgetStatus;
+  availability?: Availability;
   priceLabel?: string | null;
   property?: {
     codigo: string | null; titulo: string; bairro: string | null; cidade: string;
@@ -364,40 +366,117 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
 
   const visibleTenants = view === "finalizados" ? tenants.filter((tenant) => tenant.finished) : tenants;
   const profileIds = profiles.map((profile) => profile.id);
-  const recommendationsResult = profileIds.length
-    ? await fetchAllRows<Recommendation>((from, to) => supabase.from("property_recommendations")
-      .select("id,profile_id,property_id,compatibility_score,reasoning,matched_criteria,unmatched_criteria,model_name,status,generated_at")
-      .in("profile_id", profileIds).neq("status", "descartado").order("generated_at", { ascending: false }).order("id").range(from, to))
-    : { rows: [] as Recommendation[], error: false };
-  const recommendations = recommendationsResult.rows;
+  /* Match automático, calculado na hora a cada abertura/atualização:
+   * perfil de cada lead × catálogo ativo × preços × calendário do
+   * BancoImob. Ninguém precisa pedir para atualizar — mudou perfil,
+   * preço ou bloqueio, já reflete; reserva antiga que passou não
+   * bloqueia período futuro. As recomendações gravadas só servem para
+   * respeitar decisão já tomada (aprovado/descartado) e de reserva se
+   * o catálogo não puder ser lido agora. */
+  const [recommendationsResult, catalogResult] = await Promise.all([
+    profileIds.length
+      ? fetchAllRows<Recommendation>((from, to) => supabase.from("property_recommendations")
+        .select("id,profile_id,property_id,compatibility_score,reasoning,matched_criteria,unmatched_criteria,model_name,status,generated_at")
+        .in("profile_id", profileIds).order("generated_at", { ascending: false }).order("id").range(from, to))
+      : Promise.resolve({ rows: [] as Recommendation[], error: false }),
+    fetchAllRows<MatchProperty>((from, to) => supabase.from("mare_imoveis")
+      .select("id,codigo,titulo,bairro,cidade,dormitorios,suites,capacidade,distancia_praia,piscina,churrasqueira,area_gourmet,servico_praia,url_origem,detalhes,precos_datas_atualizado_em")
+      .eq("ativo", true).order("titulo").order("id").range(from, to)),
+  ]);
+  const storedRecommendations = recommendationsResult.rows;
+  const catalog = catalogResult.rows;
+  const catalogIds = catalog.map((property) => property.id);
+  const checkins = profiles.map((profile) => profile.data_checkin).filter(Boolean) as string[];
+  const checkouts = profiles.map((profile) => profile.data_checkout).filter(Boolean) as string[];
+  const earliestCheckin = checkins.length ? checkins.sort()[0] : null;
+  const latestCheckout = checkouts.length ? checkouts.sort()[checkouts.length - 1] : null;
+  const [pricesResult, photosResult, reservationsResult] = catalogIds.length ? await Promise.all([
+    fetchAllRows<MatchPrice>((from, to) => supabase.from("mare_precos_imovel")
+      .select("imovel_id,tipo,nome_periodo,data_inicio,data_fim,valor,noites_minimas")
+      .in("imovel_id", catalogIds).order("imovel_id").range(from, to)),
+    fetchAllRows<{ imovel_id: string; url: string; capa: boolean; ordem: number }>((from, to) => supabase.from("mare_fotos_imovel")
+      .select("imovel_id,url,capa,ordem").in("imovel_id", catalogIds)
+      .order("capa", { ascending: false }).order("ordem").order("imovel_id").range(from, to)),
+    earliestCheckin && latestCheckout
+      ? fetchAllRows<MatchReservation>((from, to) => supabase.from("mare_reservas")
+        .select("imovel_id,data_inicio,data_fim,status")
+        .in("imovel_id", catalogIds).lt("data_inicio", latestCheckout).gt("data_fim", earliestCheckin)
+        .order("data_inicio").order("imovel_id").range(from, to))
+      : Promise.resolve({ rows: [] as MatchReservation[], error: false }),
+  ]) : [
+    { rows: [] as MatchPrice[], error: false },
+    { rows: [] as { imovel_id: string; url: string; capa: boolean; ordem: number }[], error: false },
+    { rows: [] as MatchReservation[], error: false },
+  ];
   /* Conjunto completo para o download offline: só é completo se leads,
-   * perfis e recomendações vieram inteiros do servidor. */
-  const snapshotComplete = !leadsResult.error && !profilesResult.error && !recommendationsResult.error;
-  const propertyIds = [...new Set(recommendations.map((item) => item.property_id).filter(Boolean))];
-  const [{ data: rawProperties }, { data: rawPhotos }, { data: rawPrices }] = propertyIds.length ? await Promise.all([
-    supabase.from("mare_imoveis").select("id,codigo,titulo,bairro,cidade,dormitorios,suites,capacidade,distancia_praia,piscina,churrasqueira,area_gourmet,servico_praia,url_origem").in("id", propertyIds),
-    supabase.from("mare_fotos_imovel").select("imovel_id,url,capa,ordem").in("imovel_id", propertyIds).order("capa", { ascending: false }).order("ordem"),
-    supabase.from("mare_precos_imovel").select("imovel_id,tipo,valor,data_inicio,data_fim").in("imovel_id", propertyIds),
-  ]) : [{ data: [] }, { data: [] }, { data: [] }];
-  const propertyById = new Map(((rawProperties || []) as Property[]).map((property) => [property.id, property]));
-  const photos = (rawPhotos || []) as { imovel_id: string; url: string; capa: boolean; ordem: number }[];
-  const prices = (rawPrices || []) as PriceRow[];
-  const pricesByProperty = new Map<string, PriceRow[]>();
-  prices.forEach((price) => {
-    const list = pricesByProperty.get(price.imovel_id) || [];
-    list.push(price);
-    pricesByProperty.set(price.imovel_id, list);
+   * perfis, catálogo e calendário vieram inteiros do servidor. */
+  const snapshotComplete = !leadsResult.error && !profilesResult.error
+    && !catalogResult.error && !reservationsResult.error;
+  const coverByProperty = new Map<string, string>();
+  photosResult.rows.forEach((photo) => {
+    if (!coverByProperty.has(photo.imovel_id)) coverByProperty.set(photo.imovel_id, photo.url);
   });
-  const profileById = new Map(profiles.map((profile) => [profile.id, profile]));
-  const recommendationViews = recommendations.map((item) => {
-    const property = propertyById.get(item.property_id);
-    const cover = photos.find((photo) => photo.imovel_id === item.property_id && photo.capa)?.url || photos.find((photo) => photo.imovel_id === item.property_id)?.url || null;
-    const profile = profileById.get(item.profile_id);
-    const assessment = profile
-      ? budgetAssessmentFor(profile, whatsappByProfileId.get(profile.id), pricesByProperty.get(item.property_id) || [])
-      : { status: "a_confirmar" as BudgetStatus, price: null };
-    return { ...item, budgetStatus: assessment.status, priceLabel: priceLabel(assessment.price), property: property ? { ...property, cover } : undefined };
+  const decidedByProfile = new Map<string, Set<string>>();
+  storedRecommendations.forEach((item) => {
+    if (item.status !== "aprovado" && item.status !== "descartado") return;
+    const set = decidedByProfile.get(item.profile_id) || new Set<string>();
+    set.add(item.property_id);
+    decidedByProfile.set(item.profile_id, set);
   });
+  const generatedAt = new Date().toISOString();
+  const liveRecommendationViews: Recommendation[] = catalog.length && !catalogResult.error
+    ? profiles.flatMap((profile) => topMatches(matchProfile(
+        profile, catalog, pricesResult.rows,
+        reservationsResult.error ? null : reservationsResult.rows,
+        { decidedPropertyIds: decidedByProfile.get(profile.id) },
+      )).map((result) => ({
+        id: `${profile.id}:${result.property.id}`,
+        profile_id: profile.id,
+        property_id: result.property.id,
+        compatibility_score: result.percent,
+        reasoning: result.reasoning,
+        matched_criteria: result.matched,
+        unmatched_criteria: result.unmatched,
+        model_name: "automatico",
+        status: "sugerido",
+        generated_at: generatedAt,
+        budgetStatus: result.budgetStatus,
+        availability: result.availability,
+        priceLabel: priceLabel(result.price),
+        property: { ...result.property, cover: coverByProperty.get(result.property.id) || null },
+      })))
+    : [];
+  /* Catálogo ilegível agora: valem as recomendações gravadas, com o
+   * preço conferido na hora (comportamento anterior). */
+  let recommendationViews = liveRecommendationViews;
+  if (!recommendationViews.length && storedRecommendations.length) {
+    const stored = storedRecommendations.filter((item) => item.status !== "descartado");
+    const propertyIds = [...new Set(stored.map((item) => item.property_id).filter(Boolean))];
+    const [{ data: rawProperties }, { data: rawPhotos }, { data: rawPrices }] = propertyIds.length ? await Promise.all([
+      supabase.from("mare_imoveis").select("id,codigo,titulo,bairro,cidade,dormitorios,suites,capacidade,distancia_praia,piscina,churrasqueira,area_gourmet,servico_praia,url_origem").in("id", propertyIds),
+      supabase.from("mare_fotos_imovel").select("imovel_id,url,capa,ordem").in("imovel_id", propertyIds).order("capa", { ascending: false }).order("ordem"),
+      supabase.from("mare_precos_imovel").select("imovel_id,tipo,valor,data_inicio,data_fim").in("imovel_id", propertyIds),
+    ]) : [{ data: [] }, { data: [] }, { data: [] }];
+    const propertyById = new Map(((rawProperties || []) as Property[]).map((property) => [property.id, property]));
+    const photos = (rawPhotos || []) as { imovel_id: string; url: string; capa: boolean; ordem: number }[];
+    const pricesByProperty = new Map<string, PriceRow[]>();
+    ((rawPrices || []) as PriceRow[]).forEach((price) => {
+      const list = pricesByProperty.get(price.imovel_id) || [];
+      list.push(price);
+      pricesByProperty.set(price.imovel_id, list);
+    });
+    const profileById = new Map(profiles.map((profile) => [profile.id, profile]));
+    recommendationViews = stored.map((item) => {
+      const property = propertyById.get(item.property_id);
+      const cover = photos.find((photo) => photo.imovel_id === item.property_id && photo.capa)?.url || photos.find((photo) => photo.imovel_id === item.property_id)?.url || null;
+      const profile = profileById.get(item.profile_id);
+      const assessment = profile
+        ? budgetAssessmentFor(profile, whatsappByProfileId.get(profile.id), pricesByProperty.get(item.property_id) || [])
+        : { status: "a_confirmar" as BudgetStatus, price: null };
+      return { ...item, budgetStatus: assessment.status, availability: "a_confirmar" as Availability, priceLabel: priceLabel(assessment.price), property: property ? { ...property, cover } : undefined };
+    });
+  }
+  const recommendedCount = recommendationViews.filter((item) => item.availability !== "indisponivel").length;
 
   const manualPendencias = view === "pendencias"
     ? ((await supabase.from("bancolead_pendencias")
@@ -441,7 +520,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             </>
           )}
           </div>
-          {view!=="dashboard"&&<footer className="app-footer">BancoLead <span>·</span> {visibleTenants.length} lead{visibleTenants.length === 1 ? "" : "s"} <span>·</span> {recommendations.length} recomendaç{recommendations.length === 1 ? "ão" : "ões"} do robô <span>·</span> Catálogo do BancoImob</footer>}
+          {view!=="dashboard"&&<footer className="app-footer">BancoLead <span>·</span> {visibleTenants.length} lead{visibleTenants.length === 1 ? "" : "s"} <span>·</span> {recommendedCount} recomendaç{recommendedCount === 1 ? "ão" : "ões"} automáticas <span>·</span> Catálogo do BancoImob</footer>}
         </div>
       </section>
       <LeadForm/><ElasticRoot refreshable={view !== "minha-ia"} /><BottomNav view={view} userEmail={user.email || ""} userPhoto={userPhoto} fallbackPhoto={metadataPhoto} accountId={user.id} />

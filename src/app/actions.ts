@@ -607,6 +607,39 @@ export async function markLastMessageSent(
   return { success: true, ...(revoke ? {} : { at }) };
 }
 
+/** Cada lead tem o próprio perfil de busca: se ainda não tem (lead
+ * antigo/importado), cria um vazio na hora em que o detalhe abre, sem
+ * o corretor precisar pedir. O match automático passa a valer para
+ * ele assim que período/pessoas/orçamento forem preenchidos. */
+export async function ensureLeadProfile(leadId: string): Promise<{ success?: boolean; error?: string; profileId?: string }> {
+  const supabase = await createSupabaseServerClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return { error: "Sua sessão expirou. Entre novamente." };
+  if (!leadId) return { error: "Lead não identificado." };
+  const { lead, error: leadError } = await leadAccess(supabase, user, leadId);
+  if (!lead) return { error: leadError };
+  const { data: existing } = await supabase
+    .from("lead_search_profiles").select("id").eq("lead_id", leadId).eq("modalidade", "temporada")
+    .order("updated_at", { ascending: false }).limit(1).maybeSingle();
+  if (existing) return { success: true, profileId: existing.id as string };
+  const base = {
+    workspace_id: lead.workspace_id, lead_id: leadId, modalidade: "temporada",
+    localizacoes: [], hospedes: null, regras: {},
+    data_checkin: null, data_checkout: null, orcamento_max: null,
+    dormitorios_min: null, suites_min: null, distancia_praia_max_m: null,
+    comodidades: {}, observacoes: null, status: "ativo",
+  };
+  let { data: created, error } = await supabase.from("lead_search_profiles")
+    .insert({ ...base, created_by: lead.created_by ?? user.id }).select("id").single();
+  if (error && lead.created_by && lead.created_by !== user.id) {
+    ({ data: created, error } = await supabase.from("lead_search_profiles")
+      .insert({ ...base, created_by: user.id }).select("id").single());
+  }
+  if (error || !created) return { error: "Não foi possível criar o perfil deste lead agora." };
+  revalidatePath("/");
+  return { success: true, profileId: created.id as string };
+}
+
 /** Adiciona/edita características da busca (menu ⋯ → Adicionar características). */
 export async function updateLeadCharacteristics(
   profileId: string,

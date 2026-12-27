@@ -1791,3 +1791,19 @@ html[data-theme="dark"] .appearance-settings .settings-section h2{color:var(--th
 html[data-theme="dark"] .folders-fab.is-on{background:var(--theme-navy-2);box-shadow:0 8px 22px rgba(0,0,0,.45),inset 0 0 0 1px color-mix(in srgb,var(--theme-gold) 55%,transparent)}
 .folders-fab:active{transform:scale(.96)}
 .folder-filter-chips{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+
+/* Match automático: chip no cartão, grupos por disponibilidade e selos. */
+.match-chip{display:inline-flex;align-items:center;min-height:32px;padding:2px 10px;border-radius:999px;background:#e8f0e9;color:#2d6948;font-size:10px;font-weight:800}
+html[data-theme="dark"] .match-chip{background:#10331f;color:#7fd39a}
+.profile-title{margin-top:16px}
+.match-group-title{font:800 12px Manrope;color:var(--theme-navy);margin:16px 0 4px;display:flex;align-items:center;gap:8px}
+html[data-theme="dark"] .match-group-title{color:var(--theme-text)}
+.match-group-title span{display:grid;place-items:center;min-width:22px;height:22px;padding:0 6px;border-radius:8px;background:#eee8d9;color:var(--theme-gold);font-size:11px}
+.match-card.is-unavailable{opacity:.62}
+.budget-badge.avail-disponivel{background:#e3efe6;color:#1f6b3a}
+.budget-badge.avail-indisponivel{background:#fbeceb;color:#9a4141}
+.budget-badge.avail-a_confirmar{background:#f5f2e9;color:#8a7a52}
+html[data-theme="dark"] .budget-badge.avail-disponivel{background:#10331f;color:#7fd39a}
+html[data-theme="dark"] .budget-badge.avail-indisponivel{background:#3a1717;color:#f0a3a3}
+html[data-theme="dark"] .budget-badge.avail-a_confirmar{background:#33291a;color:#d9c08a}
+.match-price{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
