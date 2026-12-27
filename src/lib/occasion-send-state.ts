@@ -16,7 +16,6 @@ export type OccasionSendCounts = {
   sent: number;
   skipped: number;
   failed: number;
-  base: number;
 };
 
 export type OccasionSendState = {
@@ -58,7 +57,7 @@ export function newOccasionSendState(
     uncertainIds: [],
     inflightIds: [],
     failedIds: [],
-    counts: { sent: 0, skipped: 0, failed: 0, base: 0 },
+    counts: { sent: 0, skipped: 0, failed: 0 },
     status: "enviando",
   };
 }
@@ -92,7 +91,6 @@ export function parseOccasionSendState(raw: string | null): OccasionSendState | 
         sent: Number(counts.sent) || 0,
         skipped: Number(counts.skipped) || 0,
         failed: Number(counts.failed) || 0,
-        base: Number(counts.base) || 0,
       },
       status: data.status === "erro" ? "erro" : data.status === "parado" ? "parado" : "enviando",
       lastError: typeof data.lastError === "string" ? data.lastError : undefined,
@@ -149,7 +147,6 @@ export type OccasionSubBatchResult = {
   sent?: number;
   failed?: number;
   skipped?: number;
-  baseFallback?: number;
   results?: { chatId?: string; ok: boolean; skipped?: boolean }[];
 };
 
@@ -181,7 +178,6 @@ export function applySubBatchResult(
       sent: state.counts.sent + (result.sent || 0),
       skipped: state.counts.skipped + (result.skipped || 0),
       failed: failed.size,
-      base: state.counts.base + (result.baseFallback || 0),
     },
   };
 }

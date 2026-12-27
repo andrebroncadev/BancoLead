@@ -45,7 +45,7 @@ import { countQualifiedFields, missingQualification, priceLabel, sortForConsulta
 import { ANDRE_CORRETOR_ID, isAdminEmail, isTeamEmail, ownerLabelFromEmail, parseIaTreino } from "@/lib/equipe";
 import { ensureWorkspaceId } from "@/lib/workspace";
 
-type Lead = { id: string; name: string; phone: string | null; email: string | null; title: string | null; notes: string | null; source: string | null; created_at: string | null; created_by: string | null; ultima_mensagem_enviada_em: string | null; ultima_mensagem_status: "enviada" | "respondido" | null };
+type Lead = { id: string; name: string; phone: string | null; email: string | null; title: string | null; notes: string | null; source: string | null; created_at: string | null; created_by: string | null; ultima_mensagem_enviada_em: string | null; ultima_mensagem_status: string | null };
 type WhatsappMessage = { role: string; message: string };
 type WhatsappInfo = {
   conversationKey: string | null; phone: string | null; atualizadoEm: string | null;

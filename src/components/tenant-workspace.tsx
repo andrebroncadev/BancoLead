@@ -33,7 +33,7 @@ type Tenant = {
   promessas?: { texto: string; em: string | null }[];
   acessoVinculo?: { acessos: number; imoveis: number };
   updatedAt: string | null;
-  lastMessageSentAt?: string | null; lastMessageStatus?: "enviada" | "respondido" | null; finishReason?: string | null;
+  lastMessageSentAt?: string | null; lastMessageStatus?: string | null; finishReason?: string | null;
   lastActivityAt: string | null; qualifiedFields: number; finished: boolean; missingInfo?: string[];
   ownerLabel?: string | null;
 };
@@ -607,17 +607,17 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
   /* Última mensagem enviada: marcação local otimista por cima do
    * servidor + relógio de 30s para o verde de 10min apagar sozinho. */
   const [markedAt,setMarkedAt]=useState<Record<string,string>>({});
-  const [markedStatus,setMarkedStatus]=useState<Record<string,"enviada"|"respondido">>({});
+  const [markedStatus,setMarkedStatus]=useState<Record<string,"humano"|"bot">>({});
   const [nowTick,setNowTick]=useState(()=>Date.now());
   useEffect(()=>{
     const t=window.setInterval(()=>setNowTick(Date.now()),30000);
     return ()=>window.clearInterval(t);
   },[]);
   const lastSentOf=(tenant:Tenant)=>Object.prototype.hasOwnProperty.call(markedAt,tenant.id)?(markedAt[tenant.id]||null):(tenant.lastMessageSentAt||null);
-  async function markMessage(tenant:Tenant,status:"enviada"|"respondido"="enviada"){
+  async function markMessage(tenant:Tenant,status:"humano"|"bot"="humano"){
     const existing=lastSentOf(tenant);
-    // "Respondido" sempre atualiza a marcação; só "mensagem enviada" alterna marcar/desmarcar.
-    const revoke=status==="enviada"&&!!existing;
+    // Marcar de novo desfaz; quem respondeu por último manda na cor.
+    const revoke=!!existing&&(markedStatus[tenant.id]||tenant.lastMessageStatus)!=="bot";
     const previous=existing;
     const previousStatus=markedStatus[tenant.id]||tenant.lastMessageStatus||null;
     const at=revoke?null:new Date().toISOString();
@@ -625,7 +625,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
     setMarkedStatus(prev=>{const next={...prev};if(revoke)delete next[tenant.id];else next[tenant.id]=status;return next;});
     haptic(10);
     if(!navigator.onLine){
-      setNotice(revoke?`Marcação de ${tenant.name} desfeita neste aparelho. A sincronização depende de conexão.`:`Mensagem enviada para ${tenant.name} (sem conexão — vale neste aparelho até sincronizar).`);
+      setNotice(revoke?`Marcação de ${tenant.name} desfeita neste aparelho. A sincronização depende de conexão.`:`Você respondeu ${tenant.name} (sem conexão — vale neste aparelho até sincronizar).`);
       return;
     }
     try{
@@ -636,13 +636,14 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
         setError(r.error);return;
       }
       if(!revoke&&r.at)setMarkedAt(prev=>({...prev,[tenant.id]:r.at as string}));
-      setNotice(revoke?`Marcação de ${tenant.name} desfeita.`:`Mensagem enviada para ${tenant.name}.`);
+      setNotice(revoke?`Marcação de ${tenant.name} desfeita.`:`Você respondeu ${tenant.name}.`);
     }catch{
       setMarkedAt(prev=>({...prev,[tenant.id]:previous||""}));
       setMarkedStatus(prev=>{const next={...prev};if(previousStatus)next[tenant.id]=previousStatus;else delete next[tenant.id];return next;});
       setError("Não consegui atualizar a marcação. Tente de novo.");
     }
   }
+  const answeredBy=(tenant:Tenant)=>{const st=markedStatus[tenant.id]||tenant.lastMessageStatus;return st==="bot"?"bot":st?"humano":null;};
   const sentLabel=(tenant:Tenant)=>{
     const at=lastSentOf(tenant);
     if(!at)return null;
@@ -687,10 +688,6 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
     }catch{/* ok */}
     // eslint-disable-next-line react-hooks/exhaustive-deps
   },[accountId,tenants.length]);
-  const sentFresh=(tenant:Tenant)=>{
-    const at=lastSentOf(tenant);
-    return !!at&&(nowTick-new Date(at).getTime())<30*60000;
-  };
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
   const [notice,setNotice]=useState("");
@@ -783,7 +780,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
     setBroadcastOpen(true);
     const rest=remainingRecipients(interrupted).length;
     const uncertain=uncertainRecipients(interrupted).length;
-    setBroadcastProgress("Envio interrompido recuperado: "+interrupted.counts.sent+" enviada(s), "+interrupted.counts.skipped+" pulada(s), "+interrupted.counts.failed+" falha(s)"+(interrupted.counts.base?", "+interrupted.counts.base+" no texto base":"")+" de "+interrupted.recipients.length+". Restam "+rest+" para enviar"+(uncertain?"; "+uncertain+" incerta(s) não serão reenviadas — confira no WhatsApp":"")+".");
+    setBroadcastProgress("Envio interrompido recuperado: "+interrupted.counts.sent+" enviada(s), "+interrupted.counts.skipped+" pulada(s), "+interrupted.counts.failed+" falha(s)"+" de "+interrupted.recipients.length+". Restam "+rest+" para enviar"+(uncertain?"; "+uncertain+" incerta(s) não serão reenviadas — confira no WhatsApp":"")+".");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   },[isAdmin]);
   /* Wake Lock durante todo o envio pelo celular, reacquirido ao
@@ -957,12 +954,9 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
   }
   const broadcastTotalList=broadcastWhatsapp?broadcastWhatsapp.length:broadcastList.length;
   const broadcastTotalOn=broadcastWhatsapp?broadcastWhatsappOn.length:broadcastOn.length;
-  /* Envio "Todo meu WhatsApp": mensagem da ocasião personalizada
-   * pelo contexto de cada conversa (o BancoImob lê as últimas
-   * mensagens e escreve a de cada pessoa; nada é salvo no
-   * BancoLead), em lotes de 25. Cada lote anda sozinho em sub-lotes
-   * sequenciais de 5 (uma requisição por sub-lote, para caber nos
-   * 60s do backend com histórico + IA + respiro entre envios), com
+  /* Envio "Todo meu WhatsApp": mensagem literal, só {nome} vira o
+   * primeiro nome certo (nada é salvo no BancoLead), em lotes de
+   * 25. Cada lote anda sozinho em sub-lotes sequenciais de 5, com
    * progresso na tela. Quem já recebeu é desligado na lista a cada
    * sub-lote; se um sub-lote falhar, para e reporta, sem repetir
    * quem já recebeu nem sub-lote concluído. */
@@ -982,7 +976,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
     persistPhoneSend(state);
     setBroadcastWhatsapp(state.recipients);
     const total=state.recipients.length;
-    const summary=(st:OccasionSendState)=>st.counts.sent+" enviada(s), "+st.counts.skipped+" pulada(s), "+st.counts.failed+" falha(s)"+(st.counts.base?", "+st.counts.base+" no texto base":"")+" de "+total;
+    const summary=(st:OccasionSendState)=>st.counts.sent+" enviada(s), "+st.counts.skipped+" pulada(s), "+st.counts.failed+" falha(s)"+" de "+total;
     try{
       while(!isOccasionSendComplete(state)){
         if(phoneStopRef.current){
@@ -1004,7 +998,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
         persistPhoneSend(state);
         setBroadcastProgress("Enviando pelo celular… "+processedBefore+" de "+total+" (lote "+batchNo+" de "+batchesTotal+", sub-lote "+subNo+" de "+subsTotal+") · "+summary(state));
         let r;
-        try{ r=await sendBroadcast(message,batch.map(c=>({telefone:c.telefone,nome:c.nome,chatId:c.chatId,incluidoLista:c.incluidoLista===true})),{personalizarOcasiao:occasionId}); }
+        try{ r=await sendBroadcast(message,batch.map(c=>({telefone:c.telefone,nome:c.nome,chatId:c.chatId,incluidoLista:c.incluidoLista===true}))); }
         catch{ r={error:"Não consegui falar com o BancoImob para enviar."}; }
         if(r.error){
           // Sub-lote no ar com erro é incerto: pode ter recebido.
@@ -1070,7 +1064,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
       if("Notification" in window&&Notification.permission==="default"){
         await Notification.requestPermission().catch(()=>{});
       }
-      const r=await startBroadcastJob(message,broadcastWhatsappOn.map(c=>({telefone:c.telefone,nome:c.nome,chatId:c.chatId,incluidoLista:c.incluidoLista===true})),broadcastOccasionId);
+      const r=await startBroadcastJob(message,broadcastWhatsappOn.map(c=>({telefone:c.telefone,nome:c.nome,chatId:c.chatId,incluidoLista:c.incluidoLista===true})));
       if(r.error||!r.job){setBroadcastError(r.error||"O servidor do seu PC não aceitou o envio.");return;}
       setBroadcastJob(r.job);
       setBroadcastConfirm(false);
@@ -1087,23 +1081,11 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
       return;
     }
     try{
-      const r=await sendBroadcast(broadcastMsg.trim()||"Retomar a conversa de onde parou, perguntar como anda a busca e oferecer enviar as opções que combinam com o perfil dele.",broadcastOn.map(t=>({telefone:tenantPhone(t),nome:t.name,contexto:[
-        t.checkin&&t.checkout?("período "+t.checkin+" a "+t.checkout):"",
-        t.guests?("pessoas: "+t.guests):"",
-        t.budget?("orçamento até R$ "+t.budget.toLocaleString("pt-BR")):"",
-        t.locations?.length?("localização: "+t.locations.join(", ")):"",
-        t.bedrooms?("dormitórios: "+t.bedrooms):"",
-        "qualificação: "+t.qualifiedFields+" campo(s) confirmado(s)",
-        t.lastMessageSentAt?("última mensagem nossa em "+t.lastMessageSentAt):"ainda sem mensagem marcada",
-        t.finished?"pedido finalizado":"pedido ativo",
-        broadcastPending[tenantPhone(t).replace(/\D/g,"").length<=11?"55"+tenantPhone(t).replace(/\D/g,""):tenantPhone(t).replace(/\D/g,"")]
-          ? ("pendência: "+broadcastPending[tenantPhone(t).replace(/\D/g,"").length<=11?"55"+tenantPhone(t).replace(/\D/g,""):tenantPhone(t).replace(/\D/g,"")].motivo+"; conversa recente: "+broadcastPending[tenantPhone(t).replace(/\D/g,"").length<=11?"55"+tenantPhone(t).replace(/\D/g,""):tenantPhone(t).replace(/\D/g,"")].resumo)
-          : "",
-      ].filter(Boolean).join("; ")})));
+      if(!broadcastMsg.trim()){setBroadcastError("Escreva a mensagem. Use {nome} para o primeiro nome de cada lead.");return;}
+      const r=await sendBroadcast(broadcastMsg.trim(),broadcastOn.map(t=>({telefone:tenantPhone(t),nome:t.name})));
       if(r.error){setBroadcastError(r.error);return;}
-      /* Respondido = mensagem enviada: quem recebeu de verdade fica
-       * com o selo "respondido" no card; o texto que fica é
-       * "Mensagem enviada". Sem results, não marca ninguém. */
+      /* Quem recebeu fica marcado como resposta sua (humano, verde)
+       * no card. Sem results, não marca ninguém. */
       const canon=(v:string)=>{const d=String(v||"").replace(/\D/g,"");return d.length<=11&&d?"55"+d:d;};
       const okPhones=new Set((r.results||[]).filter(x=>x.ok).map(x=>canon(x.telefone||"")));
       const okNames=new Set((r.results||[]).filter(x=>x.ok&&!x.telefone).map(x=>x.nome));
@@ -1111,8 +1093,8 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
       if(received.length){
         const at=new Date().toISOString();
         setMarkedAt(prev=>{const next={...prev};received.forEach(t=>{next[t.id]=at;});return next;});
-        setMarkedStatus(prev=>{const next={...prev};received.forEach(t=>{next[t.id]="respondido";});return next;});
-        await Promise.allSettled(received.map(t=>markLastMessageSent(t.id,false,"respondido")));
+        setMarkedStatus(prev=>{const next={...prev};received.forEach(t=>{next[t.id]="humano";});return next;});
+        await Promise.allSettled(received.map(t=>markLastMessageSent(t.id,false,"humano")));
       }
       setNotice("Mensagem enviada para "+(r.sent??0)+" lead(s)"+((r.failed??0)>0?"; "+r.failed+" falharam.":"."));
       setBroadcastOpen(false);
@@ -1770,9 +1752,9 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
         <section className="info-modal broadcast-modal" role="dialog" aria-modal="true" aria-label="Enviar mensagem para todos" onClick={e=>e.stopPropagation()}>
           <div className="info-head"><div><small className="kicker">WHATSAPP · TODOS</small><h2>Enviar mensagem para todos</h2></div>
           <button type="button" className="info-close" aria-label="Fechar" disabled={broadcastBusy} onClick={closeBroadcast}>×</button></div>
-          <p className="info-text">{broadcastWhatsapp?"Todo o seu WhatsApp: conversas individuais (pessoal, proprietários e leads), fora grupos, status, quem está sem nome, empresas e quem você excluiu. Cada mensagem é personalizada pelo contexto da conversa da pessoa, a partir do texto base abaixo ({nome} = primeiro nome). Ninguém dessa lista é salvo no BancoLead. Confira a lista e desligue quem não deve receber.":"A caixa abaixo é a instrução para a IA: ela escreve a mensagem de cada lead pelo contexto dele. Confira a lista e desligue quem não deve receber."}</p>
-          <label className="tunnel-field"><span>{broadcastWhatsapp?"Mensagem base (personalizada por conversa, {nome} = primeiro nome)":"Instrução para a IA"}</span>
-            <textarea rows={4} value={broadcastMsg} placeholder={broadcastWhatsapp?"Ex.: "+occasionById(broadcastOccasionId).baseText:"Ex.: retomar a conversa de onde parou, perguntar como anda a busca e oferecer enviar as opções que combinam com o perfil dele"} onChange={e=>setBroadcastMsg(e.currentTarget.value)} /></label>
+          <p className="info-text">{broadcastWhatsapp?"Todo o seu WhatsApp: conversas individuais (pessoal, proprietários e leads), fora grupos, status, quem está sem nome, empresas e quem você excluiu. A mensagem vai igual para todo mundo, só {nome} vira o primeiro nome certo de cada pessoa. Ninguém dessa lista é salvo no BancoLead. Confira a lista e desligue quem não deve receber.":"A mensagem vai igual para todos os selecionados, só {nome} vira o primeiro nome certo de cada lead. Confira a lista e desligue quem não deve receber."}</p>
+          <label className="tunnel-field"><span>{"Mensagem ({nome} = primeiro nome de cada um)"}</span>
+            <textarea rows={4} value={broadcastMsg} placeholder={broadcastWhatsapp?"Ex.: "+occasionById(broadcastOccasionId).baseText:"Ex.: Oi, {nome}! Passando pra saber como anda sua busca por aqui."} onChange={e=>setBroadcastMsg(e.currentTarget.value)} /></label>
           {!broadcastWhatsapp&&<label className="broadcast-finished"><input type="checkbox" checked={broadcastFinished} onChange={e=>setBroadcastFinished(e.currentTarget.checked)} /> Leads inativos</label>}{!broadcastWhatsapp&&<div className="broadcast-groups" role="group" aria-label="Selecionar por grupo">
             <span>Quem entra na transmissão:</span>
             {([["todos","Todos"],["qualificados","Qualificados"],["ativos","Ativos"],["a-qualificar","A qualificar"],["finalizados","Finalizados"]] as const).map(([group,label])=>{
@@ -1817,7 +1799,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
             <p><strong>Enviar pelo celular (2º plano do jeito que o app permite):</strong> deixe o BancoLead aberto com a tela acesa — o app segura a tela ligada e avisa por notificação quando terminar. Antes, uma vez só no Android: Configurações → Apps → BancoLead → Bateria → <strong>Sem restrições</strong>, e permita as notificações do app. Se fechar o app, o envio pode pausar; ao reabrir, ele retoma de onde parou sem duplicar quem já recebeu. Sobrepor outros apps não é necessário. O andamento fica guardado só neste aparelho durante o envio e é apagado ao concluir — nada vai para o BancoLead/banco.</p>
           </div>}
           {phoneSend&&!phoneSending&&<div className="info-text" role="status">
-            <p>Envio pelo celular interrompido neste aparelho: {phoneSend.counts.sent} enviada(s), {phoneSend.counts.skipped} pulada(s), {phoneSend.counts.failed} falha(s){phoneSend.counts.base?", "+phoneSend.counts.base+" no texto base":""} de {phoneSend.recipients.length}. Restam {remainingRecipients(phoneSend).length+phoneSend.failedIds.length} para enviar{uncertainRecipients(phoneSend).length?"; "+uncertainRecipients(phoneSend).length+" incerta(s) ("+uncertainRecipients(phoneSend).map(c=>c.nome||"sem nome").join(", ")+") não serão reenviadas — confira no WhatsApp":""}.</p>
+            <p>Envio pelo celular interrompido neste aparelho: {phoneSend.counts.sent} enviada(s), {phoneSend.counts.skipped} pulada(s), {phoneSend.counts.failed} falha(s) de {phoneSend.recipients.length}. Restam {remainingRecipients(phoneSend).length+phoneSend.failedIds.length} para enviar{uncertainRecipients(phoneSend).length?"; "+uncertainRecipients(phoneSend).length+" incerta(s) ("+uncertainRecipients(phoneSend).map(c=>c.nome||"sem nome").join(", ")+") não serão reenviadas — confira no WhatsApp":""}.</p>
             <button type="button" className="btn primary" disabled={broadcastBusy} onClick={()=>void sendBroadcastNow(phoneSend)}>Retomar envio de onde parou</button>{" "}
             <button type="button" className="btn secondary" disabled={broadcastBusy} onClick={discardPhoneSend}>Descartar envio interrompido</button>
           </div>}
@@ -1825,7 +1807,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
           {phoneSending&&<button type="button" className="btn secondary" onClick={stopPhoneSend}>Parar envio (retoma depois sem duplicar)</button>}
           {broadcastJob&&<div className="info-text" role="status">
             <p>{broadcastJob.status==="concluido"
-              ? "Envio em segundo plano terminou: "+broadcastJob.enviados+" enviada(s), "+broadcastJob.pulados+" pulada(s) (deseducada/excluída), "+broadcastJob.falhas+" falha(s), de "+broadcastJob.total+"." + (broadcastJob.base ? " " + broadcastJob.base + " saíram com o texto base (sem contexto)." : "")
+              ? "Envio em segundo plano terminou: "+broadcastJob.enviados+" enviada(s), "+broadcastJob.pulados+" pulada(s) (deseducada/excluída), "+broadcastJob.falhas+" falha(s), de "+broadcastJob.total+"."
               : "Enviando em segundo plano pelo seu PC: "+broadcastJob.enviados+" de "+broadcastJob.total+" enviada(s)"+(broadcastJob.pulados?", "+broadcastJob.pulados+" pulada(s)":"")+(broadcastJob.falhas?", "+broadcastJob.falhas+" falha(s)":"")+". Pode fechar o app — continua sozinho no PC e avisa por notificação quando terminar. Só deixe o notebook ligado e sem suspender."}</p>
             {broadcastJob.status!=="concluido"&&<p>Para o aviso chegar com o app fechado, libere no Android: Configurações → Apps → BancoLead → Bateria → Sem restrições; e permita as notificações do app. Sobrepor outros apps não é necessário.</p>}
           </div>}
@@ -1936,11 +1918,11 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
           <button className="tenant-select" type="button" onClick={(e)=>{if(suppressClickRef.current)return;if(swipeOpen?.id===tenant.id){setSwipeOpen(null);return;}selectTenant(tenant.id,e.currentTarget.closest("article"));}}>
             <TenantPortrait name={tenant.name}/>
             <span className="tenant-summary"><strong><Highlight text={tenant.name} query={query}/>{tenant.whatsapp && tenant.whatsapp.nomeConfirmado === false ? " · nome não confirmado" : ""}{activity?` · ${activity}`:""}</strong><small><Highlight text={tenantSummaryLine(tenant)} query={query}/></small>{tenantSpecialDates(tenant).length>0&&<span className="tenant-special-dates" aria-label={tenantSpecialDates(tenant).map(x=>x.label).join(", ")}>{tenantSpecialDates(tenant).map(x=><span key={x.label} title={x.label}>{x.label}</span>)}</span>}<span className="tenant-badges">
-              <span role="button" tabIndex={0} className={`sent-chip${sentFresh(tenant)?" fresh":""}`}
-                aria-label={lastSentOf(tenant)?`Desfazer marcação de mensagem para ${tenant.name}`:`Marcar mensagem enviada agora para ${tenant.name}`}
+              <span role="button" tabIndex={0} className={`sent-chip${sentLabel(tenant)?(answeredBy(tenant)==="bot"?" sent-bot":" sent-human"):""}`}
+                aria-label={lastSentOf(tenant)?`Desfazer marcação de resposta para ${tenant.name}`:`Marcar que eu respondi ${tenant.name} agora`}
                 onClick={(e)=>{e.stopPropagation();markMessage(tenant);}}
                 onKeyDown={(e)=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();markMessage(tenant);}}}>
-                {sentLabel(tenant)?`✓ ${(markedStatus[tenant.id]||tenant.lastMessageStatus)==="respondido"?"respondido":sentLabel(tenant)}`:"✓ Marcar mensagem enviada"}
+                {sentLabel(tenant)?`✓ ${answeredBy(tenant)==="bot"?"Bot respondeu":"Você respondeu"} · ${sentLabel(tenant)}`:"✓ Marcar que eu respondi"}
               </span>
               {tenant.ownerLabel&&<span className="owner-badge">Cliente {tenant.ownerLabel}</span>}{view==="finalizados"&&tenant.finishReason&&<span className="finish-reason-badge">{FINISH_REASON_LABEL[tenant.finishReason]||tenant.finishReason}</span>}
               {tenant.aviso&&<span className="aviso-badge">⚑ Qualificado{tenant.aviso?.imovel?` · ${tenant.aviso.imovel}`:""}</span>}{tenant.promessas?.length?<span className="aviso-badge">📌 {tenant.promessas.length} promessa{tenant.promessas.length===1?"":"s"}</span>:null}
@@ -1979,7 +1961,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
       <button type="button" className={`menu-scrim tenant-menu-scrim${menuClosing?" closing":""}`} aria-label="Fechar menu" onClick={closeMenu}/>
       <span ref={menuPanelRef} className={`tenant-menu tenant-menu-fixed${menuPos.up?" up":""}${menuClosing?" closing":""}`} role="menu" aria-label={`Opções de ${tenant.name}`}
         style={{left:menuPos.left,top:menuPos.top,bottom:menuPos.bottom,maxHeight:menuPos.maxHeight,transformOrigin:`${menuPos.ox}px ${menuPos.oy}`}}><span className="swipe-dismiss-handle" aria-hidden="true"/>
-        <button type="button" onClick={()=>{closeMenu();markMessage(tenant);}}><IconCheck/>Marcar mensagem enviada agora</button>
+        <button type="button" onClick={()=>{closeMenu();markMessage(tenant);}}><IconCheck/>Marcar que eu respondi agora</button>
         <button type="button" onClick={()=>openForm("edit",tenant)}><IconPencil/>Editar o lead</button>
         {wa&&<button type="button" role="menuitem" onClick={()=>openWaBriefing(tenant)}><IconWhatsApp/>Conversar no WhatsApp</button>}
         {tenant.profileId&&<button type="button" disabled={busy} onClick={()=>{closeMenu();match(tenant.profileId);}}><IconSparkles/>Atualizar recomendações</button>}
@@ -2096,7 +2078,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
       </section>
       </div>;})()}
 
-    {waReturnPromptId&&(()=>{const tenant=tenants.find(t=>t.id===waReturnPromptId);if(!tenant)return null;return <div className="lead-modal-backdrop" onClick={()=>setWaReturnPromptId(null)}><section className="lead-modal wa-return-modal" role="dialog" aria-modal="true" aria-label="Registrar contato no WhatsApp" onClick={e=>e.stopPropagation()}><div className="lead-modal-drag-handle" aria-hidden="true"/><button className="lead-modal-close" type="button" aria-label="Cancelar" onClick={()=>setWaReturnPromptId(null)}>×</button><span className="kicker">REGISTRAR ATENDIMENTO</span><h2>Você conseguiu falar com {tenant.name}?</h2>{tenantSpecialDates(tenant).length>0&&<div className="wa-special-date-focus">{tenantSpecialDates(tenant).map(d=><strong key={d.label}>{d.label}</strong>)}</div>}<p>Como deseja registrar esse contato?</p><div className="lead-form-actions wa-return-actions"><button type="button" className="btn wa-finish-outline" onClick={()=>{setWaReturnPromptId(null);toggleFinished(tenant);}}>Finalizar pedido</button>{tenant.lastMessageStatus==="respondido"||markedStatus[tenant.id]==="respondido"?<span className="wa-already-responded" role="status">✓ Respondido</span>:<button type="button" className="btn primary" onClick={()=>{setWaReturnPromptId(null);markMessage(tenant,"respondido");}}>Marcar como respondido</button>}<button type="button" className="btn ghost" onClick={()=>{setWaReturnPromptId(null);openForm("features",tenant);}}>Adicionar/editar informações</button><button type="button" className="btn ghost" onClick={()=>setWaReturnPromptId(null)}>Cancelar</button></div></section></div>;})()}
+    {waReturnPromptId&&(()=>{const tenant=tenants.find(t=>t.id===waReturnPromptId);if(!tenant)return null;return <div className="lead-modal-backdrop" onClick={()=>setWaReturnPromptId(null)}><section className="lead-modal wa-return-modal" role="dialog" aria-modal="true" aria-label="Registrar contato no WhatsApp" onClick={e=>e.stopPropagation()}><div className="lead-modal-drag-handle" aria-hidden="true"/><button className="lead-modal-close" type="button" aria-label="Cancelar" onClick={()=>setWaReturnPromptId(null)}>×</button><span className="kicker">REGISTRAR ATENDIMENTO</span><h2>Você conseguiu falar com {tenant.name}?</h2>{tenantSpecialDates(tenant).length>0&&<div className="wa-special-date-focus">{tenantSpecialDates(tenant).map(d=><strong key={d.label}>{d.label}</strong>)}</div>}<p>Como deseja registrar esse contato?</p><div className="lead-form-actions wa-return-actions"><button type="button" className="btn wa-finish-outline" onClick={()=>{setWaReturnPromptId(null);toggleFinished(tenant);}}>Finalizar pedido</button>{answeredBy(tenant)==="humano"?<span className="wa-already-responded" role="status">✓ Você já respondeu</span>:<button type="button" className="btn primary" onClick={()=>{setWaReturnPromptId(null);markMessage(tenant,"humano");}}>Marcar que eu respondi</button>}<button type="button" className="btn ghost" onClick={()=>{setWaReturnPromptId(null);openForm("features",tenant);}}>Adicionar/editar informações</button><button type="button" className="btn ghost" onClick={()=>setWaReturnPromptId(null)}>Cancelar</button></div></section></div>;})()}
 
     {finishPromptId&&(()=>{const tenant=tenants.find(t=>t.id===finishPromptId);if(!tenant)return null;const options:[string,string][]=[["negocio_fechado","Fechou negócio"],["desistiu_viagem","Desistiu da viagem"],["fechou_outro_imovel","Alugou outro imóvel"],["fechou_com_outro","Alugou com outro corretor/imobiliária"],["sem_resposta","Sem resposta"],["orcamento_incompativel","Fora do orçamento"],["sem_imovel_compativel","Não encontrou imóvel"],["datas_indisponiveis","Datas indisponíveis"],["outro","Outro"]];return <div className="lead-modal-backdrop" onClick={()=>setFinishPromptId(null)}><section className="lead-modal finish-reason-modal" role="dialog" aria-modal="true" aria-label="Desfecho do pedido" onClick={e=>e.stopPropagation()}><div className="lead-modal-drag-handle" aria-hidden="true"/><button className="lead-modal-close" type="button" aria-label="Fechar" onClick={()=>setFinishPromptId(null)}>×</button><span className="kicker">ENCERRAR ATENDIMENTO</span><h2>O que aconteceu com {tenant.name}?</h2><p>Escolha o desfecho para alimentar o dashboard.</p><div className="finish-reason-list">{options.map(([value,label])=><button type="button" key={value} onClick={()=>{setFinishPromptId(null);toggleFinished(tenant,value);}}>{label}<span>›</span></button>)}</div><button type="button" className="btn ghost" onClick={()=>setFinishPromptId(null)}>Cancelar</button></section></div>;})()}
 

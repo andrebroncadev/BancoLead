@@ -1042,8 +1042,10 @@ html[data-theme="dark"] .wa-briefing-modal h2{color:var(--theme-text)}
 html[data-theme="dark"] .sort-chip.active{background:#e8cf96;border-color:#e8cf96;color:#14243f}
 .sent-chip{display:inline-flex;align-items:center;min-height:32px;padding:2px 10px;border-radius:999px;
   background:var(--theme-surface-2,#f2eee4);color:var(--theme-muted,#6b7a6e);font-size:12px;font-weight:750;cursor:pointer}
-.sent-chip.fresh{background:#d9f2e2;color:#146c36}
-html[data-theme="dark"] .sent-chip.fresh{background:#10331f;color:#7fd39a}
+.sent-chip.sent-human{background:#d9f2e2;color:#146c36}
+html[data-theme="dark"] .sent-chip.sent-human{background:#10331f;color:#7fd39a}
+.sent-chip.sent-bot{background:#dbeafe;color:#1d4ed8}
+html[data-theme="dark"] .sent-chip.sent-bot{background:#12283f;color:#7db3f7}
 .stale-notice{display:block;width:100%;text-align:left;cursor:pointer;font:inherit}
 .people-picker{display:grid;gap:6px}
 .people-wheels{display:grid;grid-template-columns:1fr 1fr;gap:12px}

@@ -269,22 +269,18 @@ export async function getWhatsappChats(): Promise<{ chats?: { nome: string; tele
   }
 }
 
-/** Mensagem para vários leads (reativação/boas festas). Só admin; o
- * envio sai pelo WAHA via BancoImob, um a um, com {nome} personalizado.
- * Com personalizarOcasiao (só a tela "Todo meu WhatsApp" manda, com
- * o id da ocasião comemorativa), o BancoImob escreve a mensagem de
- * cada pessoa pelo contexto da conversa dela, sem gravar
- * destinatário nem contexto em banco/log. Sem a flag e sem
- * contexto, o texto vai literal. */
-export async function sendBroadcast(message: string, recipients: { telefone: string; nome: string; contexto?: string; chatId?: string; incluidoLista?: boolean }[], options?: { personalizarOcasiao?: string }): Promise<{ success?: boolean; sent?: number; failed?: number; skipped?: number; baseFallback?: number; results?: { nome: string; telefone?: string; chatId?: string; ok: boolean; skipped?: boolean; error?: string }[]; error?: string }> {
+/** Mensagem para todos, SEM contexto (regra do Andre, 26/12/2026):
+ * o texto vai literal para todo mundo, só {nome} vira o primeiro
+ * nome certo de cada um. Só admin; envio pelo WAHA via BancoImob. */
+export async function sendBroadcast(message: string, recipients: { telefone: string; nome: string; chatId?: string; incluidoLista?: boolean }[]): Promise<{ success?: boolean; sent?: number; failed?: number; skipped?: number; results?: { nome: string; telefone?: string; chatId?: string; ok: boolean; skipped?: boolean; error?: string }[]; error?: string }> {
   try {
     // O BancoImob tem orçamento duro de ~42s no broadcast de
     // ocasião; 50s aqui distingue "demorou demais" de erro dele,
     // sem repetir envio automaticamente.
-    const { status, data } = await botControl("", { method: "POST", timeoutMs: 50000, body: { action: "broadcast", message, recipients, ...(options?.personalizarOcasiao ? { personalizarOcasiao: true, ocasiao: options.personalizarOcasiao } : {}) } });
+    const { status, data } = await botControl("", { method: "POST", timeoutMs: 50000, body: { action: "broadcast", message, recipients } });
     if (status === 504) return { error: "O BancoImob demorou demais para responder ao envio." };
     if (status !== 200) return { error: typeof data.error === "string" ? data.error : "O BancoImob respondeu com erro ao envio." };
-    return { success: true, sent: typeof data.sent === "number" ? data.sent : 0, failed: typeof data.failed === "number" ? data.failed : 0, skipped: typeof data.skipped === "number" ? data.skipped : 0, baseFallback: typeof data.baseFallback === "number" ? data.baseFallback : 0, results: Array.isArray(data.results) ? data.results as { nome: string; telefone?: string; chatId?: string; ok: boolean; skipped?: boolean; error?: string }[] : [] };
+    return { success: true, sent: typeof data.sent === "number" ? data.sent : 0, failed: typeof data.failed === "number" ? data.failed : 0, skipped: typeof data.skipped === "number" ? data.skipped : 0, results: Array.isArray(data.results) ? data.results as { nome: string; telefone?: string; chatId?: string; ok: boolean; skipped?: boolean; error?: string }[] : [] };
   } catch (e) {
     const name = e && typeof e === "object" && "name" in e ? String((e as { name?: unknown }).name || "") : "";
     if (name === "TimeoutError" || name === "AbortError") {
@@ -303,9 +299,9 @@ export type BroadcastJobProgress = {
  * no servidor local dele (atrás do mesmo túnel), então fechar o app
  * não para o envio. A lista só passa por aqui — não é salva no
  * BancoLead, banco, cache nem log. */
-export async function startBroadcastJob(message: string, recipients: { telefone: string; nome: string; chatId: string; incluidoLista?: boolean }[], ocasiao: string): Promise<{ job?: BroadcastJobProgress; error?: string }> {
+export async function startBroadcastJob(message: string, recipients: { telefone: string; nome: string; chatId: string; incluidoLista?: boolean }[]): Promise<{ job?: BroadcastJobProgress; error?: string }> {
   try {
-    const { status, data } = await botControl("", { method: "POST", timeoutMs: 30000, body: { action: "broadcast-job", message, recipients, personalizarOcasiao: true, ocasiao } });
+    const { status, data } = await botControl("", { method: "POST", timeoutMs: 30000, body: { action: "broadcast-job", message, recipients } });
     if (status !== 200 || !data.job) return { error: typeof data.error === "string" ? data.error : "O servidor do seu PC não aceitou o envio." };
     return { job: data.job as BroadcastJobProgress };
   } catch {
@@ -472,7 +468,7 @@ export async function updateLead(
 export async function markLastMessageSent(
   leadId: string,
   revoke = false,
-  status: "enviada" | "respondido" = "enviada",
+  status: "humano" | "bot" = "humano",
 ): Promise<{ success?: boolean; error?: string; at?: string }> {
   const supabase = await createSupabaseServerClient();
   const { data: { user } } = await supabase.auth.getUser();
