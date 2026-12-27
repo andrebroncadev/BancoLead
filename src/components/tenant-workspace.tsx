@@ -573,6 +573,10 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
   const [query,setQuery]=useState("");
   const [folder,setFolder]=useState<""|"qualificados"|"a-qualificar"|"finalizados">("");
   const [searchOpen,setSearchOpen]=useState(false);
+  const [searchFocused,setSearchFocused]=useState(false);
+  const [searchActiveIdx,setSearchActiveIdx]=useState(-1);
+  const searchInputRef=useRef<HTMLInputElement|null>(null);
+  useEffect(()=>{if(searchOpen)searchInputRef.current?.focus();},[searchOpen]);
   const [botAllOpen,setBotAllOpen]=useState(false);
   const [botAllOff,setBotAllOff]=useState<Set<string>>(new Set());
   const [botAllBusy,setBotAllBusy]=useState(false);
@@ -1209,12 +1213,60 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
       if(folder==="finalizados"&&!t.finished)return false;
     }
     if(view==="leads"&&!folder&&!normalizedQuery)return false;
-    if(specialDateFilter&&!tenantSpecialDates(t).some(d=>d.label===specialDateFilter))return false;
+    if(!normalizedQuery&&specialDateFilter&&!tenantSpecialDates(t).some(d=>d.label===specialDateFilter))return false;
     if(!normalizedQuery)return true;
     const haystack=normalizeSearch([t.name,t.phone,t.email,t.title,...t.locations].join(" "));
     if(haystack.includes(normalizedQuery))return true;
     return queryDigits.length>=3&&(t.phone||"").replace(/\D/g,"").includes(queryDigits);
   });
+  /* Pasta de cada lead, explícita na busca e no cartão: a busca varre
+   * TODOS os leads, não só a pasta aberta. */
+  const folderOf=(t:Tenant):"qualificados"|"a-qualificar"|"finalizados"=>
+    t.finished?"finalizados":isQualified(t)?"qualificados":"a-qualificar";
+  const FOLDER_LABEL={qualificados:"Qualificado","a-qualificar":"A qualificar",finalizados:"Finalizado"} as const;
+  const searchMatches=normalizedQuery?visibleFiltered:[];
+  const searchCounts={
+    qualificados:searchMatches.filter(t=>folderOf(t)==="qualificados").length,
+    "a-qualificar":searchMatches.filter(t=>folderOf(t)==="a-qualificar").length,
+    finalizados:searchMatches.filter(t=>folderOf(t)==="finalizados").length,
+  };
+  /* Sugestões estilo Google: conforme digita, aparecem os leads que
+   * casam (nome primeiro, depois telefone/praia), com a pasta de cada
+   * um, e os termos de praia disponíveis para completar a busca. */
+  type SearchSuggestion={kind:"lead",tenant:Tenant}|{kind:"term",term:string,count:number};
+  const searchSuggestions:SearchSuggestion[]=(()=>{
+    if(!normalizedQuery){
+      return [...tenants].filter(t=>!hiddenIds.has(t.id))
+        .sort((a,b)=>(b.lastActivityAt?new Date(b.lastActivityAt).getTime():0)-(a.lastActivityAt?new Date(a.lastActivityAt).getTime():0))
+        .slice(0,5).map(tenant=>({kind:"lead" as const,tenant}));
+    }
+    const score=(t:Tenant)=>{
+      const name=normalizeSearch(t.name);
+      if(name.startsWith(normalizedQuery))return 0;
+      if(name.split(/\s+/).some(w=>w.startsWith(normalizedQuery)))return 1;
+      if(name.includes(normalizedQuery))return 2;
+      if(queryDigits.length>=3&&(t.phone||"").replace(/\D/g,"").includes(queryDigits))return 3;
+      return 4;
+    };
+    const leads=[...searchMatches]
+      .sort((a,b)=>score(a)-score(b)||((b.lastActivityAt?new Date(b.lastActivityAt).getTime():0)-(a.lastActivityAt?new Date(a.lastActivityAt).getTime():0)))
+      .slice(0,8).map(tenant=>({kind:"lead" as const,tenant}));
+    const termCounts=new Map<string,number>();
+    tenants.forEach(t=>t.locations.forEach(loc=>{
+      if(normalizeSearch(loc).includes(normalizedQuery)&&normalizeSearch(loc)!==normalizedQuery)
+        termCounts.set(loc,(termCounts.get(loc)||0)+1);
+    }));
+    const terms=[...termCounts.entries()].sort((a,b)=>b[1]-a[1]).slice(0,3)
+      .map(([term,count])=>({kind:"term" as const,term,count}));
+    return [...leads,...terms];
+  })();
+  const pickSuggestion=(sug:SearchSuggestion)=>{
+    setSearchActiveIdx(-1);
+    if(sug.kind==="term"){setQuery(sug.term);searchInputRef.current?.focus();return;}
+    setSearchFocused(false);
+    searchInputRef.current?.blur();
+    selectTenant(sug.tenant.id);
+  };
   const visible=useMemo(()=>{
     const guestsOf=(t:Tenant)=>t.guests ?? (t.whatsapp?.adultos!=null?t.whatsapp.adultos+(t.whatsapp.criancas||0):null);
     const valueOf=(t:Tenant):number|null=>{
@@ -1722,7 +1774,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
 
   return <div className="tenant-workspace">
     <section className={`tenant-list-panel${showAlpha?" has-alpha":""}`}>
-      <div className="section-title"><div><h2>{view==="finalizados"?"Pedidos finalizados":view==="bot"?"Bot":folder==="qualificados"?"Qualificados":folder==="a-qualificar"?"A qualificar":folder==="finalizados"?"Finalizados":"Leads"}</h2></div>
+      <div className="section-title"><div><h2>{view==="finalizados"?"Pedidos finalizados":view==="bot"?"Bot":normalizedQuery?"Busca em todos os leads":folder==="qualificados"?"Qualificados":folder==="a-qualificar"?"A qualificar":folder==="finalizados"?"Finalizados":"Leads"}</h2></div>
       {view==="leads"&&<button type="button" className="search-open-btn" aria-expanded={searchOpen} onClick={()=>{setSearchOpen(v=>!v);if(searchOpen){setQuery("");setTopOpen(false);}}}>⌕ Buscar</button>}
       </div>
       {view!=="finalizados"&&botStatesLoaded&&botOnCount>0&&<p className="bot-global-state">{botAllOn?`● Bot ligado para todos os leads elegíveis (${botEligible.length})`:`● Bot ligado em ${botOnCount} de ${botEligible.length} conversas`}</p>}
@@ -1737,7 +1789,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
           <strong>Túnel WAHA</strong><small>Endereço atual do túnel do notebook</small></button>
         <span className={`bot-global-control${pulseId==="global"?" ux-pulse":""}`}><span className="bot-global-label">{botGlobalBusy?"Salvando…":"Bot (todas)"}</span><BotSwitch large on={botAllOn} busy={botGlobalBusy} disabled={!botStatesLoaded||!botEligible.length} label={botAllOn?"Desligar o bot de todos os leads":"Ligar o bot para todos os leads"} onToggle={toggleBotGlobal}/></span>
       </div>}
-      {view==="leads"&&!folder&&!normalizedQuery&&<div className="lead-folders" role="list" aria-label="Pastas de leads">
+      {view==="leads"&&!folder&&!normalizedQuery&&!searchOpen&&<div className="lead-folders" role="list" aria-label="Pastas de leads">
         {([["qualificados","Qualificados","Período, pessoas e orçamento em dia — prontos para buscar o imóvel",tenants.filter(t=>isQualified(t)).length],
            ["a-qualificar","A qualificar","Falta período, pessoas ou orçamento",tenants.filter(t=>!t.finished&&!isQualified(t)).length],
            ["finalizados","Finalizados","Pedidos encerrados",tenants.filter(t=>t.finished).length]] as const).map(([id,label,desc,count])=>
@@ -1747,7 +1799,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
             <span className="lead-folder-count">{count}</span>
           </button>)}
       </div>}
-      {view==="leads"&&folder&&<button type="button" className="btn secondary folder-back" onClick={()=>setFolder("")}>‹ Pastas</button>}
+      {view==="leads"&&folder&&!normalizedQuery&&<button type="button" className="btn secondary folder-back" onClick={()=>setFolder("")}>‹ Pastas</button>}
       {broadcastOpen&&<div className="info-backdrop" role="presentation" onClick={closeBroadcast}>
         <section className="info-modal broadcast-modal" role="dialog" aria-modal="true" aria-label="Enviar mensagem para todos" onClick={e=>e.stopPropagation()}>
           <div className="info-head"><div><small className="kicker">WHATSAPP · TODOS</small><h2>Enviar mensagem para todos</h2></div>
@@ -1884,10 +1936,50 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
       {notice&&!detailOpen&&<div className="notice notice-ok" role="status" key={notice}><span className="notice-check" aria-hidden="true">✓</span>{notice}</div>}
       </>}
       {(searchOpen||query)&&<div className="toolbar tenant-search">
-        <input type="search" inputMode="search" enterKeyHint="search" autoComplete="off" aria-label="Buscar lead, telefone ou praia" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Buscar lead, telefone ou praia…"/>
-        {query&&<button type="button" className="search-clear" aria-label="Limpar busca" onClick={()=>setQuery("")}>×</button>}
-        <button type="button" className="search-clear" aria-label={topOpen?"Recolher opções":"Expandir opções"} aria-expanded={topOpen} onClick={()=>setTopOpen(v=>!v)}>{topOpen?"∧":"∨"}</button>
+        <input ref={searchInputRef} type="search" inputMode="search" enterKeyHint="search" autoComplete="off" autoCorrect="off" spellCheck={false}
+          role="combobox" aria-expanded={searchFocused&&searchSuggestions.length>0} aria-controls="search-suggestions" aria-autocomplete="list"
+          aria-label="Buscar em todos os leads: nome, telefone ou praia" value={query}
+          onChange={e=>{setQuery(e.target.value);setSearchActiveIdx(-1);}}
+          onFocus={()=>setSearchFocused(true)}
+          onBlur={()=>window.setTimeout(()=>setSearchFocused(false),180)}
+          onKeyDown={e=>{
+            if(e.key==="ArrowDown"&&searchSuggestions.length){e.preventDefault();setSearchActiveIdx(i=>(i+1)%searchSuggestions.length);}
+            else if(e.key==="ArrowUp"&&searchSuggestions.length){e.preventDefault();setSearchActiveIdx(i=>(i-1+searchSuggestions.length)%searchSuggestions.length);}
+            else if(e.key==="Enter"&&searchActiveIdx>=0&&searchSuggestions[searchActiveIdx]){e.preventDefault();pickSuggestion(searchSuggestions[searchActiveIdx]);}
+            else if(e.key==="Escape"){setSearchFocused(false);searchInputRef.current?.blur();}
+          }}
+          placeholder="Buscar em todos os leads: nome, telefone ou praia…"/>
+        {query&&<button type="button" className="search-clear" aria-label="Limpar busca" onClick={()=>{setQuery("");searchInputRef.current?.focus();}}>×</button>}
+        <button type="button" className={`search-clear search-options${query?" has-clear":""}`} aria-label={topOpen?"Recolher opções":"Expandir opções"} aria-expanded={topOpen} onClick={()=>setTopOpen(v=>!v)}>{topOpen?"∧":"∨"}</button>
+        {searchFocused&&(searchSuggestions.length>0||normalizedQuery)&&<div className="search-suggestions" id="search-suggestions" role="listbox" aria-label="Sugestões de busca">
+          <p className="search-suggestions-head">{normalizedQuery
+            ?<>{searchMatches.length} resultado{searchMatches.length===1?"":"s"} em todos os leads · <b>{searchCounts.qualificados} qualificado{searchCounts.qualificados===1?"":"s"}</b> · <b>{searchCounts["a-qualificar"]} a qualificar</b> · <b>{searchCounts.finalizados} finalizado{searchCounts.finalizados===1?"":"s"}</b></>
+            :<>Buscando em <b>todos os leads</b> — qualificados, a qualificar e finalizados. Recentes:</>}</p>
+          {searchSuggestions.map((sug,idx)=>sug.kind==="lead"
+            ?<button key={sug.tenant.id} type="button" role="option" aria-selected={idx===searchActiveIdx}
+                className={`search-suggestion${idx===searchActiveIdx?" is-active":""}`}
+                onPointerDown={e=>{e.preventDefault();pickSuggestion(sug);}}
+                onMouseEnter={()=>setSearchActiveIdx(idx)}>
+                <span className="search-suggestion-icon" aria-hidden="true">⌕</span>
+                <span className="search-suggestion-text"><strong><Highlight text={sug.tenant.name} query={query}/></strong>
+                <small>{[sug.tenant.phone||sug.tenant.whatsapp?.phone,sug.tenant.locations.join(", ")].filter(Boolean).join(" · ")||tenantSummaryLine(sug.tenant)}</small></span>
+                <span className={`folder-badge folder-${folderOf(sug.tenant)}`}>{FOLDER_LABEL[folderOf(sug.tenant)]}</span>
+              </button>
+            :<button key={"term-"+sug.term} type="button" role="option" aria-selected={idx===searchActiveIdx}
+                className={`search-suggestion${idx===searchActiveIdx?" is-active":""}`}
+                onPointerDown={e=>{e.preventDefault();pickSuggestion(sug);}}
+                onMouseEnter={()=>setSearchActiveIdx(idx)}>
+                <span className="search-suggestion-icon" aria-hidden="true">⌕</span>
+                <span className="search-suggestion-text"><strong><Highlight text={sug.term} query={query}/></strong>
+                <small>{sug.count} lead{sug.count===1?"":"s"} nessa praia</small></span>
+              </button>)}
+          {!searchSuggestions.length&&<p className="search-suggestions-empty">Nada encontrado para “{query.trim()}” em nenhum lead. Confira a escrita ou tente o telefone.</p>}
+          {normalizedQuery&&searchMatches.length>0&&<button type="button" className="search-suggestions-all"
+            onPointerDown={e=>{e.preventDefault();setSearchFocused(false);searchInputRef.current?.blur();}}>
+            Ver todos os {searchMatches.length} resultados na lista ↓</button>}
+        </div>}
       </div>}
+      {normalizedQuery&&<p className="search-count" role="status">Buscando em todos os leads: {searchMatches.length} resultado{searchMatches.length===1?"":"s"} — {searchCounts.qualificados} qualificado{searchCounts.qualificados===1?"":"s"}, {searchCounts["a-qualificar"]} a qualificar, {searchCounts.finalizados} finalizado{searchCounts.finalizados===1?"":"s"}.</p>}
       {topOpen&&<>
       <div className="special-date-filter"><label htmlFor="special-date-filter">Ocasião</label><select id="special-date-filter" value={specialDateFilter} onChange={e=>setSpecialDateFilter(e.target.value)}><option value="">Todas as datas</option>{["Réveillon","Natal","Páscoa","Carnaval","Sexta-feira Santa","Corpus Christi","Dia das Mães","Dia dos Pais","Dia dos Namorados","Tiradentes","Dia do Trabalho","Dia da Mulher","Dia do Consumidor","Dia de São Sebastião","Independência do Brasil","Dia das Crianças","Nossa Senhora Aparecida","Dia do Professor","Finados","Proclamação da República","Consciência Negra","Black Friday"].map(label=><option key={label} value={label}>{label}</option>)}</select></div>
 
@@ -1918,6 +2010,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
           <button className="tenant-select" type="button" onClick={(e)=>{if(suppressClickRef.current)return;if(swipeOpen?.id===tenant.id){setSwipeOpen(null);return;}selectTenant(tenant.id,e.currentTarget.closest("article"));}}>
             <TenantPortrait name={tenant.name}/>
             <span className="tenant-summary"><strong><Highlight text={tenant.name} query={query}/>{tenant.whatsapp && tenant.whatsapp.nomeConfirmado === false ? " · nome não confirmado" : ""}{activity?` · ${activity}`:""}</strong><small><Highlight text={tenantSummaryLine(tenant)} query={query}/></small>{tenantSpecialDates(tenant).length>0&&<span className="tenant-special-dates" aria-label={tenantSpecialDates(tenant).map(x=>x.label).join(", ")}>{tenantSpecialDates(tenant).map(x=><span key={x.label} title={x.label}>{x.label}</span>)}</span>}<span className="tenant-badges">
+              <span className={`folder-badge folder-${folderOf(tenant)}`}>{FOLDER_LABEL[folderOf(tenant)]}</span>
               <span role="button" tabIndex={0} className={`sent-chip${sentLabel(tenant)?(answeredBy(tenant)==="bot"?" sent-bot":" sent-human"):""}`}
                 aria-label={lastSentOf(tenant)?`Desfazer marcação de resposta para ${tenant.name}`:`Marcar que eu respondi ${tenant.name} agora`}
                 onClick={(e)=>{e.stopPropagation();markMessage(tenant);}}

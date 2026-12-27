@@ -1727,3 +1727,22 @@ html[data-theme="dark"][data-palette="navy-dark"] :is(input,select,textarea){bac
 .appearance-settings .settings-section h2{color:var(--theme-navy);margin:4px 0}
 html[data-theme="dark"] .appearance-settings .settings-section h2{color:var(--theme-text)}
 .appearance-settings .settings-action{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:52px;padding:12px 14px;border:1px solid var(--theme-line);border-radius:12px;background:var(--theme-surface-2);color:var(--theme-text);font:inherit;font-weight:800;text-decoration:none;cursor:pointer;margin-top:10px}
+
+/* Busca em todos os leads, estilo Google: sugestões ao digitar, com a
+ * pasta de cada lead explícita (qualificado / a qualificar / finalizado). */
+.tenant-search input[type="search"]{padding-right:84px}
+.search-options.has-clear{right:44px}
+.search-suggestions{position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:60;background:var(--theme-surface,#fffefa);border:1px solid var(--theme-line);border-radius:14px;box-shadow:0 18px 44px rgba(20,30,45,.22);padding:6px;max-height:min(62vh,520px);overflow:auto}
+.search-suggestions-head{margin:6px 10px 8px;font-size:12px;line-height:1.45;color:var(--theme-muted)}
+.search-suggestion{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:0;background:transparent;color:inherit;font:inherit;padding:10px;border-radius:10px;cursor:pointer;min-height:52px}
+.search-suggestion.is-active,.search-suggestion:active{background:color-mix(in srgb,var(--theme-gold) 14%,transparent)}
+.search-suggestion-icon{flex:0 0 auto;color:var(--theme-muted);font-size:17px}
+.search-suggestion-text{flex:1;min-width:0}
+.search-suggestion-text strong,.search-suggestion-text small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.search-suggestion-text small{color:var(--theme-muted);font-size:12px;margin-top:1px}
+.search-suggestions-empty{margin:8px 10px 12px;font-size:13px;color:var(--theme-muted)}
+.search-suggestions-all{display:block;width:100%;border:0;border-top:1px solid var(--theme-line);background:transparent;color:inherit;font:inherit;font-weight:800;padding:12px 10px;cursor:pointer;text-align:left;border-radius:0 0 10px 10px}
+.folder-badge{display:inline-flex;align-items:center;padding:3px 8px;border-radius:999px;font-size:10px;font-weight:800;border:1px solid var(--theme-line);white-space:nowrap}
+.folder-qualificados{background:color-mix(in srgb,var(--theme-green,#26734d) 16%,transparent);color:var(--theme-green,#26734d)}
+.folder-a-qualificar{background:color-mix(in srgb,var(--theme-gold,#b49350) 20%,transparent)}
+.folder-finalizados{background:color-mix(in srgb,var(--theme-muted,#77756f) 16%,transparent);color:var(--theme-muted)}
