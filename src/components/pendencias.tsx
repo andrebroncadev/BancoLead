@@ -175,7 +175,7 @@ export function Pendencias({
             <small> · {when(item.em)}</small>
           </span>
           <span style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            {item.leadId && <Link className="btn secondary" href={"/?lead=" + encodeURIComponent(item.leadId)}>Abrir lead</Link>}
+            {item.leadId && <Link className="btn secondary" href={"/?lead=" + encodeURIComponent(item.leadId) + "&card=1"}>Ver cartão</Link>}
             <button type="button" className="btn primary" disabled={busy === item.id} onClick={() => void resolveManual(item, "feita")}>Fiz</button>
             <button type="button" className="btn secondary" disabled={busy === item.id} onClick={() => void resolveManual(item, "dispensada")}>Dispensar</button>
           </span>
@@ -187,7 +187,7 @@ export function Pendencias({
         <div key={q.leadId} className="notice" role="status" style={rowStyle}>
           <span>❓ <strong>{q.leadName}</strong> — falta perguntar: {q.missing.join(", ")}.</span>
           <span style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <Link className="btn secondary" href={"/?lead=" + encodeURIComponent(q.leadId)}>Abrir lead</Link>
+            <Link className="btn secondary" href={"/?lead=" + encodeURIComponent(q.leadId) + "&card=1"}>Ver cartão</Link>
             <button type="button" className="btn secondary" disabled={busy === q.leadId || !q.profileId}
               onClick={() => void dismissQualify(q)}>Dispensar</button>
           </span>
@@ -215,7 +215,7 @@ export function Pendencias({
             {item.em ? <small> · {when(item.em)}</small> : null}
           </span>
           <span style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <Link className="btn secondary" href={"/?lead=" + encodeURIComponent(item.leadId)}>Abrir lead</Link>
+            <Link className="btn secondary" href={"/?lead=" + encodeURIComponent(item.leadId) + "&card=1"}>Ver cartão</Link>
             <button type="button" className="btn primary" disabled={busy === item.profileId + item.texto} onClick={() => void resolvePromise(item, "Fiz")}>Fiz</button>
             <button type="button" className="btn secondary" disabled={busy === item.profileId + item.texto} onClick={() => void resolvePromise(item, "Descartar")}>Descartar</button>
           </span>

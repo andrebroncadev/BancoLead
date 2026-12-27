@@ -4,6 +4,7 @@ import { useSwipeDismiss } from "@/lib/swipe-dismiss";
 import { celebrate } from "@/lib/celebrate";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { haptic } from "@/components/elastic";
@@ -337,7 +338,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
         }
       }
       return next;
-    }).filter(t=>view==="finalizados"?t.finished:!t.finished);
+    }).filter(t=>view==="finalizados"?t.finished:true);
   },[baseTenants,pendingOps,view]);
   const [selectedId,setSelectedId]=useState("");
   const [previewImage,setPreviewImage]=useState<string|null>(null);
@@ -349,12 +350,15 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
     if(deepLinkDoneRef.current)return;
     /* Offline a tela vem do cache e o servidor não viu o ?lead=:
      * lê o parâmetro da própria URL. */
-    const leadId=initialLeadId||new URLSearchParams(window.location.search).get("lead")||"";
+    const params=new URLSearchParams(window.location.search);
+    const leadId=initialLeadId||params.get("lead")||"";
     if(!leadId)return;
-    if(!tenants.some(t=>t.id===leadId))return;
+    const tenant=tenants.find(t=>t.id===leadId);
+    if(!tenant)return;
     deepLinkDoneRef.current=true;
+    try{const u=new URL(window.location.href);u.searchParams.delete("lead");u.searchParams.delete("card");window.history.replaceState(null,"",u.pathname+u.search);}catch{/* segue */}
+    if(params.get("card")==="1"){goToCard(tenant);return;}
     setSelectedId(leadId);setDetailOpen(true);
-    try{const u=new URL(window.location.href);u.searchParams.delete("lead");window.history.replaceState(null,"",u.pathname+u.search);}catch{/* segue */}
   },[initialLeadId,tenants]);
   const [detailOpen,setDetailOpen]=useState(false);
   const [menuId,setMenuId]=useState("");
@@ -573,6 +577,32 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
   }
   const [query,setQuery]=useState("");
   const [folder,setFolder]=useState<""|"qualificados"|"a-qualificar"|"finalizados">("");
+  /* Modo pastas (botão flutuante): ligado = Explorer de pastas;
+   * desligado = lista direta com filtros Todos/Qualificados/A
+   * qualificar/Finalizados. Fica salvo no aparelho. */
+  const [foldersMode,setFoldersMode]=useState(true);
+  useEffect(()=>{try{const saved=localStorage.getItem("bl-folders-mode");if(saved==="off")setFoldersMode(false);}catch{/* padrão ligado */}},[]);
+  const toggleFoldersMode=()=>{
+    setFoldersMode(prev=>{
+      const next=!prev;
+      try{localStorage.setItem("bl-folders-mode",next?"on":"off");}catch{/* segue */}
+      if(!next)setFolder("");
+      return next;
+    });
+    haptic(5);
+  };
+  const [highlightId,setHighlightId]=useState("");
+  const [promiseDoneLocal,setPromiseDoneLocal]=useState<ReadonlySet<string>>(new Set());
+  const goToCard=(tenant:Tenant)=>{
+    setQuery("");setSearchOpen(false);
+    setFolder(tenant.finished?"finalizados":isQualified(tenant)?"qualificados":"a-qualificar");
+    setRenderCount(9999);
+    setHighlightId(tenant.id);
+    window.setTimeout(()=>{
+      document.getElementById(`lead-card-${tenant.id}`)?.scrollIntoView({block:"center",behavior:reducedMotion()?"auto":"smooth"});
+    },80);
+    window.setTimeout(()=>setHighlightId(cur=>cur===tenant.id?"":cur),3500);
+  };
   const [searchOpen,setSearchOpen]=useState(false);
   const [searchFocused,setSearchFocused]=useState(false);
   const [searchActiveIdx,setSearchActiveIdx]=useState(-1);
@@ -1208,12 +1238,13 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
   const queryDigits=query.replace(/\D/g,"");
   const visibleFiltered=tenants.filter(t=>{
     if(hiddenIds.has(t.id))return false;
+    if(view==="bot"&&t.finished&&!normalizedQuery)return false;
     if(view==="leads"&&folder&&!normalizedQuery){
       if(folder==="qualificados"&&!isQualified(t))return false;
       if(folder==="a-qualificar"&&(t.finished||isQualified(t)))return false;
       if(folder==="finalizados"&&!t.finished)return false;
     }
-    if(view==="leads"&&!folder&&!normalizedQuery)return false;
+    if(view==="leads"&&foldersMode&&!folder&&!normalizedQuery)return false;
     if(!normalizedQuery&&specialDateFilter&&!tenantSpecialDates(t).some(d=>d.label===specialDateFilter))return false;
     if(!normalizedQuery)return true;
     const haystack=normalizeSearch([t.name,t.phone,t.email,t.title,...t.locations].join(" "));
@@ -1291,6 +1322,10 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
      * vai pro fim nos dois sentidos. */
     const base=sortKey==="periodo"||sortKey==="pessoas"||sortKey==="nome"||sortKey==="orcamento"?1:-1;
     return [...visibleFiltered].sort((a,b)=>{
+      /* Quem tem promessa aberta vai em cima, com prioridade, em
+       * qualquer ordenação/filtro/busca. */
+      const pa=a.promessas?.length?0:1,pb=b.promessas?.length?0:1;
+      if(pa!==pb)return pa-pb;
       if(sortKey==="nome")return a.name.localeCompare(b.name,"pt-BR",{sensitivity:"base"})*sortDir;
       const va=valueOf(a),vb=valueOf(b);
       if(va==null&&vb==null)return a.name.localeCompare(b.name,"pt-BR");
@@ -1776,7 +1811,13 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
   return <div className="tenant-workspace">
     <section className={`tenant-list-panel${showAlpha?" has-alpha":""}`}>
       <div className="section-title"><div><h2>{view==="finalizados"?"Pedidos finalizados":view==="bot"?"Bot":normalizedQuery?"Busca em todos os leads":folder==="qualificados"?"Qualificados":folder==="a-qualificar"?"A qualificar":folder==="finalizados"?"Finalizados":"Leads"}</h2></div>
-      {view==="leads"&&<button type="button" className="search-open-btn" aria-expanded={searchOpen} onClick={()=>{setSearchOpen(v=>!v);if(searchOpen){setQuery("");setTopOpen(false);}}}>⌕ Buscar</button>}
+      {view==="leads"&&<button type="button" className="search-open-btn" aria-expanded={searchOpen} onClick={()=>{
+        if(searchOpen){setSearchOpen(false);setQuery("");setTopOpen(false);return;}
+        /* flushSync + focus dentro do próprio toque: é isso que faz o
+         * teclado abrir no mobile (foco depois, em efeito, não abre). */
+        flushSync(()=>setSearchOpen(true));
+        searchInputRef.current?.focus();
+      }}>⌕ Buscar</button>}
       </div>
       {view!=="finalizados"&&botStatesLoaded&&botOnCount>0&&<p className="bot-global-state">{botAllOn?`● Bot ligado para todos os leads elegíveis (${botEligible.length})`:`● Bot ligado em ${botOnCount} de ${botEligible.length} conversas`}</p>}
       {view==="bot"&&isAdmin&&<div className="bot-tab">
@@ -1790,7 +1831,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
           <strong>Túnel WAHA</strong><small>Endereço atual do túnel do notebook</small></button>
         <span className={`bot-global-control${pulseId==="global"?" ux-pulse":""}`}><span className="bot-global-label">{botGlobalBusy?"Salvando…":"Bot (todas)"}</span><BotSwitch large on={botAllOn} busy={botGlobalBusy} disabled={!botStatesLoaded||!botEligible.length} label={botAllOn?"Desligar o bot de todos os leads":"Ligar o bot para todos os leads"} onToggle={toggleBotGlobal}/></span>
       </div>}
-      {view==="leads"&&!folder&&!normalizedQuery&&!searchOpen&&<div className="lead-folders" role="list" aria-label="Pastas de leads">
+      {view==="leads"&&foldersMode&&!folder&&!normalizedQuery&&!searchOpen&&<div className="lead-folders" role="list" aria-label="Pastas de leads">
         {([["qualificados","Qualificados","Período, pessoas e orçamento em dia — prontos para buscar o imóvel",tenants.filter(t=>isQualified(t)).length],
            ["a-qualificar","A qualificar","Falta período, pessoas ou orçamento",tenants.filter(t=>!t.finished&&!isQualified(t)).length],
            ["finalizados","Finalizados","Pedidos encerrados",tenants.filter(t=>t.finished).length]] as const).map(([id,label,desc,count])=>
@@ -1800,7 +1841,15 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
             <span className="lead-folder-count">{count}</span>
           </button>)}
       </div>}
-      {view==="leads"&&folder&&!normalizedQuery&&<button type="button" className="btn secondary folder-back" onClick={()=>setFolder("")}>‹ Pastas</button>}
+      {view==="leads"&&foldersMode&&folder&&!normalizedQuery&&<button type="button" className="btn secondary folder-back" onClick={()=>setFolder("")}>‹ Pastas</button>}
+      {view==="leads"&&!foldersMode&&!normalizedQuery&&<div className="folder-filter-chips" role="group" aria-label="Filtrar leads por pasta">
+        {([["","Todos",tenants.length],
+           ["qualificados","Qualificados",tenants.filter(t=>isQualified(t)).length],
+           ["a-qualificar","A qualificar",tenants.filter(t=>!t.finished&&!isQualified(t)).length],
+           ["finalizados","Finalizados",tenants.filter(t=>t.finished).length]] as const).map(([id,label,count])=>
+          <button key={id||"todos"} type="button" className={`sort-chip${folder===id?" active":""}`} aria-pressed={folder===id}
+            onClick={()=>setFolder(id)}>{label} ({count})</button>)}
+      </div>}
       {broadcastOpen&&<div className="info-backdrop" role="presentation" onClick={closeBroadcast}>
         <section className="info-modal broadcast-modal" role="dialog" aria-modal="true" aria-label="Enviar mensagem para todos" onClick={e=>e.stopPropagation()}>
           <div className="info-head"><div><small className="kicker">WHATSAPP · TODOS</small><h2>Enviar mensagem para todos</h2></div>
@@ -1931,13 +1980,13 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
             <button type="button" className="btn primary" disabled={tunnelBusy||!tunnelValue.trim()} onClick={()=>void saveTunnelScreen()}>{tunnelBusy?"Salvando…":"Salvar endereço"}</button>
           </div>
         </section>
-      </div>}      {topOpen&&<>{tenants.some(t=>t.promessas?.length)&&<div className="notice aviso-qualificado" role="status">📌 <strong>Promessas pendentes do bot:</strong>{tenants.filter(t=>t.promessas?.length).map(t=><div key={t.id}>{t.name}: {t.promessas!.map(pr=><span key={pr.texto}>{pr.texto} <button type="button" className="btn secondary" onClick={()=>{void markPromiseDone(t.profileId,pr.texto).then(()=>window.location.reload());}}>Feito</button> </span>)}</div>)}</div>}
+      </div>}      {topOpen&&<>{tenants.some(t=>t.promessas?.length)&&<div className="notice aviso-qualificado" role="status">📌 <strong>Promessas pendentes do bot:</strong>{tenants.filter(t=>t.promessas?.length).map(t=><div key={t.id}>{t.name}: {t.promessas!.map(pr=><span key={pr.texto}>{pr.texto} <button type="button" className="btn secondary" onClick={()=>goToCard(t)}>Ver cartão</button> <button type="button" className="btn secondary" onClick={()=>{void markPromiseDone(t.profileId,pr.texto).then(()=>window.location.reload());}}>Feito</button> </span>)}</div>)}</div>}
       {visitNotice&&<div className="notice" role="status">👋 {visitNotice}</div>}
       {error&&!detailOpen&&!formKind&&<div className="notice error" role="alert" key={error}>{error}</div>}
       {notice&&!detailOpen&&<div className="notice notice-ok" role="status" key={notice}><span className="notice-check" aria-hidden="true">✓</span>{notice}</div>}
       </>}
       {(searchOpen||query)&&<div className="toolbar tenant-search">
-        <input ref={searchInputRef} type="search" inputMode="search" enterKeyHint="search" autoComplete="off" autoCorrect="off" spellCheck={false}
+        <input ref={searchInputRef} autoFocus type="search" inputMode="search" enterKeyHint="search" autoComplete="off" autoCorrect="off" spellCheck={false}
           role="combobox" aria-expanded={searchFocused&&searchSuggestions.length>0} aria-controls="search-suggestions" aria-autocomplete="list"
           aria-label="Buscar em todos os leads: nome, telefone ou praia" value={query}
           onChange={e=>{setQuery(e.target.value);setSearchActiveIdx(-1);}}
@@ -1984,14 +2033,15 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
       {topOpen&&<>
       <div className="special-date-filter"><label htmlFor="special-date-filter">Ocasião</label><select id="special-date-filter" value={specialDateFilter} onChange={e=>setSpecialDateFilter(e.target.value)}><option value="">Todas as datas</option>{["Réveillon","Natal","Páscoa","Carnaval","Sexta-feira Santa","Corpus Christi","Dia das Mães","Dia dos Pais","Dia dos Namorados","Tiradentes","Dia do Trabalho","Dia da Mulher","Dia do Consumidor","Dia de São Sebastião","Independência do Brasil","Dia das Crianças","Nossa Senhora Aparecida","Dia do Professor","Finados","Proclamação da República","Consciência Negra","Black Friday"].map(label=><option key={label} value={label}>{label}</option>)}</select></div>
 
-      
+      </>}
+      {(view!=="leads"||folder||normalizedQuery||!foldersMode)&&<>
       <div className="mobile-view-toggle" role="group" aria-label="Visualização dos leads">
         <button type="button" className={mobileView==="grid"?"active":""} aria-pressed={mobileView==="grid"} onClick={()=>chooseMobileView("grid")}>Grade</button>
         <button type="button" className={mobileView==="list"?"active":""} aria-pressed={mobileView==="list"} onClick={()=>chooseMobileView("list")}>Lista</button>
       </div>
-      <div className="sort-bar" role="group" aria-label="Ordenar leads">
+      <div className="sort-bar" role="group" aria-label="Filtrar e ordenar leads">
         <span className="sort-label">Ordenar:</span>
-        {([["atividade","Atividade"],["periodo","Período"],["pessoas","Pessoas"],["mensagem","Última mensagem"],["qualificacao","Qualificação"],["orcamento","Orçamento"],["nome","A–Z"]] as [SortKey,string][]).map(([key,label])=>
+        {([["atividade","Recentes"],["nome","A–Z"],["periodo","Período"],["pessoas","Pessoas"],["mensagem","Última mensagem"],["qualificacao","Qualificação"],["orcamento","Orçamento"]] as [SortKey,string][]).map(([key,label])=>
           <button key={key} type="button" className={`sort-chip${sortKey===key?" active":""}`} aria-pressed={sortKey===key}
             onClick={()=>chooseSort(key)}>{label}{sortKey===key?(sortDir===1?" ↑":" ↓"):""}</button>)}
       </div>
@@ -2005,7 +2055,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
           return <div id={`lead-card-${tenant.id}`} data-letter={leadInitial(tenant.name)} className={`swipe-wrap${dxNow>10?" show-finish":""}${dxNow<-10?" show-wa":""}${swipeIsOpen?" is-open":""}${exitingId===tenant.id?" is-exiting":""}${alphaMark&&leadInitial(tenant.name)===alphaMark?" is-alpha-preselected":""}`} key={tenant.id}>
           <button type="button" className="swipe-bg swipe-bg-finish" tabIndex={swipeIsOpen&&swipeOpen.dir===1?0:-1} aria-hidden={!(swipeIsOpen&&swipeOpen.dir===1)} aria-label={tenant.finished?`Reabrir pedido de ${tenant.name}`:`Finalizar pedido de ${tenant.name}`} onClick={()=>runSwipeAction(tenant,wa,1)}>{tenant.finished?<><IconReopen/>Reabrir</>:<><IconCheck/>Finalizar</>}</button>
           <button type="button" className="swipe-bg swipe-bg-wa" tabIndex={swipeIsOpen&&swipeOpen.dir===-1?0:-1} aria-hidden={!(swipeIsOpen&&swipeOpen.dir===-1)} aria-label={`Conversar com ${tenant.name} no WhatsApp`} onClick={()=>runSwipeAction(tenant,wa,-1)}><IconWhatsApp/>WhatsApp</button>
-          <article className={selectedId===tenant.id?"tenant-item active":"tenant-item"}
+          <article className={`tenant-item${selectedId===tenant.id?" active":""}${tenant.promessas?.length?" has-promise":""}${highlightId===tenant.id?" is-highlighted":""}`}
             style={{transform:dxNow?`translateX(${dxNow}px)`:"none",transition:swipeDx?.id===tenant.id?"none":"transform .3s cubic-bezier(.22,1.18,.36,1)"}}
             {...swipeHandlers(tenant,wa)}>
           <button className="tenant-select" type="button" onClick={(e)=>{if(suppressClickRef.current)return;if(swipeOpen?.id===tenant.id){setSwipeOpen(null);return;}selectTenant(tenant.id,e.currentTarget.closest("article"));}}>
@@ -2019,7 +2069,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
                 {sentLabel(tenant)?`✓ ${answeredBy(tenant)==="bot"?"Bot respondeu":"Você respondeu"} · ${sentLabel(tenant)}`:"✓ Marcar que eu respondi"}
               </span>
               {tenant.ownerLabel&&<span className="owner-badge">Cliente {tenant.ownerLabel}</span>}{view==="finalizados"&&tenant.finishReason&&<span className="finish-reason-badge">{FINISH_REASON_LABEL[tenant.finishReason]||tenant.finishReason}</span>}
-              {tenant.aviso&&<span className="aviso-badge">⚑ Qualificado{tenant.aviso?.imovel?` · ${tenant.aviso.imovel}`:""}</span>}{tenant.promessas?.length?<span className="aviso-badge">📌 {tenant.promessas.length} promessa{tenant.promessas.length===1?"":"s"}</span>:null}
+              {tenant.aviso&&<span className="aviso-badge">⚑ Qualificado{tenant.aviso?.imovel?` · ${tenant.aviso.imovel}`:""}</span>}{tenant.promessas?.length?<span className="aviso-badge promise-badge">📌 {tenant.promessas.length} promessa{tenant.promessas.length===1?"":"s"} · prioridade</span>:null}
             </span></span>
           </button>
           <span className={`tenant-bot-control${pulseId===tenant.id?" ux-pulse":""}`}>
@@ -2047,9 +2097,16 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
           </nav>
           <div className={`lead-alpha-bubble${alphaBubble?" show":""}`} aria-hidden="true">{alphaBubble}</div>
         </>}
-        {!visible.length&&<div className="empty compact"><strong>Nenhum lead encontrado{query.trim()?` para “${query.trim()}”`:""}.</strong><span>Confira a escrita ou limpe a busca para ver todos.</span>{query&&<button type="button" className="btn ghost empty-action" onClick={()=>setQuery("")}>Limpar busca</button>}</div>}
+        {view==="leads"&&foldersMode&&!folder&&!normalizedQuery&&!searchOpen
+          ?<div className="empty compact"><strong>Escolha uma pasta acima</strong><span>Ou desligue o modo pastas no botão flutuante para ver todos os leads com filtros.</span></div>
+          :!visible.length&&<div className="empty compact"><strong>Nenhum lead encontrado{query.trim()?` para “${query.trim()}”`:""}.</strong><span>Confira a escrita ou limpe a busca para ver todos.</span>{query&&<button type="button" className="btn ghost empty-action" onClick={()=>setQuery("")}>Limpar busca</button>}</div>}
       </div>
     </section>
+    {view==="leads"&&<button type="button" className={`folders-fab${foldersMode?" is-on":""}`}
+      aria-pressed={foldersMode} aria-label={foldersMode?"Desligar modo pastas e ver todos os leads com filtros":"Ligar modo pastas"}
+      onClick={toggleFoldersMode}>
+      <span aria-hidden="true">📁</span> Pastas {foldersMode?"ligado":"desligado"}
+    </button>}
 
     {menuId&&menuPos&&(()=>{const tenant=tenants.find(t=>t.id===menuId);if(!tenant)return null;const wa=whatsappUrl(tenant.phone||tenant.whatsapp?.phone);return <>
       <button type="button" className={`menu-scrim tenant-menu-scrim${menuClosing?" closing":""}`} aria-label="Fechar menu" onClick={closeMenu}/>
@@ -2088,6 +2145,17 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
           </div>
         </div>
         {selected.aviso&&<div className="notice aviso-qualificado" role="status">⚑ <strong>Cliente qualificado.</strong> {selected.aviso.texto}</div>}
+        {!!selected.promessas?.filter(pr=>!promiseDoneLocal.has(selected.profileId+pr.texto)).length&&<div className="detail-promises" role="status">
+          <strong>📌 Promessa{selected.promessas!.length===1?"":"s"} para cumprir</strong>
+          {selected.promessas!.filter(pr=>!promiseDoneLocal.has(selected.profileId+pr.texto)).map(pr=>
+            <div key={pr.texto} className="detail-promise">
+              <span>{pr.texto}{pr.em?<small> · {new Date(pr.em).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})}</small>:null}</span>
+              <span style={{display:"flex",gap:8}}>
+                <button type="button" className="btn primary" onClick={()=>{void markPromiseDone(selected.profileId,pr.texto).then(r=>{if(!r.error){setPromiseDoneLocal(cur=>new Set(cur).add(selected.profileId+pr.texto));router.refresh();}});}}>Fiz</button>
+                <button type="button" className="btn secondary" onClick={()=>{void markPromiseDone(selected.profileId,pr.texto).then(r=>{if(!r.error){setPromiseDoneLocal(cur=>new Set(cur).add(selected.profileId+pr.texto));router.refresh();}});}}>Descartar</button>
+              </span>
+            </div>)}
+        </div>}
         {selected.acessoVinculo&&<div className="notice" role="status">◉ <strong>Vinculado a acessos no BancoImob.</strong> {selected.acessoVinculo.acessos} {selected.acessoVinculo.acessos===1?"acesso":"acessos"} · {selected.acessoVinculo.imoveis} {selected.acessoVinculo.imoveis===1?"imóvel visto":"imóveis vistos"}.</div>}
         {isWhatsapp&&<>
           <div className="qual-panel">
