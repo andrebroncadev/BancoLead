@@ -34,7 +34,7 @@ type Tenant = {
   acessoVinculo?: { acessos: number; imoveis: number };
   updatedAt: string | null;
   lastMessageSentAt?: string | null; lastMessageStatus?: "enviada" | "respondido" | null; finishReason?: string | null;
-  lastActivityAt: string | null; qualifiedFields: number; finished: boolean;
+  lastActivityAt: string | null; qualifiedFields: number; finished: boolean; missingInfo?: string[];
   ownerLabel?: string | null;
 };
 type Recommendation = {
@@ -284,7 +284,7 @@ function TenantPortrait({ name }: { name: string }) {
   </svg>;
 }
 
-export function TenantWorkspace({ tenants: serverTenants, initialRecommendations, view = "leads", isAdmin = false, accountId = "", initialLeadId = "" }: { tenants: Tenant[]; initialRecommendations: Recommendation[]; view?: "leads" | "finalizados"; isAdmin?: boolean; accountId?: string; initialLeadId?: string }) {
+export function TenantWorkspace({ tenants: serverTenants, initialRecommendations, view = "leads", isAdmin = false, accountId = "", initialLeadId = "" }: { tenants: Tenant[]; initialRecommendations: Recommendation[]; view?: "leads" | "finalizados" | "bot"; isAdmin?: boolean; accountId?: string; initialLeadId?: string }) {
   const router=useRouter();
   /* Pendências offline desta conta aplicadas por cima dos dados do
    * servidor/salvos: reabrir offline mostra a edição/chavinha/finalização
@@ -571,6 +571,11 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
     };
   }
   const [query,setQuery]=useState("");
+  const [folder,setFolder]=useState<""|"qualificados"|"a-qualificar"|"finalizados">("");
+  const [searchOpen,setSearchOpen]=useState(false);
+  const [botAllOpen,setBotAllOpen]=useState(false);
+  const [botAllOff,setBotAllOff]=useState<Set<string>>(new Set());
+  const [botAllBusy,setBotAllBusy]=useState(false);
   const [specialDateFilter,setSpecialDateFilter]=useState("");
   const [mobileView,setMobileView]=useState<"list"|"grid">("list");
   useEffect(()=>{
@@ -829,6 +834,8 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
     if(broadcastBusy) return;
     setBroadcastOpen(false);setBroadcastWhatsapp(null);setBroadcastWhatsappDiag(null);setBroadcastConfirm(false);setBroadcastOnlyMissing(false);
   }
+  const isQualified=(t:Tenant)=>!t.finished&&!(t.missingInfo?.length);
+  const inGroup=(t:Tenant,group:string)=>group==="todos"?true:group==="qualificados"?isQualified(t):group==="ativos"?!t.finished:group==="a-qualificar"?!t.finished&&!isQualified(t):t.finished;
   const broadcastList=tenants.filter(t=>validBotPhone(tenantPhone(t))&&(broadcastFinished||!t.finished))
     .sort((a,b)=> broadcastFinished
       ? (Number(a.finished)-Number(b.finished)) || a.name.localeCompare(b.name,"pt-BR")
@@ -1214,6 +1221,12 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
   const queryDigits=query.replace(/\D/g,"");
   const visibleFiltered=tenants.filter(t=>{
     if(hiddenIds.has(t.id))return false;
+    if(view==="leads"&&folder&&!normalizedQuery){
+      if(folder==="qualificados"&&!isQualified(t))return false;
+      if(folder==="a-qualificar"&&(t.finished||isQualified(t)))return false;
+      if(folder==="finalizados"&&!t.finished)return false;
+    }
+    if(view==="leads"&&!folder&&!normalizedQuery)return false;
     if(specialDateFilter&&!tenantSpecialDates(t).some(d=>d.label===specialDateFilter))return false;
     if(!normalizedQuery)return true;
     const haystack=normalizeSearch([t.name,t.phone,t.email,t.title,...t.locations].join(" "));
@@ -1727,10 +1740,32 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
 
   return <div className="tenant-workspace">
     <section className={`tenant-list-panel${showAlpha?" has-alpha":""}`}>
-      <div className="section-title"><div><h2>{view==="finalizados"?"Pedidos finalizados":"Leads"}</h2></div>{isAdmin&&view!=="finalizados"&&<span className={`bot-global-control${pulseId==="global"?" ux-pulse":""}`}><button type="button" className="tunnel-open-btn" onClick={()=>{void openTunnelScreen();}}>Túnel WAHA</button><span className="bot-global-label">{botGlobalBusy?"Salvando…":"Bot (todas)"}</span><BotSwitch large on={botAllOn} busy={botGlobalBusy} disabled={!botStatesLoaded||!botEligible.length} label={botAllOn?"Desligar o bot de todos os leads":"Ligar o bot para todos os leads"} onToggle={toggleBotGlobal}/></span>}</div>
+      <div className="section-title"><div><h2>{view==="finalizados"?"Pedidos finalizados":view==="bot"?"Bot":folder==="qualificados"?"Qualificados":folder==="a-qualificar"?"A qualificar":folder==="finalizados"?"Finalizados":"Leads"}</h2></div>
+      {view==="leads"&&<button type="button" className="search-open-btn" aria-expanded={searchOpen} onClick={()=>{setSearchOpen(v=>!v);if(searchOpen){setQuery("");setTopOpen(false);}}}>⌕ Buscar</button>}
+      </div>
       {view!=="finalizados"&&botStatesLoaded&&botOnCount>0&&<p className="bot-global-state">{botAllOn?`● Bot ligado para todos os leads elegíveis (${botEligible.length})`:`● Bot ligado em ${botOnCount} de ${botEligible.length} conversas`}</p>}
-
-      {isAdmin&&<div className="broadcast-entry"><button type="button" className="broadcast-open-btn" onClick={()=>{setBroadcastError("");setBroadcastConfirm(false);setBroadcastWhatsapp(null);setBroadcastWhatsappDiag(null);setBroadcastOpen(true);}}>Enviar mensagem para todos</button>{snowOccasion&&<button type="button" className="natal-open-btn" title={snowOccasion.label+" — todo meu WhatsApp"} aria-label={snowOccasion.label+" — todo meu WhatsApp"} onClick={()=>openOccasionWhatsapp(snowOccasion)}><IconSnowflake/>{snowOccasion.label}</button>}</div>}
+      {view==="bot"&&isAdmin&&<div className="bot-tab">
+        <button type="button" className="bot-tab-card" onClick={()=>{setBroadcastError("");setBroadcastConfirm(false);setBroadcastWhatsapp(null);setBroadcastWhatsappDiag(null);setBroadcastFinished(true);setBroadcastOff(new Set(tenants.filter(t=>t.finished||!validBotPhone(tenantPhone(t))).map(t=>t.id)));setBroadcastOpen(true);}}>
+          <strong>Mensagem para todos</strong><small>Escolher quem entra na transmissão e enviar</small></button>
+        <button type="button" className="bot-tab-card" onClick={()=>openOccasionWhatsapp(snowOccasion||occasionById("ano-novo"))}>
+          <strong><IconSnowflake/> Data comemorativa{snowOccasion?": "+snowOccasion.label:""}</strong><small>{snowOccasion?"Mensagem de "+snowOccasion.label+" para todo o seu WhatsApp":"Fora da janela da ocasião — abre a lista do seu WhatsApp"}</small></button>
+        <button type="button" className="bot-tab-card" onClick={()=>{setBotAllOff(new Set(botEligible.filter(t=>botState[t.id]).map(t=>t.id)));setBotAllOpen(true);}}>
+          <strong>Ativar bot para todos</strong><small>Escolher quem entra e ligar o bot de uma vez</small></button>
+        <button type="button" className="bot-tab-card" onClick={()=>{void openTunnelScreen();}}>
+          <strong>Túnel WAHA</strong><small>Endereço atual do túnel do notebook</small></button>
+        <span className={`bot-global-control${pulseId==="global"?" ux-pulse":""}`}><span className="bot-global-label">{botGlobalBusy?"Salvando…":"Bot (todas)"}</span><BotSwitch large on={botAllOn} busy={botGlobalBusy} disabled={!botStatesLoaded||!botEligible.length} label={botAllOn?"Desligar o bot de todos os leads":"Ligar o bot para todos os leads"} onToggle={toggleBotGlobal}/></span>
+      </div>}
+      {view==="leads"&&!folder&&!normalizedQuery&&<div className="lead-folders" role="list" aria-label="Pastas de leads">
+        {([["qualificados","Qualificados","Período, pessoas e orçamento em dia — prontos para buscar o imóvel",tenants.filter(t=>isQualified(t)).length],
+           ["a-qualificar","A qualificar","Falta período, pessoas ou orçamento",tenants.filter(t=>!t.finished&&!isQualified(t)).length],
+           ["finalizados","Finalizados","Pedidos encerrados",tenants.filter(t=>t.finished).length]] as const).map(([id,label,desc,count])=>
+          <button key={id} type="button" className="lead-folder" onClick={()=>setFolder(id)}>
+            <span className="lead-folder-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span>
+            <span className="lead-folder-text"><strong>{label}</strong><small>{desc}</small></span>
+            <span className="lead-folder-count">{count}</span>
+          </button>)}
+      </div>}
+      {view==="leads"&&folder&&<button type="button" className="btn secondary folder-back" onClick={()=>setFolder("")}>‹ Pastas</button>}
       {broadcastOpen&&<div className="info-backdrop" role="presentation" onClick={closeBroadcast}>
         <section className="info-modal broadcast-modal" role="dialog" aria-modal="true" aria-label="Enviar mensagem para todos" onClick={e=>e.stopPropagation()}>
           <div className="info-head"><div><small className="kicker">WHATSAPP · TODOS</small><h2>Enviar mensagem para todos</h2></div>
@@ -1738,7 +1773,18 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
           <p className="info-text">{broadcastWhatsapp?"Todo o seu WhatsApp: conversas individuais (pessoal, proprietários e leads), fora grupos, status, quem está sem nome, empresas e quem você excluiu. Cada mensagem é personalizada pelo contexto da conversa da pessoa, a partir do texto base abaixo ({nome} = primeiro nome). Ninguém dessa lista é salvo no BancoLead. Confira a lista e desligue quem não deve receber.":"A caixa abaixo é a instrução para a IA: ela escreve a mensagem de cada lead pelo contexto dele. Confira a lista e desligue quem não deve receber."}</p>
           <label className="tunnel-field"><span>{broadcastWhatsapp?"Mensagem base (personalizada por conversa, {nome} = primeiro nome)":"Instrução para a IA"}</span>
             <textarea rows={4} value={broadcastMsg} placeholder={broadcastWhatsapp?"Ex.: "+occasionById(broadcastOccasionId).baseText:"Ex.: retomar a conversa de onde parou, perguntar como anda a busca e oferecer enviar as opções que combinam com o perfil dele"} onChange={e=>setBroadcastMsg(e.currentTarget.value)} /></label>
-          {!broadcastWhatsapp&&<label className="broadcast-finished"><input type="checkbox" checked={broadcastFinished} onChange={e=>setBroadcastFinished(e.currentTarget.checked)} /> Leads inativos</label>}
+          {!broadcastWhatsapp&&<label className="broadcast-finished"><input type="checkbox" checked={broadcastFinished} onChange={e=>setBroadcastFinished(e.currentTarget.checked)} /> Leads inativos</label>}{!broadcastWhatsapp&&<div className="broadcast-groups" role="group" aria-label="Selecionar por grupo">
+            <span>Quem entra na transmissão:</span>
+            {([["todos","Todos"],["qualificados","Qualificados"],["ativos","Ativos"],["a-qualificar","A qualificar"],["finalizados","Finalizados"]] as const).map(([group,label])=>{
+              const members=tenants.filter(t=>validBotPhone(tenantPhone(t))&&inGroup(t,group));
+              const onCount=members.filter(t=>!broadcastOff.has(t.id)).length;
+              return <label key={group} className="broadcast-group"><input type="checkbox" checked={members.length>0&&onCount===members.length}
+                ref={el=>{if(el)el.indeterminate=onCount>0&&onCount<members.length;}}
+                onChange={e=>{const on=e.currentTarget.checked;if(group==="todos"||group==="finalizados")setBroadcastFinished(true);
+                  setBroadcastOff(prev=>{const next=new Set(prev);members.forEach(t=>{if(on)next.delete(t.id);else next.add(t.id);});return next;});}} />
+                {label} ({onCount}/{members.length})</label>;
+            })}
+          </div>}
           {!broadcastWhatsapp&&<button type="button" className="btn secondary" disabled={broadcastPendingBusy||broadcastBusy||broadcastWhatsappBusy} onClick={()=>void loadPending7d()}>{broadcastPendingBusy?"Consultando WAHA…":"Selecionar pendentes dos últimos 7 dias"}</button>}
           {broadcastWhatsapp
             ? <>{broadcastWhatsappBusy
@@ -1795,6 +1841,44 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
           </div>
         </section>
       </div>}
+      {botAllOpen&&<div className="info-backdrop" role="presentation" onClick={()=>{if(!botAllBusy)setBotAllOpen(false);}}>
+        <section className="info-modal broadcast-modal" role="dialog" aria-modal="true" aria-label="Ativar bot para todos" onClick={e=>e.stopPropagation()}>
+          <div className="info-head"><div><small className="kicker">WHATSAPP · BOT</small><h2>Ativar bot para todos</h2></div>
+          <button type="button" className="info-close" aria-label="Fechar" disabled={botAllBusy} onClick={()=>setBotAllOpen(false)}>×</button></div>
+          <p className="info-text">Escolha quem entra: os grupos marcam/desmarcam de uma vez e o toggle ajusta um a um. Ligado = o bot responde esse lead quando ele chamar.</p>
+          <div className="broadcast-groups" role="group" aria-label="Selecionar por grupo">
+            <span>Quem entra:</span>
+            {([["todos","Todos"],["qualificados","Qualificados"],["ativos","Ativos"],["a-qualificar","A qualificar"]] as const).map(([group,label])=>{
+              const members=botEligible.filter(t=>inGroup(t,group));
+              const onCount=members.filter(t=>!botAllOff.has(t.id)).length;
+              return <label key={group} className="broadcast-group"><input type="checkbox" checked={members.length>0&&onCount===members.length}
+                ref={el=>{if(el)el.indeterminate=onCount>0&&onCount<members.length;}}
+                onChange={e=>{const on=e.currentTarget.checked;setBotAllOff(prev=>{const next=new Set(prev);members.forEach(t=>{if(on)next.delete(t.id);else next.add(t.id);});return next;});}} />
+                {label} ({onCount}/{members.length})</label>;
+            })}
+          </div>
+          <div className="broadcast-list">
+            {botEligible.map(t=><div key={t.id} className="broadcast-row">
+              <span className="broadcast-name">{t.name}{isQualified(t)?" · qualificado":" · a qualificar"}{botState[t.id]?" · bot já ativo":""}</span>
+              <BotSwitch on={!botAllOff.has(t.id)} label={"Ativar bot: "+t.name} onToggle={()=>setBotAllOff(prev=>{const next=new Set(prev);if(next.has(t.id))next.delete(t.id);else next.add(t.id);return next;})} />
+            </div>)}
+            {!botEligible.length&&<p className="info-text">Nenhum lead elegível (telefone válido e pedido ativo).</p>}
+          </div>
+          <div className="tunnel-actions">
+            <button type="button" className="btn secondary" disabled={botAllBusy} onClick={()=>setBotAllOpen(false)}>Cancelar</button>
+            <button type="button" className="btn primary" disabled={botAllBusy||!botEligible.some(t=>!botAllOff.has(t.id))} onClick={async()=>{
+              const chosen=botEligible.filter(t=>!botAllOff.has(t.id));
+              if(!window.confirm("Ligar o bot para "+chosen.length+" lead(s) selecionado(s)?"))return;
+              if(!(await openTunnelScreen()))return;
+              setBotAllBusy(true);setError("");
+              let ok=0,falhas=0;
+              for(const t of chosen){try{const r=await setBotActive(tenantPhone(t),true);if(r.error)falhas++;else ok++;}catch{falhas++;}}
+              await refreshBotStates();setBotAllBusy(false);setBotAllOpen(false);
+              setNotice("Bot ligado para "+ok+" lead(s)."+(falhas?" "+falhas+" não salvou — confira as chavinhas.":""));
+            }}>{botAllBusy?"Ligando…":"Ligar bot para "+botEligible.filter(t=>!botAllOff.has(t.id)).length+" selecionado(s)"}</button>
+          </div>
+        </section>
+      </div>}
       {tunnelOpen&&<div className="info-backdrop" role="presentation" onClick={()=>{if(!tunnelBusy)closeTunnelScreen(false);}}>
         <section className="info-modal tunnel-modal" role="dialog" aria-modal="true" aria-label="Endereço do túnel WAHA" onClick={e=>e.stopPropagation()}>
           <div className="info-head"><div><small className="kicker">WHATSAPP · WAHA</small><h2>Endereço do túnel</h2></div>
@@ -1817,11 +1901,11 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
       {error&&!detailOpen&&!formKind&&<div className="notice error" role="alert" key={error}>{error}</div>}
       {notice&&!detailOpen&&<div className="notice notice-ok" role="status" key={notice}><span className="notice-check" aria-hidden="true">✓</span>{notice}</div>}
       </>}
-      <div className="toolbar tenant-search">
+      {(searchOpen||query)&&<div className="toolbar tenant-search">
         <input type="search" inputMode="search" enterKeyHint="search" autoComplete="off" aria-label="Buscar lead, telefone ou praia" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Buscar lead, telefone ou praia…"/>
         {query&&<button type="button" className="search-clear" aria-label="Limpar busca" onClick={()=>setQuery("")}>×</button>}
         <button type="button" className="search-clear" aria-label={topOpen?"Recolher opções":"Expandir opções"} aria-expanded={topOpen} onClick={()=>setTopOpen(v=>!v)}>{topOpen?"∧":"∨"}</button>
-      </div>
+      </div>}
       {topOpen&&<>
       <div className="special-date-filter"><label htmlFor="special-date-filter">Ocasião</label><select id="special-date-filter" value={specialDateFilter} onChange={e=>setSpecialDateFilter(e.target.value)}><option value="">Todas as datas</option>{["Réveillon","Natal","Páscoa","Carnaval","Sexta-feira Santa","Corpus Christi","Dia das Mães","Dia dos Pais","Dia dos Namorados","Tiradentes","Dia do Trabalho","Dia da Mulher","Dia do Consumidor","Dia de São Sebastião","Independência do Brasil","Dia das Crianças","Nossa Senhora Aparecida","Dia do Professor","Finados","Proclamação da República","Consciência Negra","Black Friday"].map(label=><option key={label} value={label}>{label}</option>)}</select></div>
 

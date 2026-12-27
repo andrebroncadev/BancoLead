@@ -66,7 +66,7 @@ function hapticBall() { try { navigator.vibrate?.(8); } catch { /* sem haptic */
 /* useLayoutEffect no cliente (mede antes de pintar), useEffect no SSR. */
 const useIsoLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
-export function BottomNav({ view, userEmail, userPhoto, fallbackPhoto, accountId = "" }: { view: "leads" | "finalizados" | "dashboard" | "minha-ia" | "pendencias" | "configuracoes"; userEmail: string; userPhoto?: string | null; fallbackPhoto?: string | null; accountId?: string }) {
+export function BottomNav({ view, userEmail, userPhoto, fallbackPhoto, accountId = "" }: { view: "leads" | "finalizados" | "bot" | "dashboard" | "minha-ia" | "pendencias" | "configuracoes"; userEmail: string; userPhoto?: string | null; fallbackPhoto?: string | null; accountId?: string }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const profilePanelRef = useRef<HTMLDivElement>(null);
   const infoPanelRef = useRef<HTMLElement>(null);
@@ -159,10 +159,10 @@ export function BottomNav({ view, userEmail, userPhoto, fallbackPhoto, accountId
     ],{duration:300,easing:"cubic-bezier(.22,1,.36,1)"});
   }, [view]);
 
-  const viewIndex = view === "configuracoes" ? 4 : view === "finalizados" ? 1 : view === "dashboard" ? 2 : view === "minha-ia" ? 3 : 0;
+  const viewIndex = view === "configuracoes" ? 5 : view === "bot" ? 1 : view === "pendencias" ? 2 : view === "dashboard" ? 3 : view === "minha-ia" ? 4 : 0;
   useSwipeDismiss(profilePanelRef, closeProfile, menuOpen);
   useSwipeDismiss(infoPanelRef, () => setInfoOpen(false), infoOpen);
-  const pillIndex = menuOpen ? 4 : pendingIndex ?? viewIndex;
+  const pillIndex = menuOpen ? 5 : pendingIndex ?? viewIndex;
   const measurePill = (index: number) => {
     const nav = navRef.current, item = itemRefs.current[index];
     if (!nav || !item) return null;
@@ -323,7 +323,7 @@ export function BottomNav({ view, userEmail, userPhoto, fallbackPhoto, accountId
   const initial = (userEmail || "U").trim().slice(0, 1).toUpperCase();
   const items = [
     { id: "leads", label: "Leads", icon: "◉", href: "/" },
-    { id: "finalizados", label: "Finalizados", icon: "✓", href: "/?view=finalizados" },
+    { id: "bot", label: "Bot", icon: "🤖", href: "/?view=bot" },
     { id: "pendencias", label: "Pendências", icon: "📌", href: "/?view=pendencias" },
     { id: "dashboard", label: "Dashboard", icon: "▥", href: "/?view=dashboard" },
     { id: "minha-ia", label: "Treino", icon: "✦", href: "/?view=minha-ia" },
@@ -374,7 +374,7 @@ export function BottomNav({ view, userEmail, userPhoto, fallbackPhoto, accountId
         {items.map((item, index) => (
           <Link key={item.id} href={item.href} className={view === item.id ? "nav active" : "nav"}
             ref={(el) => { itemRefs.current[index] = el; }}
-            aria-label={item.id === "finalizados" ? "Pedidos finalizados" : item.label}
+            aria-label={item.label}
             aria-current={view === item.id ? "page" : undefined}
             tabIndex={isBall ? -1 : undefined} aria-hidden={isBall || undefined}
             onClick={e => {

@@ -136,3 +136,22 @@ export function countQualifiedFields(fields: {
     fields.bedrooms != null,
   ].filter(Boolean).length;
 }
+
+/**
+ * Qualificado = tem o necessário para buscar o imóvel certo:
+ * período completo, quantidade de pessoas e orçamento.
+ * O que faltar volta em português, para a pasta "A qualificar"
+ * e para a aba Pendências dizerem o que perguntar.
+ */
+export function missingQualification(fields: {
+  checkin: string | null;
+  checkout: string | null;
+  guests: number | null;
+  budgetValor: number | null;
+}): string[] {
+  const missing: string[] = [];
+  if (!fields.checkin || !fields.checkout) missing.push("período (entrada e saída)");
+  if (fields.guests == null) missing.push("quantidade de pessoas");
+  if (fields.budgetValor == null) missing.push("orçamento");
+  return missing;
+}

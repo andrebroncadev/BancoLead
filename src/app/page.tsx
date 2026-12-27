@@ -41,7 +41,7 @@ import { TermsGate } from "@/components/terms-gate";
 import { termosAceitos } from "@/lib/termos";
 import { ElasticRoot } from "@/components/elastic";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { countQualifiedFields, priceLabel, sortForConsultation } from "@/lib/consulta";
+import { countQualifiedFields, missingQualification, priceLabel, sortForConsultation } from "@/lib/consulta";
 import { ANDRE_CORRETOR_ID, isAdminEmail, isTeamEmail, ownerLabelFromEmail, parseIaTreino } from "@/lib/equipe";
 import { ensureWorkspaceId } from "@/lib/workspace";
 
@@ -235,7 +235,7 @@ async function fetchAllRows<T>(
 
 export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ view?: string; sso?: string; lead?: string }> }) {
   const requestedView = (await searchParams).view;
-  const view = requestedView === "configuracoes" ? "configuracoes" : requestedView === "finalizados" ? "finalizados" : requestedView === "minha-ia" ? "minha-ia" : requestedView === "dashboard" ? "dashboard" : requestedView === "pendencias" ? "pendencias" : "leads";
+  const view = requestedView === "configuracoes" ? "configuracoes" : requestedView === "finalizados" ? "finalizados" : requestedView === "bot" ? "bot" : requestedView === "minha-ia" ? "minha-ia" : requestedView === "dashboard" ? "dashboard" : requestedView === "pendencias" ? "pendencias" : "leads";
   const supabase = await createSupabaseServerClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) { const sso = (await searchParams).sso; redirect(sso ? "/login?sso=" + encodeURIComponent(sso) : "/login"); }
@@ -337,6 +337,11 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       finalizedAt: profile?.resultado_finalizacao_at ?? null,
       lastActivityAt,
       finished: profile?.status === "finalizado",
+      missingInfo: missingQualification({
+        checkin: profile?.data_checkin ?? null, checkout: profile?.data_checkout ?? null,
+        guests: profile?.hospedes ?? (whatsapp?.adultos != null ? whatsapp.adultos + (whatsapp.criancas || 0) : null),
+        budgetValor: whatsapp?.orcamentoValor ?? profile?.orcamento_max ?? null,
+      }),
       qualifiedFields: countQualifiedFields({
         checkin: profile?.data_checkin ?? null, checkout: profile?.data_checkout ?? null,
         guests: profile?.hospedes ?? null,
@@ -346,7 +351,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     };
   }));
 
-  const visibleTenants = tenants.filter((tenant) => view === "finalizados" ? tenant.finished : !tenant.finished);
+  const visibleTenants = view === "finalizados" ? tenants.filter((tenant) => tenant.finished) : tenants;
   const profileIds = profiles.map((profile) => profile.id);
   const recommendationsResult = profileIds.length
     ? await fetchAllRows<Recommendation>((from, to) => supabase.from("property_recommendations")
@@ -391,12 +396,12 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             <Link className="logo" href="/"><span className="logo-mark" aria-hidden="true">≈</span><span><b>BancoLead</b><small>LOCAÇÃO DE TEMPORADA</small></span></Link>
             
           </div>
-          <div className="heading"><div><small className="kicker">{view === "minha-ia" ? "TREINO" : view === "dashboard" ? "ATIVIDADE COMERCIAL" : "CONSULTA"}</small><h1>{view === "finalizados" ? "Pedidos finalizados" : view === "minha-ia" ? "Treino" : view === "dashboard" ? "Dashboard" : view === "pendencias" ? "Pendências" : "Leads"}</h1><p className="workspace-description">{view === "dashboard" ? "Acompanhe a atividade comercial." : view === "pendencias" ? "O que o bot prometeu e você precisa buscar. Fica aqui até você marcar que fez ou descartar." : view === "minha-ia" ? "Configure o treinamento do atendimento." : view === "finalizados" ? "Consulte os pedidos concluídos." : "Acompanhe pedidos e recomendações de imóveis."}</p></div></div>
+          <div className="heading"><div><small className="kicker">{view === "minha-ia" ? "TREINO" : view === "dashboard" ? "ATIVIDADE COMERCIAL" : "CONSULTA"}</small><h1>{view === "finalizados" ? "Pedidos finalizados" : view === "bot" ? "Bot" : view === "minha-ia" ? "Treino" : view === "dashboard" ? "Dashboard" : view === "pendencias" ? "Pendências" : "Leads"}</h1><p className="workspace-description">{view === "bot" ? "Mensagem para todos, data comemorativa, ativar o bot e o túnel WAHA." : view === "dashboard" ? "Acompanhe a atividade comercial." : view === "pendencias" ? "Quem falta qualificar, o que perguntar e as promessas do bot." : view === "minha-ia" ? "Configure o treinamento do atendimento." : view === "finalizados" ? "Consulte os pedidos concluídos." : "Acompanhe pedidos e recomendações de imóveis."}</p></div></div>
           <div className="view-enter" key={view}>
           {view === "minha-ia" ? (
             <section id="minha-ia"><AiTraining initial={parseIaTreino(user.user_metadata?.ia_treino)} accountLabel={user.email || "sua conta"} /></section>
           ) : view === "pendencias" ? (
-            <section id="pendencias"><Pendencias phones={tenants.map(t => t.phone || "").filter(Boolean)} items={tenants.flatMap(t => (t.promessas || []).map(pr => ({ leadId: t.id, leadName: t.name, profileId: t.profileId, texto: pr.texto, em: pr.em })))} /></section>
+            <section id="pendencias"><Pendencias phones={tenants.map(t => t.phone || "").filter(Boolean)} items={tenants.flatMap(t => (t.promessas || []).map(pr => ({ leadId: t.id, leadName: t.name, profileId: t.profileId, texto: pr.texto, em: pr.em })))} qualify={tenants.filter(t => !t.finished && t.missingInfo.length).map(t => ({ leadId: t.id, leadName: t.name, missing: t.missingInfo }))} /></section>
           ) : view === "dashboard" ? (
             <section id="dashboard"><DashboardComercial records={tenants.map(t => ({ id: t.id, createdAt: t.createdAt, finalizedAt: t.finalizedAt, finished: t.finished, reason: t.finishReason }))} /></section>
           ) : (

@@ -1691,3 +1691,37 @@ html[data-theme="dark"][data-palette="navy-dark"] :is(input,select,textarea){bac
 .broadcast-list{display:flex;flex-direction:column}
 .broadcast-row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:52px;border-top:1px solid var(--theme-line)}
 .broadcast-name{font-size:15px}
+
+/* Repaginação 26/12: pastas estilo Explorer, aba Bot, grupos de
+ * transmissão e perfil com o jeito das configurações do BancoImob. */
+.search-open-btn{min-height:44px;padding:0 18px;border:1px solid var(--theme-gold);border-radius:999px;background:var(--theme-surface);color:var(--theme-text);font:inherit;font-weight:800;cursor:pointer}
+.lead-folders{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin:14px 0}
+.lead-folder{display:flex;align-items:center;gap:14px;text-align:left;padding:18px;border:1px solid var(--theme-line);border-radius:14px;background:var(--theme-surface);color:var(--theme-text);font:inherit;cursor:pointer;min-height:88px;box-shadow:0 1px 2px rgba(23,52,91,.06)}
+.lead-folder:hover{border-color:var(--theme-gold)}
+.lead-folder:active{transform:scale(.99)}
+.lead-folder-icon{flex:0 0 auto;width:52px;height:44px;display:grid;place-items:center;border-radius:8px 8px 10px 10px;background:linear-gradient(180deg,#f6d98a,#eec25e);color:#7a5a12;box-shadow:inset 0 1px 0 rgba(255,255,255,.7),0 2px 6px rgba(122,90,18,.25)}
+.lead-folder-icon svg{width:30px;height:30px}
+.lead-folder-text{display:flex;flex-direction:column;gap:3px;min-width:0}
+.lead-folder-text strong{font-size:17px}
+.lead-folder-text small{color:var(--theme-muted);line-height:1.35}
+.lead-folder-count{margin-left:auto;flex:0 0 auto;min-width:38px;height:38px;display:grid;place-items:center;padding:0 10px;border-radius:999px;background:var(--theme-surface-2);border:1px solid var(--theme-line);font-weight:900}
+.folder-back{margin:10px 0}
+.bot-tab{display:grid;gap:12px;margin:14px 0}
+.bot-tab-card{display:flex;flex-direction:column;gap:4px;align-items:flex-start;text-align:left;padding:18px;border:1px solid var(--theme-line);border-radius:16px;background:var(--theme-surface);color:var(--theme-text);font:inherit;cursor:pointer;min-height:76px}
+.bot-tab-card strong{font-size:17px;display:flex;align-items:center;gap:8px}
+.bot-tab-card small{color:var(--theme-muted);line-height:1.4}
+.bot-tab-card:hover{border-color:var(--theme-gold)}
+.bot-tab .bot-global-control{justify-content:flex-end}
+.broadcast-groups{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0}
+.broadcast-groups>span{font-weight:800;width:100%}
+.broadcast-group{display:inline-flex;align-items:center;gap:7px;min-height:44px;padding:0 14px;border:1px solid var(--theme-line);border-radius:999px;background:var(--theme-surface-2);cursor:pointer;font-weight:700}
+.broadcast-group input{width:20px;height:20px;accent-color:var(--theme-green)}
+.pendencias-title{margin:20px 0 10px;font-size:18px}
+/* Perfil com o jeito do BI: grupos em cartão creme, título navy,
+ * linhas com chevron e alvos grandes. */
+.appearance-settings{display:grid;gap:14px}
+.appearance-settings .settings-section{border:1px solid var(--theme-line);border-radius:16px;background:var(--theme-surface);padding:18px}
+.appearance-settings .settings-section small{letter-spacing:.14em;font-weight:900;color:var(--theme-gold)}
+.appearance-settings .settings-section h2{color:var(--theme-navy);margin:4px 0}
+html[data-theme="dark"] .appearance-settings .settings-section h2{color:var(--theme-text)}
+.appearance-settings .settings-action{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:52px;padding:12px 14px;border:1px solid var(--theme-line);border-radius:12px;background:var(--theme-surface-2);color:var(--theme-text);font:inherit;font-weight:800;text-decoration:none;cursor:pointer;margin-top:10px}
