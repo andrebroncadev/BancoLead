@@ -1746,3 +1746,9 @@ html[data-theme="dark"] .appearance-settings .settings-section h2{color:var(--th
 .folder-qualificados{background:color-mix(in srgb,var(--theme-green,#26734d) 16%,transparent);color:var(--theme-green,#26734d)}
 .folder-a-qualificar{background:color-mix(in srgb,var(--theme-gold,#b49350) 20%,transparent)}
 .folder-finalizados{background:color-mix(in srgb,var(--theme-muted,#77756f) 16%,transparent);color:var(--theme-muted)}
+
+/* Pendências: adicionar promessa/pendência na mão */
+.pendencia-add{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+.pendencia-add input[type="text"]{flex:2 1 220px;min-height:48px;padding:11px 13px;border:1px solid var(--theme-line);border-radius:11px;background:var(--theme-surface,#fffefa);color:inherit;font:inherit}
+.pendencia-add select{flex:1 1 160px;min-height:48px;padding:11px;border:1px solid var(--theme-line);border-radius:11px;background:var(--theme-surface,#fffefa);color:inherit;font:inherit}
+.pendencia-add .btn{min-height:48px}

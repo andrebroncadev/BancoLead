@@ -31,6 +31,7 @@ type Tenant = {
   preferences: string | null; whatsapp?: WhatsappInfo; people?: { adultos: number; criancas: number };
   aviso?: { texto: string; imovel: string | null; em: string | null };
   promessas?: { texto: string; em: string | null }[];
+  qualifyDismissed?: string[] | null;
   acessoVinculo?: { acessos: number; imoveis: number };
   updatedAt: string | null;
   lastMessageSentAt?: string | null; lastMessageStatus?: string | null; finishReason?: string | null;

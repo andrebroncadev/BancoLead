@@ -109,6 +109,16 @@ function parsePromessas(regras: unknown): { texto: string; em: string | null }[]
   return list.length ? list : undefined;
 }
 
+/** "A qualificar" dispensado na mão (regras.qualificar_dispensado):
+ * some da lista até faltar algo novo além do que foi dispensado. */
+function parseQualifyDismissed(regras: unknown): string[] | null {
+  if (!regras || typeof regras !== "object") return null;
+  const raw = (regras as Record<string, unknown>).qualificar_dispensado;
+  if (!raw || typeof raw !== "object") return null;
+  const missing = (raw as Record<string, unknown>).missing;
+  return Array.isArray(missing) ? missing.filter((x): x is string => typeof x === "string") : [];
+}
+
 /** Vínculo com a pessoa de Acessos do BancoImob (regras.acesso_vinculo). */
 function parseAcessoVinculo(regras: unknown): { acessos: number; imoveis: number } | undefined {
   if (!regras || typeof regras !== "object") return undefined;
@@ -329,6 +339,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       whatsapp,
       aviso: parseAviso(profile?.regras),
       promessas: parsePromessas(profile?.regras),
+      qualifyDismissed: parseQualifyDismissed(profile?.regras),
       acessoVinculo: parseAcessoVinculo(profile?.regras),
       updatedAt: profile?.updated_at ?? null,
       lastMessageSentAt: lead.ultima_mensagem_enviada_em ?? null,
@@ -388,6 +399,19 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     return { ...item, budgetStatus: assessment.status, priceLabel: priceLabel(assessment.price), property: property ? { ...property, cover } : undefined };
   });
 
+  const manualPendencias = view === "pendencias"
+    ? ((await supabase.from("bancolead_pendencias")
+        .select("id,texto,lead_id,created_at,created_by")
+        .eq("status", "aberta").order("created_at", { ascending: false }).limit(200)).data || [])
+        .filter((row) => isAdmin || row.created_by === user.id)
+        .map((row) => ({
+          id: row.id as string, texto: row.texto as string,
+          leadId: (row.lead_id as string | null) || null,
+          leadName: leads.find((l) => l.id === row.lead_id)?.name || null,
+          em: row.created_at as string,
+        }))
+    : [];
+
   return (
     <main className="layout">
       <section className="main">
@@ -396,12 +420,18 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             <Link className="logo" href="/"><span className="logo-mark" aria-hidden="true">≈</span><span><b>BancoLead</b><small>LOCAÇÃO DE TEMPORADA</small></span></Link>
             
           </div>
-          <div className="heading"><div><small className="kicker">{view === "minha-ia" ? "TREINO" : view === "dashboard" ? "ATIVIDADE COMERCIAL" : "CONSULTA"}</small><h1>{view === "finalizados" ? "Pedidos finalizados" : view === "bot" ? "Bot" : view === "minha-ia" ? "Treino" : view === "dashboard" ? "Dashboard" : view === "pendencias" ? "Pendências" : "Leads"}</h1><p className="workspace-description">{view === "bot" ? "Mensagem para todos, data comemorativa, ativar o bot e o túnel WAHA." : view === "dashboard" ? "Acompanhe a atividade comercial." : view === "pendencias" ? "Quem falta qualificar, o que perguntar e as promessas do bot." : view === "minha-ia" ? "Configure o treinamento do atendimento." : view === "finalizados" ? "Consulte os pedidos concluídos." : "Acompanhe pedidos e recomendações de imóveis."}</p></div></div>
+          <div className="heading"><div><small className="kicker">{view === "minha-ia" ? "TREINO" : view === "dashboard" ? "ATIVIDADE COMERCIAL" : "CONSULTA"}</small><h1>{view === "finalizados" ? "Pedidos finalizados" : view === "bot" ? "Bot" : view === "minha-ia" ? "Treino" : view === "dashboard" ? "Dashboard" : view === "pendencias" ? "Pendências" : "Leads"}</h1><p className="workspace-description">{view === "bot" ? "Mensagem para todos, data comemorativa, ativar o bot e o túnel WAHA." : view === "dashboard" ? "Acompanhe a atividade comercial." : view === "pendencias" ? "Suas pendências, quem falta qualificar e as promessas para cumprir." : view === "minha-ia" ? "Configure o treinamento do atendimento." : view === "finalizados" ? "Consulte os pedidos concluídos." : "Acompanhe pedidos e recomendações de imóveis."}</p></div></div>
           <div className="view-enter" key={view}>
           {view === "minha-ia" ? (
             <section id="minha-ia"><AiTraining initial={parseIaTreino(user.user_metadata?.ia_treino)} accountLabel={user.email || "sua conta"} /></section>
           ) : view === "pendencias" ? (
-            <section id="pendencias"><Pendencias phones={tenants.map(t => t.phone || "").filter(Boolean)} items={tenants.flatMap(t => (t.promessas || []).map(pr => ({ leadId: t.id, leadName: t.name, profileId: t.profileId, texto: pr.texto, em: pr.em })))} qualify={tenants.filter(t => !t.finished && t.missingInfo.length).map(t => ({ leadId: t.id, leadName: t.name, missing: t.missingInfo }))} /></section>
+            <section id="pendencias"><Pendencias
+              phones={tenants.map(t => t.phone || "").filter(Boolean)}
+              leads={tenants.filter(t => !t.finished).map(t => ({ leadId: t.id, leadName: t.name, profileId: t.profileId }))}
+              manuais={manualPendencias}
+              items={tenants.flatMap(t => (t.promessas || []).map(pr => ({ leadId: t.id, leadName: t.name, profileId: t.profileId, texto: pr.texto, em: pr.em })))}
+              qualify={tenants.filter(t => !t.finished && t.missingInfo.length && !(t.qualifyDismissed && t.missingInfo.every(m => t.qualifyDismissed!.includes(m))))
+                .map(t => ({ leadId: t.id, leadName: t.name, profileId: t.profileId, missing: t.missingInfo }))} /></section>
           ) : view === "dashboard" ? (
             <section id="dashboard"><DashboardComercial records={tenants.map(t => ({ id: t.id, createdAt: t.createdAt, finalizedAt: t.finalizedAt, finished: t.finished, reason: t.finishReason }))} /></section>
           ) : (

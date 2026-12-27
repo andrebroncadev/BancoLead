@@ -348,6 +348,124 @@ export async function markPromiseDone(profileId: string, texto: string): Promise
   }
 }
 
+/** Desfaz/refaz uma promessa marcada (botão Desfazer do aviso). */
+export async function setPromiseDone(profileId: string, texto: string, done: boolean): Promise<{ success?: boolean; error?: string }> {
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { data: profile } = await supabase.from("lead_search_profiles").select("regras").eq("id", profileId).single();
+    const regras = profile?.regras && typeof profile.regras === "object" ? profile.regras as Record<string, unknown> : {};
+    const promessas = Array.isArray(regras.promessas) ? regras.promessas as Record<string, unknown>[] : [];
+    const next = promessas.map((x) => x && x.texto === texto ? { ...x, feita: done } : x);
+    const { error } = await supabase.from("lead_search_profiles")
+      .update({ regras: { ...regras, promessas: next }, updated_at: new Date().toISOString() }).eq("id", profileId);
+    if (error) return { error: error.message };
+    revalidatePath("/");
+    return { success: true };
+  } catch {
+    return { error: "Não consegui atualizar a promessa." };
+  }
+}
+
+/** Adiciona promessa na mão (aba Pendências → Promessas), no mesmo lugar
+ * das promessas do bot: aparece no cartão do lead e na lista. */
+export async function addPromise(profileId: string, textoRaw: string): Promise<{ success?: boolean; error?: string; em?: string }> {
+  const texto = String(textoRaw || "").trim().slice(0, 500);
+  if (!profileId) return { error: "Escolha o lead da promessa." };
+  if (!texto) return { error: "Escreva o que foi prometido." };
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) return { error: "Sua sessão expirou. Entre novamente." };
+    const { data: profile } = await supabase.from("lead_search_profiles").select("regras,lead_id").eq("id", profileId).single();
+    if (!profile) return { error: "Lead não encontrado." };
+    const { lead, error: accessError } = await leadAccess(supabase, user, profile.lead_id);
+    if (!lead) return { error: accessError };
+    const regras = profile.regras && typeof profile.regras === "object" ? profile.regras as Record<string, unknown> : {};
+    const promessas = Array.isArray(regras.promessas) ? regras.promessas as Record<string, unknown>[] : [];
+    if (promessas.some((x) => x && x.texto === texto && x.feita !== true)) {
+      return { error: "Essa promessa já está aberta para esse lead." };
+    }
+    const em = new Date().toISOString();
+    const next = [...promessas, { texto, em, feita: false, origem: "manual" }];
+    const { error } = await supabase.from("lead_search_profiles")
+      .update({ regras: { ...regras, promessas: next }, updated_at: em }).eq("id", profileId);
+    if (error) return { error: error.message };
+    revalidatePath("/");
+    return { success: true, em };
+  } catch {
+    return { error: "Não consegui adicionar a promessa." };
+  }
+}
+
+/** Adiciona pendência na mão (aba Pendências), com lead opcional. */
+export async function addPendencia(textoRaw: string, leadIdRaw?: string): Promise<{ success?: boolean; error?: string; pendencia?: { id: string; texto: string; leadId: string | null; em: string } }> {
+  const texto = String(textoRaw || "").trim().slice(0, 500);
+  const leadId = String(leadIdRaw || "").trim() || null;
+  if (!texto) return { error: "Escreva a pendência." };
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) return { error: "Sua sessão expirou. Entre novamente." };
+    if (leadId) {
+      const { lead, error: accessError } = await leadAccess(supabase, user, leadId);
+      if (!lead) return { error: accessError };
+    }
+    const { workspaceId, error: workspaceError } = await ensureWorkspaceId(supabase, user);
+    if (!workspaceId) return { error: workspaceError || "Não encontrei um workspace autorizado para sua conta." };
+    const { data, error } = await supabase.from("bancolead_pendencias")
+      .insert({ workspace_id: workspaceId, created_by: user.id, lead_id: leadId, texto })
+      .select("id,texto,lead_id,created_at").single();
+    if (error || !data) return { error: error?.message || "Não consegui adicionar a pendência." };
+    revalidatePath("/");
+    return { success: true, pendencia: { id: data.id, texto: data.texto, leadId: data.lead_id, em: data.created_at } };
+  } catch {
+    return { error: "Não consegui adicionar a pendência." };
+  }
+}
+
+/** Fiz/Dispensar uma pendência manual — e o Desfazer volta para aberta. */
+export async function setPendenciaStatus(id: string, status: "aberta" | "feita" | "dispensada"): Promise<{ success?: boolean; error?: string }> {
+  if (!id || !["aberta", "feita", "dispensada"].includes(status)) return { error: "Pendência inválida." };
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) return { error: "Sua sessão expirou. Entre novamente." };
+    const { data, error } = await supabase.from("bancolead_pendencias")
+      .update({ status, updated_at: new Date().toISOString() }).eq("id", id).select("id").single();
+    if (error || !data) return { error: error?.message || "Pendência não encontrada." };
+    revalidatePath("/");
+    return { success: true };
+  } catch {
+    return { error: "Não consegui atualizar a pendência." };
+  }
+}
+
+/** Dispensa (ou desfaz a dispensa) do "a qualificar" de um lead. Se faltar
+ * algo novo depois, a pendência volta sozinha. */
+export async function setQualifyDismissed(profileId: string, missing: string[], dismissed: boolean): Promise<{ success?: boolean; error?: string }> {
+  if (!profileId) return { error: "Lead não encontrado." };
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) return { error: "Sua sessão expirou. Entre novamente." };
+    const { data: profile } = await supabase.from("lead_search_profiles").select("regras,lead_id").eq("id", profileId).single();
+    if (!profile) return { error: "Lead não encontrado." };
+    const { lead, error: accessError } = await leadAccess(supabase, user, profile.lead_id);
+    if (!lead) return { error: accessError };
+    const regras = profile.regras && typeof profile.regras === "object" ? profile.regras as Record<string, unknown> : {};
+    const nextRegras = { ...regras };
+    if (dismissed) nextRegras.qualificar_dispensado = { em: new Date().toISOString(), missing: Array.isArray(missing) ? missing.slice(0, 10) : [] };
+    else delete nextRegras.qualificar_dispensado;
+    const { error } = await supabase.from("lead_search_profiles")
+      .update({ regras: nextRegras, updated_at: new Date().toISOString() }).eq("id", profileId);
+    if (error) return { error: error.message };
+    revalidatePath("/");
+    return { success: true };
+  } catch {
+    return { error: "Não consegui dispensar essa pendência." };
+  }
+}
+
 /** Varre o WhatsApp (7 dias) atrás de promessas já feitas e sobe pras Pendências. */
 export async function scanPromises(phones: string[]): Promise<{ found?: number; error?: string }> {
   try {
