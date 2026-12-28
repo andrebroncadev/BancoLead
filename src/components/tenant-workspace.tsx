@@ -1842,22 +1842,22 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
       {view!=="finalizados"&&botStatesLoaded&&botOnCount>0&&<p className="bot-global-state">{botAllOn?`● Bot ligado para todos os leads elegíveis (${botEligible.length})`:`● Bot ligado em ${botOnCount} de ${botEligible.length} conversas`}</p>}
       {view==="bot"&&isAdmin&&<div className="bot-tab">
         <button type="button" className="bot-tab-card" onClick={()=>{setBroadcastError("");setBroadcastConfirm(false);setBroadcastWhatsapp(null);setBroadcastWhatsappDiag(null);setBroadcastFinished(true);setBroadcastOff(new Set(tenants.filter(t=>t.finished||!validBotPhone(tenantPhone(t))).map(t=>t.id)));setBroadcastOpen(true);}}>
-          <strong>Mensagem para todos</strong><small>Escolher quem entra na transmissão e enviar</small></button>
+          <strong>Mensagem para todos</strong></button>
         <button type="button" className="bot-tab-card" onClick={()=>openOccasionWhatsapp(snowOccasion||occasionById("ano-novo"))}>
-          <strong><IconSnowflake/> Data comemorativa{snowOccasion?": "+snowOccasion.label:""}</strong><small>{snowOccasion?"Mensagem de "+snowOccasion.label+" para todo o seu WhatsApp":"Fora da janela da ocasião — abre a lista do seu WhatsApp"}</small></button>
+          <strong><IconSnowflake/> Data comemorativa{snowOccasion?": "+snowOccasion.label:""}</strong>{!snowOccasion&&<small>Fora da janela da ocasião</small>}</button>
         <button type="button" className="bot-tab-card" onClick={()=>{setBotAllOff(new Set(botEligible.filter(t=>botState[t.id]).map(t=>t.id)));setBotAllOpen(true);}}>
-          <strong>Ativar bot para todos</strong><small>Escolher quem entra e ligar o bot de uma vez</small></button>
+          <strong>Ativar bot para todos</strong></button>
         <button type="button" className="bot-tab-card" onClick={()=>{void openTunnelScreen();}}>
-          <strong>Túnel WAHA</strong><small>Endereço atual do túnel do notebook</small></button>
+          <strong>Túnel WAHA</strong></button>
         <span className={`bot-global-control${pulseId==="global"?" ux-pulse":""}`}><span className="bot-global-label">{botGlobalBusy?"Salvando…":"Bot (todas)"}</span><BotSwitch large on={botAllOn} busy={botGlobalBusy} disabled={!botStatesLoaded||!botEligible.length} label={botAllOn?"Desligar o bot de todos os leads":"Ligar o bot para todos os leads"} onToggle={toggleBotGlobal}/></span>
       </div>}
       {view==="leads"&&foldersMode&&!folder&&!normalizedQuery&&!searchOpen&&<div className="lead-folders" role="list" aria-label="Pastas de leads">
-        {([["qualificados","Qualificados","Período, pessoas e orçamento em dia — prontos para buscar o imóvel",tenants.filter(t=>isQualified(t)).length],
-           ["a-qualificar","A qualificar","Falta período, pessoas ou orçamento",tenants.filter(t=>!t.finished&&!isQualified(t)).length],
-           ["finalizados","Finalizados","Pedidos encerrados",tenants.filter(t=>t.finished).length]] as const).map(([id,label,desc,count])=>
+        {([["qualificados","Qualificados",tenants.filter(t=>isQualified(t)).length],
+           ["a-qualificar","A qualificar",tenants.filter(t=>!t.finished&&!isQualified(t)).length],
+           ["finalizados","Finalizados",tenants.filter(t=>t.finished).length]] as const).map(([id,label,count])=>
           <button key={id} type="button" className="lead-folder" onClick={()=>setFolder(id)}>
             <span className="lead-folder-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span>
-            <span className="lead-folder-text"><strong>{label}</strong><small>{desc}</small></span>
+            <span className="lead-folder-text"><strong>{label}</strong></span>
             <span className="lead-folder-count">{count}</span>
           </button>)}
       </div>}
@@ -2190,7 +2190,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
             <ul>{messages.map((item,i)=><li key={i} className={item.role==="cliente"?"msg-client":"msg-agent"}><span>{item.role==="cliente"?"Cliente":"Atendente"}</span><p>{item.message}</p></li>)}</ul>
           </div>}
         </>}
-        <div className="section-title profile-title"><div><h2>Perfil deste lead</h2><small>É deste perfil que os recomendados saem — mudou aqui, o match muda junto, sozinho</small></div></div>
+        <div className="section-title profile-title"><div><h2>Perfil deste lead</h2></div></div>
         {!isWhatsapp&&!!selected.missingInfo?.length&&<p className="qual-missing">Para o match ficar certo, falta: {selected.missingInfo.join(", ")}.</p>}
         <div className="lead-highlights">
           {(()=>{const g=selected.guests ?? (whatsapp?.adultos!=null?whatsapp.adultos+(whatsapp.criancas||0):null);return g!=null&&<div><small>HÓSPEDES</small><strong>{g} pessoa{g===1?"":"s"}</strong></div>;})()}
@@ -2205,7 +2205,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
         </div>
         {Object.entries(selected.amenities||{}).filter(([,v])=>v).length>0&&<div className="tenant-amenities">{Object.entries(selected.amenities).filter(([,v])=>v).map(([k])=><span key={k}>{({piscina:"Piscina",churrasqueira:"Churrasqueira",area_gourmet:"Área gourmet",servico_praia:"Serviço de praia"} as Record<string,string>)[k]||k}</span>)}</div>}
         <div className="match-results">
-          <div className="section-title"><div><h2>Imóveis recomendados</h2><small>Atualiza sozinho pelo perfil, preços e calendário do BancoImob — livres no período primeiro</small></div><span className="result-count">{current.filter(item=>item.availability!=="indisponivel").length}</span></div>
+          <div className="section-title"><div><h2>Imóveis recomendados</h2></div><span className="result-count">{current.filter(item=>item.availability!=="indisponivel").length}</span></div>
           {error&&<div className="notice error" role="alert" key={error}>{error}</div>}
           {notice&&<div className="notice notice-ok" role="status" key={notice}><span className="notice-check" aria-hidden="true">✓</span>{notice}</div>}
           {([["disponivel","Livres no período"],["a_confirmar","A confirmar"],["indisponivel","Indisponíveis no período"]] as const).map(([avail,label])=>{
@@ -2266,7 +2266,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
 
     {waReturnPromptId&&(()=>{const tenant=tenants.find(t=>t.id===waReturnPromptId);if(!tenant)return null;return <div className="lead-modal-backdrop" onClick={()=>setWaReturnPromptId(null)}><section className="lead-modal wa-return-modal" role="dialog" aria-modal="true" aria-label="Registrar contato no WhatsApp" onClick={e=>e.stopPropagation()}><div className="lead-modal-drag-handle" aria-hidden="true"/><button className="lead-modal-close" type="button" aria-label="Cancelar" onClick={()=>setWaReturnPromptId(null)}>×</button><span className="kicker">REGISTRAR ATENDIMENTO</span><h2>Você conseguiu falar com {tenant.name}?</h2>{tenantSpecialDates(tenant).length>0&&<div className="wa-special-date-focus">{tenantSpecialDates(tenant).map(d=><strong key={d.label}>{d.label}</strong>)}</div>}<p>Como deseja registrar esse contato?</p><div className="lead-form-actions wa-return-actions"><button type="button" className="btn wa-finish-outline" onClick={()=>{setWaReturnPromptId(null);toggleFinished(tenant);}}>Finalizar pedido</button>{answeredBy(tenant)==="humano"?<span className="wa-already-responded" role="status">✓ Você já respondeu</span>:<button type="button" className="btn primary" onClick={()=>{setWaReturnPromptId(null);markMessage(tenant,"humano");}}>Marcar que eu respondi</button>}<button type="button" className="btn ghost" onClick={()=>{setWaReturnPromptId(null);openForm("features",tenant);}}>Adicionar/editar informações</button><button type="button" className="btn ghost" onClick={()=>setWaReturnPromptId(null)}>Cancelar</button></div></section></div>;})()}
 
-    {finishPromptId&&(()=>{const tenant=tenants.find(t=>t.id===finishPromptId);if(!tenant)return null;const options:[string,string][]=[["negocio_fechado","Fechou negócio"],["desistiu_viagem","Desistiu da viagem"],["fechou_outro_imovel","Alugou outro imóvel"],["fechou_com_outro","Alugou com outro corretor/imobiliária"],["sem_resposta","Sem resposta"],["orcamento_incompativel","Fora do orçamento"],["sem_imovel_compativel","Não encontrou imóvel"],["datas_indisponiveis","Datas indisponíveis"],["outro","Outro"]];return <div className="lead-modal-backdrop" onClick={()=>setFinishPromptId(null)}><section className="lead-modal finish-reason-modal" role="dialog" aria-modal="true" aria-label="Desfecho do pedido" onClick={e=>e.stopPropagation()}><div className="lead-modal-drag-handle" aria-hidden="true"/><button className="lead-modal-close" type="button" aria-label="Fechar" onClick={()=>setFinishPromptId(null)}>×</button><span className="kicker">ENCERRAR ATENDIMENTO</span><h2>O que aconteceu com {tenant.name}?</h2><p>Escolha o desfecho para alimentar o dashboard.</p><div className="finish-reason-list">{options.map(([value,label])=><button type="button" key={value} onClick={()=>{setFinishPromptId(null);toggleFinished(tenant,value);}}>{label}<span>›</span></button>)}</div><button type="button" className="btn ghost" onClick={()=>setFinishPromptId(null)}>Cancelar</button></section></div>;})()}
+    {finishPromptId&&(()=>{const tenant=tenants.find(t=>t.id===finishPromptId);if(!tenant)return null;const options:[string,string][]=[["negocio_fechado","Fechou negócio"],["desistiu_viagem","Desistiu da viagem"],["fechou_outro_imovel","Alugou outro imóvel"],["fechou_com_outro","Alugou com outro corretor/imobiliária"],["sem_resposta","Sem resposta"],["orcamento_incompativel","Fora do orçamento"],["sem_imovel_compativel","Não encontrou imóvel"],["datas_indisponiveis","Datas indisponíveis"],["outro","Outro"]];return <div className="lead-modal-backdrop" onClick={()=>setFinishPromptId(null)}><section className="lead-modal finish-reason-modal" role="dialog" aria-modal="true" aria-label="Desfecho do pedido" onClick={e=>e.stopPropagation()}><div className="lead-modal-drag-handle" aria-hidden="true"/><button className="lead-modal-close" type="button" aria-label="Fechar" onClick={()=>setFinishPromptId(null)}>×</button><span className="kicker">ENCERRAR ATENDIMENTO</span><h2>O que aconteceu com {tenant.name}?</h2><div className="finish-reason-list">{options.map(([value,label])=><button type="button" key={value} onClick={()=>{setFinishPromptId(null);toggleFinished(tenant,value);}}>{label}<span>›</span></button>)}</div><button type="button" className="btn ghost" onClick={()=>setFinishPromptId(null)}>Cancelar</button></section></div>;})()}
 
     {formKind&&<div className={`lead-modal-backdrop${formClosing?" closing":""}`} onClick={closeForm}>
       <section ref={formPanelRef} className={`lead-modal lead-form-modal${formClosing?" closing":""}`} role="dialog" aria-modal="true" onClick={e=>e.stopPropagation()}>

@@ -76,6 +76,8 @@ export function AiTraining({ initial, accountLabel }: { initial: IaTreino; accou
   const [testReply, setTestReply] = useState("");
   const [testing, setTesting] = useState(false);
   const [online, setOnline] = useState(true);
+  /* Dobras do Treino: primeira aberta, resto fechado; abrir uma fecha a outra. */
+  const [openFold, setOpenFold] = useState<string>("tom");
   useEffect(() => {
     const update = () => setOnline(navigator.onLine);
     update();
@@ -98,7 +100,7 @@ export function AiTraining({ initial, accountLabel }: { initial: IaTreino; accou
     catch { setBusy(false); setError("Treino precisa de internet para salvar. Sem conexão com o servidor, nada foi salvo."); return; }
     setBusy(false);
     if (result.error) { setError(result.error); return; }
-    setNotice("Treino salvo. A partir de agora, a IA usa estas orientações nos atendimentos dos seus leads.");
+    setNotice("Treino salvo.");
   }
 
   async function test() {
@@ -123,45 +125,52 @@ export function AiTraining({ initial, accountLabel }: { initial: IaTreino; accou
     }
   }
 
+  const fold = (id: string, title: string, children: React.ReactNode) => (
+    <section className={`ia-fold${openFold === id ? " open" : ""}`}>
+      <button type="button" className="ia-fold-head" aria-expanded={openFold === id}
+        onClick={() => setOpenFold(openFold === id ? "" : id)}>
+        <span>{title}</span>
+        <span className="ia-fold-chev" aria-hidden="true">›</span>
+      </button>
+      {openFold === id && <div className="ia-fold-body">{children}</div>}
+    </section>
+  );
+
   return (
     <div className="ia-training">
-      <p className="ia-intro">Treinamento comercial da sua IA. O modelo recomendado substitui o conteúdo anterior no formulário. Revise e salve para aplicar à sua conta; até salvar, o treinamento antigo continua ativo.</p>
-      {!online && <div className="notice error" role="status">Você está offline. O Treino e o teste da IA precisam de internet — dá para ler e editar o texto, mas salvar só com conexão.</div>}
+      {!online && <div className="notice error" role="status">Offline: salvar e testar precisam de internet.</div>}
       {error && <div className="notice error" role="alert" key={error}>{error}</div>}
       {notice && <div className="notice notice-ok" role="status" key={notice}><span className="notice-check" aria-hidden="true">✓</span>{notice}</div>}
 
-      <div className="lead-form-grid ia-form">
-        <label className="wide">1. Profissionalismo e tom de comunicação
+      {fold("tom", "1 · Tom de comunicação",
+        <label className="ia-field">
           <input value={form.tom} onChange={set("tom")} placeholder="Tom profissional, cordial e natural" maxLength={300} />
-        </label>
-        <label className="wide">2. Manual de atendimento: como agir, negociar e o que não fazer
+        </label>)}
+      {fold("manual", "2 · Manual de atendimento",
+        <label className="ia-field">
           <textarea rows={16} value={form.instrucoes} onChange={set("instrucoes")} maxLength={4000}
             placeholder="Manual de atendimento comercial, limites, disponibilidade e negociação." />
-        </label>
-        <label className="wide">3. Exemplos práticos de respostas
+        </label>)}
+      {fold("exemplos", "3 · Exemplos de respostas",
+        <label className="ia-field">
           <textarea rows={12} value={form.exemplos} onChange={set("exemplos")} maxLength={4000}
             placeholder="Exemplos de atendimento profissional, disponibilidade e negociação." />
-        </label>
-        <label className="wide">4. Quando encaminhar para o corretor
+        </label>)}
+      {fold("humano", "4 · Encaminhar para o corretor",
+        <label className="ia-field">
           <textarea rows={5} value={form.passar_humano} onChange={set("passar_humano")} maxLength={1000}
             placeholder="Situações que exigem confirmação ou decisão humana." />
-        </label>
-      </div>
+        </label>)}
+      {fold("limites", "Limites fixos",
+        <p className="ia-fixed-rules">Não garante disponibilidade, não confirma reserva, não inventa preço nem característica. Confirmação final é humana.</p>)}
 
-      <p className="ia-fixed-rules">
-        Limites que o treinamento não pode remover: a IA não garante disponibilidade, não confirma reservas,
-        não inventa preços ou características e não assume compromissos comerciais. A confirmação final é humana.
-      </p>
-
-      <div className="lead-form-actions">
+      <div className="lead-form-actions ia-save">
         <button className="btn wa-main" type="button" disabled={busy || testing} aria-busy={busy || undefined} onClick={save}>
           {busy ? <><span className="btn-spinner" aria-hidden="true" />Salvando…</> : "Salvar meu treino"}
         </button>
       </div>
 
-      <section className="ia-test">
-        <h2>Testar minha IA</h2>
-        <p>Teste uma mensagem fictícia com o treinamento atual. Este teste avalia estilo e conduta; não consulta o catálogo, preços, calendário ou disponibilidade real.</p>
+      {fold("testar", "Testar minha IA", <>
         <label className="ia-test-label">Mensagem do cliente (fictícia)
           <textarea rows={3} value={testMessage} onChange={(e) => setTestMessage(e.target.value)} maxLength={1000}
             placeholder="Ex.: Oi, essa casa está disponível para o Réveillon? Somos 8 pessoas." />
@@ -183,7 +192,7 @@ export function AiTraining({ initial, accountLabel }: { initial: IaTreino; accou
             <ul><li className="msg-agent"><span>Você</span><p>{testReply}</p></li></ul>
           </div>
         )}
-      </section>
+      </>)}
     </div>
   );
 }

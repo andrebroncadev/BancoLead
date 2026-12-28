@@ -267,7 +267,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     return <main className="layout">
       <section className="main"><div className="content">
         <div className="topbar"><Link className="logo" href="/"><span className="logo-mark" aria-hidden="true">≈</span><span><b>BancoLead</b><small>LOCAÇÃO DE TEMPORADA</small></span></Link></div>
-        <div className="heading"><div><small className="kicker">PREFERÊNCIAS</small><h1>Perfil e configurações</h1><p className="workspace-description">Personalize sua experiência no BancoLead.</p></div></div>
+        <div className="heading"><div><h1>Perfil e configurações</h1></div></div>
         <AppearanceSettings email={user.email || ""} photo={userPhoto} fallbackPhoto={metadataPhoto} accountId={user.id} isAdmin={isAdmin} />
       </div></section>
       <BottomNav view={view} userEmail={user.email || ""} userPhoto={userPhoto} fallbackPhoto={metadataPhoto} accountId={user.id} />
@@ -499,7 +499,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             <Link className="logo" href="/"><span className="logo-mark" aria-hidden="true">≈</span><span><b>BancoLead</b><small>LOCAÇÃO DE TEMPORADA</small></span></Link>
             
           </div>
-          <div className="heading"><div><small className="kicker">{view === "minha-ia" ? "TREINO" : view === "dashboard" ? "ATIVIDADE COMERCIAL" : "CONSULTA"}</small><h1>{view === "finalizados" ? "Pedidos finalizados" : view === "bot" ? "Bot" : view === "minha-ia" ? "Treino" : view === "dashboard" ? "Dashboard" : view === "pendencias" ? "Pendências" : "Leads"}</h1><p className="workspace-description">{view === "bot" ? "Mensagem para todos, data comemorativa, ativar o bot e o túnel WAHA." : view === "dashboard" ? "Acompanhe a atividade comercial." : view === "pendencias" ? "Suas pendências, quem falta qualificar e as promessas para cumprir." : view === "minha-ia" ? "Configure o treinamento do atendimento." : view === "finalizados" ? "Consulte os pedidos concluídos." : "Acompanhe pedidos e recomendações de imóveis."}</p></div></div>
+          <div className="heading"><div><h1>{view === "finalizados" ? "Pedidos finalizados" : view === "bot" ? "Bot" : view === "minha-ia" ? "Treino" : view === "dashboard" ? "Dashboard" : view === "pendencias" ? "Pendências" : "Leads"}</h1></div></div>
           <div className="view-enter" key={view}>
           {view === "minha-ia" ? (
             <section id="minha-ia"><AiTraining initial={parseIaTreino(user.user_metadata?.ia_treino)} accountLabel={user.email || "sua conta"} /></section>

@@ -54,6 +54,5 @@ export function DashboardComercial({records}:{records:RecordItem[]}) {
       <h2>Por que não fecharam</h2>
       {stats.reasons.length?stats.reasons.map(([key,value])=><Bar key={key} label={LABELS[key]||key} value={value} max={maxReason} tone="dash-fill-red"/>):<p className="dash-sub">Nenhum pedido encerrado sem fechar neste período.</p>}
     </section>
-    <p className="dash-footnote">Os leads recebidos são contados pela data de cadastro. Fechamentos e perdas, pela data em que o pedido foi finalizado. Os registros continuam no histórico; o filtro só muda o recorte.</p>
   </div>;
 }

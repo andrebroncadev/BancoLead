@@ -126,6 +126,27 @@ function WifiOffIcon() {
   );
 }
 
+/* Wi-Fi disponível + atualizar, desenhados (sem emoji): é só isso que
+ * a pílula de "pronto para usar offline" mostra (Andre, 2026-12-27). */
+function WifiReadyIcon() {
+  return (
+    <svg className="offline-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M2 8.82a15 15 0 0 1 20 0" />
+      <path d="M5 12.86a10 10 0 0 1 14 0" />
+      <path d="M8.5 16.5a5 5 0 0 1 7 0" />
+      <path d="M12 20h.01" />
+    </svg>
+  );
+}
+function RefreshIcon() {
+  return (
+    <svg className="offline-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+      <path d="M21 3v6h-6" />
+    </svg>
+  );
+}
+
 type SyncOutcome = "done" | "conflict" | "keep";
 
 async function syncOp(op: OfflineOp): Promise<SyncOutcome> {
@@ -532,13 +553,14 @@ export function OfflineShell({
         </div>
       )}
       {online && download.phase === "ready" && (
-        <div className="offline-pill ok" role="status">
-          <span>✓ Pronto para usar offline · {download.leads} lead{download.leads === 1 ? "" : "s"} salvos neste aparelho</span>
+        <div className="offline-pill ok offline-pill-icons" role="status" aria-label="Pronto para usar offline" title="Pronto para usar offline">
+          <WifiReadyIcon />
+          <RefreshIcon />
         </div>
       )}
       {online && download.phase === "incomplete" && (
         <div className="offline-pill pending" role="status">
-          <span>Download offline incompleto — o que já estava salvo continua aqui.</span>
+          <span>Download offline incompleto.</span>
           <button type="button" onClick={retryDownload}>Tentar de novo</button>
         </div>
       )}

@@ -92,6 +92,19 @@
 .ia-test-reply{margin-top:14px}
 .ia-test-reply li p{white-space:pre-wrap}
 @media(max-width:700px){.ia-training{padding:15px}}
+/* Treino em dobras (Andre, 2026-12-27): seções recolhíveis, rótulo curto. */
+.ia-fold{border:1px solid var(--theme-line,var(--line));border-radius:12px;margin:0 0 10px;overflow:hidden}
+.ia-fold-head{width:100%;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:52px;padding:14px 16px;background:transparent;border:0;cursor:pointer;font:800 14px Manrope;color:var(--theme-navy,var(--navy));text-align:left}
+html[data-theme="dark"] .ia-fold-head{color:var(--theme-text)}
+.ia-fold-chev{font-size:20px;line-height:1;color:var(--theme-gold,var(--gold));transition:transform .2s var(--ux-out,ease)}
+.ia-fold.open .ia-fold-chev{transform:rotate(90deg)}
+.ia-fold-body{padding:0 16px 16px}
+.ia-field{display:block}
+.ia-field input,.ia-field textarea{width:100%;box-sizing:border-box;border:1px solid var(--theme-line,var(--line));border-radius:9px;padding:10px;font-size:14px;line-height:1.55;background:var(--theme-surface,#fff);color:var(--theme-text,#24382e)}
+.ia-save{margin:14px 0}
+.ia-fold .ia-fixed-rules{margin:0}
+.ia-fold .ia-test-reply{margin-top:14px}
+@media (prefers-reduced-motion:reduce){.ia-fold-chev{transition:none}}
 
 .aviso-badge{display:inline-flex;align-items:center;gap:4px;margin:5px 0 0 6px;padding:3px 8px;border-radius:999px;font-size:10px;font-weight:800;background:#fff3d6;color:#7a5410;border:1px solid #ecd9a8;max-width:100%}
 .aviso-qualificado{background:#fff8e6;border-color:#ecd9a8;color:#6b4d0e}
@@ -935,6 +948,7 @@ html[data-theme="dark"] .swipe-wrap.is-alpha-preselected{box-shadow:0 0 0 3px #e
 .offline-progress{flex:none;width:64px;height:5px;border-radius:999px;background:rgba(247,245,239,.22);overflow:hidden}
 .offline-progress>span{display:block;height:100%;border-radius:999px;background:var(--theme-gold);transition:width .25s var(--ux-out)}
 .offline-pill .offline-ico{flex:none;display:block}
+.offline-pill-icons{padding:10px 14px;gap:8px}
 .offline-toast{position:fixed;left:14px;right:14px;top:calc(56px + env(safe-area-inset-top,0px));z-index:87;padding:12px 16px;border-radius:14px;background:var(--theme-navy);color:#f7f5ef;font-size:13px;font-weight:700;line-height:1.5;box-shadow:0 14px 36px rgba(20,30,45,.32);animation:ux-notice-in .24s var(--ux-out)}
 html[data-theme="dark"] .offline-toast{background:var(--theme-navy-2)}
 @media(min-width:701px){.offline-toast{left:auto;right:22px;width:min(420px,calc(100vw - 44px))}}

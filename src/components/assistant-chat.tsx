@@ -50,6 +50,5 @@ export function AssistantChat() {
       <textarea value={input} onChange={e=>setInput(e.target.value)} rows={2} placeholder="Ex.: Cadastre Maria Silva, telefone..., empresária, procura casa em Juquehy…"/>
       <button className="primary-button" disabled={busy||!input.trim()} aria-busy={busy||undefined}>{busy?<><span className="btn-spinner" aria-hidden="true"/>Enviando…</>:<>Enviar <span>↑</span></>}</button>
     </form>
-    <p className="assistant-disclaimer">O Gemini pode cadastrar ou alterar apenas os dados do BancoLead. Não apaga registros e não altera o CRM original.</p>
   </div>;
 }
