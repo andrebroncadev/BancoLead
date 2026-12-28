@@ -5,8 +5,9 @@
 export const ADMIN_EMAIL = "andrebronca60@gmail.com";
 export const TEAM_EMAILS = ["andrebronca@gmail.com", "andrebronca60@gmail.com", "ericabronca@gmail.com"];
 
-/** Id conhecido do André corretor (para o selo do dono mesmo sem a ponte). */
-export const ANDRE_CORRETOR_ID = "fe0bbf84-542d-4b4b-85ba-e1bcb0fc52a4";
+/** Id da conta admin do André (andrebronca60), balde onde estão os
+ * leads dele; é o dono dos leads "Olá André Bronca" do e-mail do TL. */
+export const ANDRE_ADMIN_ID = "fe0bbf84-542d-4b4b-85ba-e1bcb0fc52a4";
 
 export const normalizeEmail = (email: string | null | undefined) => String(email || "").trim().toLowerCase();
 export const isAdminEmail = (email: string | null | undefined) => normalizeEmail(email) === ADMIN_EMAIL;

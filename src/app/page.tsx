@@ -42,7 +42,7 @@ import { termosAceitos } from "@/lib/termos";
 import { ElasticRoot } from "@/components/elastic";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { countQualifiedFields, missingQualification, priceLabel, sortForConsultation } from "@/lib/consulta";
-import { ANDRE_CORRETOR_ID, isAdminEmail, isTeamEmail, ownerLabelFromEmail, parseIaTreino } from "@/lib/equipe";
+import { ANDRE_ADMIN_ID, isAdminEmail, isTeamEmail, ownerLabelFromEmail, parseIaTreino } from "@/lib/equipe";
 import { ensureWorkspaceId } from "@/lib/workspace";
 import { matchProfile, topMatches, type Availability, type MatchPrice, type MatchProperty, type MatchReservation } from "@/lib/match";
 
@@ -336,7 +336,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     if (!isAdmin) return null;
     if (!lead.created_by) return "sem dono";
     if (lead.created_by === user.id) return "do André";
-    if (lead.created_by === ANDRE_CORRETOR_ID) return "do André";
+    if (lead.created_by === ANDRE_ADMIN_ID) return "do André";
     const info = ownerInfo.get(lead.created_by);
     return info ? ownerLabelFromEmail(info.email, info.nome) : "de outro corretor";
   };
