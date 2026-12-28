@@ -12,7 +12,7 @@ type Lead = {
   checkin: string | null; checkout: string | null; budget: number | null;
 };
 type Owner = "andre" | "erica";
-type Override = { ownerLabel: string; atribuido: boolean; gone?: boolean };
+type Override = { ownerLabel: string; atribuido: boolean };
 
 const ownerOf = (lead: Lead, override?: Override): Owner =>
   (override?.ownerLabel || lead.ownerLabel || "").includes("Érica") ? "erica" : "andre";
@@ -23,7 +23,7 @@ const labelOf = (owner: Owner) => owner === "erica" ? "da Érica" : "do André";
  * esquerda (fica com ele) ou para a direita (vai para a Érica). A aba
  * Leads e o deslize dela não mudam. */
 export function Atribuicao({ leads }: { leads: Lead[] }) {
-  const [mode, setMode] = useState<"esperando" | "todos">("esperando");
+  const [mode, setMode] = useState<"esperando" | "todos" | "atribuidos">("esperando");
   const [overrides, setOverrides] = useState<Record<string, Override>>({});
   const [exiting, setExiting] = useState<string | null>(null);
   const [dxState, setDxState] = useState<{ id: string; dx: number } | null>(null);
@@ -35,11 +35,12 @@ export function Atribuicao({ leads }: { leads: Lead[] }) {
 
   const visible = useMemo(() => {
     const sorted = [...leads].sort((a, b) => (b.createdAt || "").localeCompare(a.createdAt || ""));
-    if (mode === "todos") return sorted.filter(l => !overrides[l.id]?.gone);
-    return sorted.filter(l => l.source === "temporadalivre_email"
-      && !(overrides[l.id] ? overrides[l.id].atribuido : l.atribuido)
-      && !overrides[l.id]?.gone);
-  }, [leads, mode, overrides]);
+    const atribuidoDe = (l: Lead) => overrides[l.id] ? overrides[l.id].atribuido : !!l.atribuido;
+    if (mode === "todos") return sorted;
+    if (mode === "atribuidos") return sorted.filter(atribuidoDe);
+    return sorted.filter(l => exiting === l.id
+      || (l.source === "temporadalivre_email" && !atribuidoDe(l)));
+  }, [leads, mode, overrides, exiting]);
 
   const showNotice = (text: string, undo?: () => void) => {
     window.clearTimeout(noticeTimer.current);
@@ -57,7 +58,6 @@ export function Atribuicao({ leads }: { leads: Lead[] }) {
     if (mode === "esperando" && targetAtribuido) {
       setExiting(lead.id);
       window.setTimeout(() => {
-        setOverrides(prev => ({ ...prev, [lead.id]: { ownerLabel: labelOf(owner), atribuido: true, gone: true } }));
         setExiting(cur => cur === lead.id ? null : cur);
       }, 280);
     }
@@ -76,7 +76,7 @@ export function Atribuicao({ leads }: { leads: Lead[] }) {
     }
     if (opts?.undoOf) { showNotice(`Atribuição de ${lead.name} desfeita.`); return; }
     showNotice(
-      owner === "erica" ? `${lead.name} agora é da Érica.` : `${lead.name} ficou com você.`,
+      owner === "erica" ? `${lead.name} foi para a Érica.` : `${lead.name} foi para você.`,
       () => { void assign(lead, prevOwner, { undoOf: { prevOwner, prevAtribuido } }); },
     );
   }
@@ -121,6 +121,7 @@ export function Atribuicao({ leads }: { leads: Lead[] }) {
       <div className="atribuicao-toggle" role="group" aria-label="Fila de atribuição">
         <button type="button" className={`sort-chip${mode === "esperando" ? " active" : ""}`} aria-pressed={mode === "esperando"} onClick={() => setMode("esperando")}>Esperando</button>
         <button type="button" className={`sort-chip${mode === "todos" ? " active" : ""}`} aria-pressed={mode === "todos"} onClick={() => setMode("todos")}>Todos os ativos</button>
+        <button type="button" className={`sort-chip${mode === "atribuidos" ? " active" : ""}`} aria-pressed={mode === "atribuidos"} onClick={() => setMode("atribuidos")}>Já atribuídos</button>
       </div>
       {error && <div className="notice error" role="alert">{error}</div>}
       {notice && (
@@ -130,7 +131,7 @@ export function Atribuicao({ leads }: { leads: Lead[] }) {
         </div>
       )}
       {visible.length === 0 ? (
-        <div className="empty compact"><strong>{mode === "esperando" ? "Nenhum lead esperando atribuição." : "Nenhum lead ativo."}</strong></div>
+        <div className="empty compact"><strong>{mode === "esperando" ? "Nenhum lead esperando atribuição." : mode === "atribuidos" ? "Nenhum lead já atribuído." : "Nenhum lead ativo."}</strong></div>
       ) : (
         <div className="atribuicao-list">
           {visible.map(lead => {

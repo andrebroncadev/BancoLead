@@ -1,7 +1,6 @@
 "use client";
 
 import { NavIcon } from "@/components/nav-icon";
-import { isAdminEmail } from "@/lib/equipe";
 import { useSwipeDismiss } from "@/lib/swipe-dismiss";
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -160,10 +159,8 @@ export function BottomNav({ view, userEmail, userPhoto, fallbackPhoto, accountId
     ],{duration:300,easing:"cubic-bezier(.22,1,.36,1)"});
   }, [view]);
 
-  const navIds = isAdminEmail(userEmail)
-    ? ["leads", "atribuir", "bot", "pendencias", "dashboard", "minha-ia"]
-    : ["leads", "bot", "pendencias", "dashboard", "minha-ia"];
-  const viewIndex = view === "configuracoes" ? navIds.length : Math.max(0, navIds.indexOf(view));
+  const navIds = ["leads", "bot", "pendencias", "dashboard", "minha-ia"];
+  const viewIndex = view === "configuracoes" || view === "atribuir" ? navIds.length : Math.max(0, navIds.indexOf(view));
   useSwipeDismiss(profilePanelRef, closeProfile, menuOpen);
   useSwipeDismiss(infoPanelRef, () => setInfoOpen(false), infoOpen);
   const pillIndex = menuOpen ? navIds.length : pendingIndex ?? viewIndex;
@@ -327,7 +324,6 @@ export function BottomNav({ view, userEmail, userPhoto, fallbackPhoto, accountId
   const initial = (userEmail || "U").trim().slice(0, 1).toUpperCase();
   const allItems = [
     { id: "leads", label: "Leads", href: "/" },
-    { id: "atribuir", label: "Atribuir", href: "/?view=atribuir" },
     { id: "bot", label: "Bot", href: "/?view=bot" },
     { id: "pendencias", label: "Pendências", href: "/?view=pendencias" },
     { id: "dashboard", label: "Dashboard", href: "/?view=dashboard" },

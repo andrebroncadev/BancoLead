@@ -69,7 +69,8 @@ export function AppearanceSettings({ email, photo, fallbackPhoto, accountId, isA
       <BancoImobSsoLink className="settings-action">Abrir BancoImob <span aria-hidden="true">↗</span></BancoImobSsoLink>
     </section>
     {isAdmin && <section className="settings-section" aria-labelledby="settings-management-title">
-      <div className="settings-heading"><div><small>GESTÃO</small><h2 id="settings-management-title">Ferramentas de gestão</h2></div></div>
+      <div className="settings-heading"><div><small>ADM</small><h2 id="settings-management-title">Ferramentas de gestão</h2></div></div>
+      <Link className="settings-action" href="/?view=atribuir">Atribuição de leads <span aria-hidden="true">›</span></Link>
       <Link className="settings-action" href="/?view=dashboard">Dashboard <span aria-hidden="true">›</span></Link>
       <Link className="settings-action" href="/?view=minha-ia">Treino do atendimento <span aria-hidden="true">›</span></Link>
     </section>}
