@@ -1821,3 +1821,92 @@ html[data-theme="dark"] .budget-badge.avail-disponivel{background:#10331f;color:
 html[data-theme="dark"] .budget-badge.avail-indisponivel{background:#3a1717;color:#f0a3a3}
 html[data-theme="dark"] .budget-badge.avail-a_confirmar{background:#33291a;color:#d9c08a}
 .match-price{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+
+/* ===== Capricho "cara de caro" (branch capricho-cara-de-caro, 2026-12-27)
+ * Polimento visual apenas: paleta enxugada (dourado raro), hierarquia
+ * tipográfica, respiro 4/8/12/16/24, borda discreta + sombra difusa,
+ * raio uniforme, capas como vitrine, transições 200–300ms.
+ * Zero mudança de função/texto. Pílula de sync intocada (= BI). */
+:root{
+  --lux-radius:16px;--lux-radius-sm:12px;
+  --lux-shadow:0 1px 2px rgba(23,52,91,.04),0 8px 24px rgba(23,52,91,.06);
+  --lux-shadow-lg:0 2px 4px rgba(23,52,91,.05),0 16px 40px rgba(23,52,91,.10);
+  --lux-line:color-mix(in srgb,var(--theme-line) 72%,transparent);
+}
+html[data-theme="dark"]{
+  --lux-shadow:0 1px 2px rgba(0,0,0,.25),0 8px 24px rgba(0,0,0,.28);
+  --lux-shadow-lg:0 2px 4px rgba(0,0,0,.3),0 16px 40px rgba(0,0,0,.4);
+}
+body{-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+/* Números alinhados onde contam: contagens, preços, datas, dashboard. */
+.result-count,.match-group-title span,.match-price,.dash-cards,.dash-stat-row,
+.tenant-summary small,.criteria-summary strong{font-variant-numeric:tabular-nums}
+
+/* Hierarquia: título forte com respiro, secundário apagado de verdade. */
+.heading h1{letter-spacing:-.02em;line-height:1.08}
+.kicker{letter-spacing:.14em;font-weight:800}
+.section-title h2,.match-group-title{letter-spacing:-.01em}
+.tenant-summary strong{font-weight:800;letter-spacing:-.01em}
+.tenant-summary small,.section-title small,.app-footer{color:color-mix(in srgb,var(--theme-muted) 88%,transparent)}
+
+/* Superfícies: borda discreta, sombra difusa, raio uniforme. */
+.tenant-list-panel,.tenant-detail-panel,.ia-training,.dash-panel,.login-card{
+  border:1px solid var(--lux-line);border-radius:var(--lux-radius);box-shadow:var(--lux-shadow)}
+.tenant-item{border-radius:var(--lux-radius);transition:background .24s var(--ux-out),box-shadow .24s var(--ux-out)}
+.tenant-item.active{box-shadow:var(--lux-shadow)}
+.tenant-avatar{box-shadow:inset 0 0 0 1px var(--lux-line)}
+.ia-fold{border-color:var(--lux-line);border-radius:var(--lux-radius);box-shadow:var(--lux-shadow)}
+.ia-fold-chev{color:var(--theme-muted)}
+.ia-fold.open .ia-fold-chev{color:var(--theme-gold)}
+.empty{border:1px dashed var(--lux-line);border-radius:var(--lux-radius)}
+.notice{border-color:var(--lux-line);border-radius:var(--lux-radius-sm)}
+
+/* Busca e campos: fundo neutro, foco dourado fino (dourado só aqui). */
+.toolbar input,.field input,.field select,.field textarea,
+.lead-form-grid input,.lead-form-grid textarea,.login-input,.ia-field input,.ia-field textarea{
+  border-radius:var(--lux-radius-sm);border-color:var(--lux-line);
+  transition:border-color .24s var(--ux-out),box-shadow .24s var(--ux-out)}
+.toolbar input{background:color-mix(in srgb,var(--theme-surface-2) 55%,var(--theme-surface))}
+
+/* Botões e chips: secundário neutro, primário navy com sombra macia. */
+.btn,.primary-button{border-radius:var(--lux-radius-sm);transition:background .24s var(--ux-out),box-shadow .24s var(--ux-out),transform .2s var(--ux-out)}
+.btn.primary,.primary-button{box-shadow:0 6px 16px rgba(23,52,91,.18)}
+html[data-theme="dark"] .btn.primary,html[data-theme="dark"] .primary-button{box-shadow:0 6px 16px rgba(0,0,0,.35)}
+.btn.ghost,.wa-btn{border-color:var(--lux-line)}
+.sort-chip,.folder-filter-chips>*{transition:background .24s var(--ux-out),color .24s var(--ux-out),border-color .24s var(--ux-out)}
+
+/* Selos discretos: neutro primeiro, cor só no significado. */
+.owner-badge,.bot-badge.inactive,.match-facts span{border-color:var(--lux-line)}
+.aviso-badge{border-color:var(--lux-line)}
+.match-group-title span{background:color-mix(in srgb,var(--theme-surface-2) 70%,transparent);color:var(--theme-muted)}
+
+/* Recomendados como vitrine: capa limpa, selo de vidro discreto. */
+.match-card{border:1px solid var(--lux-line);border-radius:var(--lux-radius);box-shadow:var(--lux-shadow);
+  transition:box-shadow .28s var(--ux-out),transform .28s var(--ux-out)}
+.match-cover{border-radius:var(--lux-radius-sm)}
+.match-cover img{display:block}
+.match-cover b{background:rgba(16,24,38,.62);color:#f7f5ef;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
+  font-variant-numeric:tabular-nums;box-shadow:0 4px 12px rgba(0,0,0,.18)}
+.match-card-title h3{letter-spacing:-.01em}
+.match-facts span{border-radius:8px}
+
+/* Navegação inferior: vidro fosco, ativo navy com ponto dourado raro. */
+.bottom-nav{background:color-mix(in srgb,var(--theme-surface) 86%,transparent);
+  backdrop-filter:blur(14px) saturate(1.4);-webkit-backdrop-filter:blur(14px) saturate(1.4);
+  border-top:1px solid var(--lux-line)}
+.bottom-nav .nav{position:relative;transition:color .24s var(--ux-out)}
+.bottom-nav .nav.active::after{content:"";position:absolute;bottom:calc(4px + env(safe-area-inset-bottom,0px));
+  left:50%;transform:translateX(-50%);width:4px;height:4px;border-radius:50%;background:var(--theme-gold)}
+.profile-menu{border-color:var(--lux-line);border-radius:var(--lux-radius);box-shadow:var(--lux-shadow-lg)}
+
+/* Flutuantes com a mesma sombra macia. */
+.folders-fab{border-color:var(--lux-line);box-shadow:var(--lux-shadow-lg);transition:transform .2s var(--ux-out),background .24s var(--ux-out)}
+.undo-toast,.offline-toast{border-radius:var(--lux-radius);box-shadow:var(--lux-shadow-lg)}
+
+/* Dashboard: números grandes tabulares, painéis com respiro. */
+.dash-panel{padding:16px}
+.dash-cards{letter-spacing:-.01em}
+
+@media (prefers-reduced-motion:reduce){
+  .tenant-item,.match-card,.btn,.primary-button,.bottom-nav .nav,.folders-fab{transition:none}
+}
