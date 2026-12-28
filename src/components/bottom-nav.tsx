@@ -1,6 +1,7 @@
 "use client";
 
 import { NavIcon } from "@/components/nav-icon";
+import { isAdminEmail } from "@/lib/equipe";
 import { useSwipeDismiss } from "@/lib/swipe-dismiss";
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -66,7 +67,7 @@ function hapticBall() { try { navigator.vibrate?.(8); } catch { /* sem haptic */
 /* useLayoutEffect no cliente (mede antes de pintar), useEffect no SSR. */
 const useIsoLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
-export function BottomNav({ view, userEmail, userPhoto, fallbackPhoto, accountId = "" }: { view: "leads" | "finalizados" | "bot" | "dashboard" | "minha-ia" | "pendencias" | "configuracoes"; userEmail: string; userPhoto?: string | null; fallbackPhoto?: string | null; accountId?: string }) {
+export function BottomNav({ view, userEmail, userPhoto, fallbackPhoto, accountId = "" }: { view: "leads" | "finalizados" | "bot" | "dashboard" | "minha-ia" | "pendencias" | "configuracoes" | "atribuir"; userEmail: string; userPhoto?: string | null; fallbackPhoto?: string | null; accountId?: string }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const profilePanelRef = useRef<HTMLDivElement>(null);
   const infoPanelRef = useRef<HTMLElement>(null);
@@ -159,10 +160,13 @@ export function BottomNav({ view, userEmail, userPhoto, fallbackPhoto, accountId
     ],{duration:300,easing:"cubic-bezier(.22,1,.36,1)"});
   }, [view]);
 
-  const viewIndex = view === "configuracoes" ? 5 : view === "bot" ? 1 : view === "pendencias" ? 2 : view === "dashboard" ? 3 : view === "minha-ia" ? 4 : 0;
+  const navIds = isAdminEmail(userEmail)
+    ? ["leads", "atribuir", "bot", "pendencias", "dashboard", "minha-ia"]
+    : ["leads", "bot", "pendencias", "dashboard", "minha-ia"];
+  const viewIndex = view === "configuracoes" ? navIds.length : Math.max(0, navIds.indexOf(view));
   useSwipeDismiss(profilePanelRef, closeProfile, menuOpen);
   useSwipeDismiss(infoPanelRef, () => setInfoOpen(false), infoOpen);
-  const pillIndex = menuOpen ? 5 : pendingIndex ?? viewIndex;
+  const pillIndex = menuOpen ? navIds.length : pendingIndex ?? viewIndex;
   const measurePill = (index: number) => {
     const nav = navRef.current, item = itemRefs.current[index];
     if (!nav || !item) return null;
@@ -321,13 +325,15 @@ export function BottomNav({ view, userEmail, userPhoto, fallbackPhoto, accountId
   }, [theme, menuOpen, menuClosing]);
 
   const initial = (userEmail || "U").trim().slice(0, 1).toUpperCase();
-  const items = [
-    { id: "leads", label: "Leads", icon: "◉", href: "/" },
-    { id: "bot", label: "Bot", icon: "🤖", href: "/?view=bot" },
-    { id: "pendencias", label: "Pendências", icon: "📌", href: "/?view=pendencias" },
-    { id: "dashboard", label: "Dashboard", icon: "▥", href: "/?view=dashboard" },
-    { id: "minha-ia", label: "Treino", icon: "✦", href: "/?view=minha-ia" },
+  const allItems = [
+    { id: "leads", label: "Leads", href: "/" },
+    { id: "atribuir", label: "Atribuir", href: "/?view=atribuir" },
+    { id: "bot", label: "Bot", href: "/?view=bot" },
+    { id: "pendencias", label: "Pendências", href: "/?view=pendencias" },
+    { id: "dashboard", label: "Dashboard", href: "/?view=dashboard" },
+    { id: "minha-ia", label: "Treino", href: "/?view=minha-ia" },
   ] as const;
+  const items = allItems.filter(item => navIds.includes(item.id));
 
   return (
     <>
@@ -398,7 +404,7 @@ export function BottomNav({ view, userEmail, userPhoto, fallbackPhoto, accountId
             event.preventDefault(); window.location.assign("/?view=configuracoes");
           }
         }} className={view === "configuracoes" ? "nav nav-profile active" : "nav nav-profile"}
-          ref={(el) => { itemRefs.current[5] = el; }}
+          ref={(el) => { itemRefs.current[navIds.length] = el; }}
           aria-label="Perfil e configurações" aria-current={view === "configuracoes" ? "page" : undefined}>
           <ProfileAvatar photo={userPhoto} fallbackPhoto={fallbackPhoto} accountId={accountId} email={userEmail} className="user-mini" />
           <span className="nav-label">Perfil</span>

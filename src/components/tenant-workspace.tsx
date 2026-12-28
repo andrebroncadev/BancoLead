@@ -37,7 +37,7 @@ type Tenant = {
   updatedAt: string | null;
   lastMessageSentAt?: string | null; lastMessageStatus?: string | null; finishReason?: string | null;
   lastActivityAt: string | null; qualifiedFields: number; finished: boolean; missingInfo?: string[];
-  ownerLabel?: string | null;
+  ownerLabel?: string | null; atribuido?: boolean;
 };
 type Recommendation = {
   id: string; profile_id: string; property_id: string; compatibility_score: number;

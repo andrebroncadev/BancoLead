@@ -33,6 +33,7 @@ const AiTraining = dynamic(
 import { LeadForm } from "@/components/lead-form";
 import { DashboardComercial } from "@/components/dashboard-comercial";
 import { TenantWorkspace } from "@/components/tenant-workspace";
+import { Atribuicao } from "@/components/atribuicao";
 import { Pendencias } from "@/components/pendencias";
 import { BottomNav } from "@/components/bottom-nav";
 import { AppearanceSettings } from "@/components/appearance-settings";
@@ -247,11 +248,12 @@ async function fetchAllRows<T>(
 
 export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ view?: string; sso?: string; lead?: string }> }) {
   const requestedView = (await searchParams).view;
-  const view = requestedView === "configuracoes" ? "configuracoes" : requestedView === "finalizados" ? "finalizados" : requestedView === "bot" ? "bot" : requestedView === "minha-ia" ? "minha-ia" : requestedView === "dashboard" ? "dashboard" : requestedView === "pendencias" ? "pendencias" : "leads";
+  const rawView = requestedView === "configuracoes" ? "configuracoes" : requestedView === "finalizados" ? "finalizados" : requestedView === "bot" ? "bot" : requestedView === "minha-ia" ? "minha-ia" : requestedView === "dashboard" ? "dashboard" : requestedView === "pendencias" ? "pendencias" : requestedView === "atribuir" ? "atribuir" : "leads";
   const supabase = await createSupabaseServerClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) { const sso = (await searchParams).sso; redirect(sso ? "/login?sso=" + encodeURIComponent(sso) : "/login"); }
   const isAdmin = isAdminEmail(user.email);
+  const view = rawView === "atribuir" && !isAdmin ? "leads" : rawView;
   const termsAccepted = termosAceitos(user.user_metadata?.termos_aceite);
   // Mesma foto de perfil do BancoImob: mare_broker_profiles.photo_url.
   const metadataPhoto = [user.user_metadata?.avatar_url, user.user_metadata?.photo_url, user.user_metadata?.picture]
@@ -357,6 +359,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     return {
       id: lead.id, name: lead.name, phone: lead.phone || whatsapp?.phone || null, email: lead.email, title: lead.title, notes: lead.notes,
       source: lead.source, createdAt: lead.created_at, ownerLabel: ownerLabelFor(lead),
+      atribuido: !!(profile?.regras && typeof profile.regras === "object" && (profile.regras as Record<string, unknown>).atribuido === true),
       people: (() => {
         const rules = profile?.regras;
         if (!rules || typeof rules !== "object") return undefined;
@@ -528,7 +531,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             <Link className="logo" href="/"><span className="logo-mark" aria-hidden="true">≈</span><span><b>BancoLead</b><small>LOCAÇÃO DE TEMPORADA</small></span></Link>
             
           </div>
-          <div className="heading"><div><h1>{view === "finalizados" ? "Pedidos finalizados" : view === "bot" ? "Bot" : view === "dashboard" ? "Dashboard" : view === "pendencias" ? "Pendências" : "Leads"}</h1></div></div>
+          <div className="heading"><div><h1>{view === "finalizados" ? "Pedidos finalizados" : view === "bot" ? "Bot" : view === "dashboard" ? "Dashboard" : view === "pendencias" ? "Pendências" : view === "atribuir" ? "Atribuição" : "Leads"}</h1></div></div>
           <div className="view-enter" key={view}>
           {view === "pendencias" ? (
             <section id="pendencias"><Pendencias
@@ -538,6 +541,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
               items={tenants.flatMap(t => (t.promessas || []).map(pr => ({ leadId: t.id, leadName: t.name, profileId: t.profileId, texto: pr.texto, em: pr.em })))}
               qualify={tenants.filter(t => !t.finished && t.missingInfo.length && !(t.qualifyDismissed && t.missingInfo.every(m => t.qualifyDismissed!.includes(m))))
                 .map(t => ({ leadId: t.id, leadName: t.name, profileId: t.profileId, missing: t.missingInfo }))} /></section>
+          ) : view === "atribuir" ? (
+            <section id="atribuir"><Atribuicao leads={tenants.filter(t => !t.finished)} /></section>
           ) : view === "dashboard" ? (
             <section id="dashboard"><DashboardComercial records={tenants.map(t => ({ id: t.id, createdAt: t.createdAt, finalizedAt: t.finalizedAt, finished: t.finished, reason: t.finishReason }))} /></section>
           ) : (
@@ -547,7 +552,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             </>
           )}
           </div>
-          {view!=="dashboard"&&<footer className="app-footer">BancoLead <span>·</span> {visibleTenants.length} lead{visibleTenants.length === 1 ? "" : "s"} <span>·</span> {recommendedCount} recomendaç{recommendedCount === 1 ? "ão" : "ões"} automáticas <span>·</span> Catálogo do BancoImob</footer>}
+          {view!=="dashboard"&&view!=="atribuir"&&<footer className="app-footer">BancoLead <span>·</span> {visibleTenants.length} lead{visibleTenants.length === 1 ? "" : "s"} <span>·</span> {recommendedCount} recomendaç{recommendedCount === 1 ? "ão" : "ões"} automáticas <span>·</span> Catálogo do BancoImob</footer>}
         </div>
       </section>
       <LeadForm/><ElasticRoot refreshable /><BottomNav view={view} userEmail={user.email || ""} userPhoto={userPhoto} fallbackPhoto={metadataPhoto} accountId={user.id} />

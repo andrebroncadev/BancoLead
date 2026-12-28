@@ -9,6 +9,9 @@ export const TEAM_EMAILS = ["andrebronca@gmail.com", "andrebronca60@gmail.com", 
  * leads dele; é o dono dos leads "Olá André Bronca" do e-mail do TL. */
 export const ANDRE_ADMIN_ID = "fe0bbf84-542d-4b4b-85ba-e1bcb0fc52a4";
 
+/** Id da conta da Érica (ericabronca@gmail.com). */
+export const ERICA_ID = "85b3aeee-3ed2-4c72-afa8-adcd7241b996";
+
 export const normalizeEmail = (email: string | null | undefined) => String(email || "").trim().toLowerCase();
 export const isAdminEmail = (email: string | null | undefined) => normalizeEmail(email) === ADMIN_EMAIL;
 export const isTeamEmail = (email: string | null | undefined) => TEAM_EMAILS.includes(normalizeEmail(email));

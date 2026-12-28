@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import type { User } from "@supabase/supabase-js";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { isAdminEmail, parseIaTreino, type IaTreino } from "@/lib/equipe";
+import { ANDRE_ADMIN_ID, ERICA_ID, isAdminEmail, parseIaTreino, type IaTreino } from "@/lib/equipe";
 import { ensureWorkspaceId } from "@/lib/workspace";
 import { notifyLeadEvent } from "@/lib/push";
 import { after } from "next/server";
@@ -516,6 +516,57 @@ async function leadAccess(
     return { error: "Esse cliente é de outro corretor. Você só pode mexer nos seus clientes." };
   }
   return { lead: lead as { id: string; name: string | null; created_by: string | null; workspace_id: string } };
+}
+
+
+/** Atribuição de dono pelo ADM (aba Atribuição): move o lead para o
+ * balde do André (admin) ou da Érica e marca regras.atribuido, para o
+ * lead sair da fila de esperando atribuição. Desfazer chama de volta
+ * com o dono/atribuido anteriores. */
+export async function reassignLeadOwner(
+  leadId: string,
+  owner: "andre" | "erica",
+  atribuido = true,
+  avisar = true,
+): Promise<{ success?: boolean; error?: string }> {
+  const supabase = await createSupabaseServerClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return { error: "Sua sessão expirou. Entre novamente." };
+  if (!isAdminEmail(user.email)) return { error: "Só o admin pode atribuir leads." };
+  if (!leadId || (owner !== "andre" && owner !== "erica")) return { error: "Atribuição inválida." };
+  const { lead, error: accessError } = await leadAccess(supabase, user, leadId);
+  if (!lead) return { error: accessError };
+  const ownerId = owner === "erica" ? ERICA_ID : ANDRE_ADMIN_ID;
+  const previousOwnerId = lead.created_by;
+  const { data: profiles } = await supabase
+    .from("lead_search_profiles").select("id,regras").eq("lead_id", leadId);
+  const { error: leadError } = await supabase
+    .from("bancolead_leads").update({ created_by: ownerId })
+    .eq("id", leadId).eq("workspace_id", lead.workspace_id).select("id").single();
+  if (leadError) return { error: "Não foi possível atribuir o lead. Verifique as permissões." };
+  for (const profile of profiles || []) {
+    const regras = profile.regras && typeof profile.regras === "object" && !Array.isArray(profile.regras)
+      ? profile.regras as Record<string, unknown> : {};
+    const { error: profileError } = await supabase
+      .from("lead_search_profiles")
+      .update({ created_by: ownerId, regras: { ...regras, atribuido } })
+      .eq("id", profile.id);
+    if (profileError) {
+      await supabase.from("bancolead_leads").update({ created_by: previousOwnerId })
+        .eq("id", leadId).eq("workspace_id", lead.workspace_id);
+      return { error: "Não foi possível atribuir o lead. Verifique as permissões." };
+    }
+  }
+  if (avisar && owner === "erica" && previousOwnerId !== ERICA_ID) {
+    after(() => notifyLeadEvent({
+      type: "lead_novo", leadId, leadName: lead.name, ownerId: ERICA_ID, actorId: user.id,
+      title: "Lead pra você no BancoLead",
+      body: `${lead.name || "Um lead"} foi atribuído a você. Toque para abrir.`,
+      userClient: supabase,
+    }).catch(() => undefined));
+  }
+  revalidatePath("/");
+  return { success: true };
 }
 
 /** Salva o treino da IA do próprio corretor em user_metadata.ia_treino

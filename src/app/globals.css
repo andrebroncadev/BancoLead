@@ -1910,3 +1910,23 @@ html[data-theme="dark"] .btn.primary,html[data-theme="dark"] .primary-button{box
 @media (prefers-reduced-motion:reduce){
   .tenant-item,.match-card,.btn,.primary-button,.bottom-nav .nav,.folders-fab{transition:none}
 }
+
+/* Aba Atribuição (ADM): deslize esquerda = André, direita = Érica */
+.atribuicao{display:grid;gap:10px}
+.atribuicao-dirs{display:flex;justify-content:space-between;font-weight:800;font-size:13px;color:var(--theme-navy);padding:0 4px}
+html[data-theme="dark"] .atribuicao-dirs{color:var(--theme-gold)}
+.atribuicao-toggle{display:flex;gap:8px}
+.atribuicao-list{display:grid;gap:7px}
+.atribuicao-wrap{border-radius:18px}
+.atribuicao-card{position:relative;z-index:1;background:var(--theme-surface);touch-action:pan-y;will-change:transform;border-radius:18px;padding:12px}
+.atribuicao-bg-erica{left:0;right:auto;justify-content:flex-start;background:#f6e3ec;color:#8a2a52}
+.atribuicao-bg-andre{left:auto;right:0;justify-content:flex-end;background:#dfe9f6;color:#17345b}
+html[data-theme="dark"] .atribuicao-bg-erica{background:#3d1a2a;color:#f0a8c4}
+html[data-theme="dark"] .atribuicao-bg-andre{background:#16283f;color:#a8c6ec}
+.atribuicao-wrap.show-erica .atribuicao-bg-erica,.atribuicao-wrap.show-andre .atribuicao-bg-andre{opacity:1}
+.atribuicao-wrap.is-open .swipe-bg{pointer-events:auto}
+.atribuicao-wrap.is-exiting{animation:ux-item-out .26s var(--ux-exit) forwards;pointer-events:none}
+.atribuicao-notice{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.atribuicao-undo{border:0;background:transparent;font:inherit;font-weight:800;color:var(--theme-navy);cursor:pointer;padding:6px 2px;min-height:44px}
+html[data-theme="dark"] .atribuicao-undo{color:var(--theme-gold)}
+.bottom-nav .nav-label{white-space:nowrap}
