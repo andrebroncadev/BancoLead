@@ -111,38 +111,38 @@ const hashText = (text: string) => {
   return String(h >>> 0);
 };
 
-/* Wi-Fi cortado (traço no mesmo idioma dos outros ícones inline). */
+/* Ícones idênticos aos do BancoImob (sync do BL = sync do BI,
+ * Andre 2026-12-27): mesmos desenhos, 16px, sem emoji. */
 function WifiOffIcon() {
   return (
-    <svg className="offline-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M2 2l20 20" />
-      <path d="M8.5 16.5a5 5 0 0 1 7 0" />
-      <path d="M2 8.82a15 15 0 0 1 4.17-2.65" />
-      <path d="M10.66 5c4.01-.36 8.14.9 11.34 3.76" />
-      <path d="M16.85 11.25a10 10 0 0 1 2.22 1.68" />
-      <path d="M5 13a10 10 0 0 1 5.24-2.76" />
-      <path d="M12 20h.01" />
+    <svg className="offline-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+      <path d="M2.5 9a15 15 0 0 1 5.2-3.4M12 4.6c3.4 0 6.7 1.4 9.5 4.4M5.6 12.8a10.5 10.5 0 0 1 3-1.9M12 10.2c2.4 0 4.7 1 6.4 2.6M8.9 16.2a5.5 5.5 0 0 1 3.1-1.1c1.2 0 2.3.4 3.1 1.1" />
+      <circle cx="12" cy="19.4" r="1.15" fill="currentColor" stroke="none" />
+      <line x1="3" y1="3" x2="21" y2="21" />
     </svg>
   );
 }
 
-/* Wi-Fi + ✓ desenhados (sem emoji): é só isso que a pílula de
- * "pronto para usar offline" mostra (Andre, 2026-12-27: ou wifi+✓
- * ou só reload — nunca wifi+reload juntos). */
-function WifiReadyIcon() {
+function WifiOnIcon() {
   return (
-    <svg className="offline-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M2 8.82a15 15 0 0 1 20 0" />
-      <path d="M5 12.86a10 10 0 0 1 14 0" />
-      <path d="M8.5 16.5a5 5 0 0 1 7 0" />
-      <path d="M12 20h.01" />
+    <svg className="offline-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+      <path d="M2.5 9a15 15 0 0 1 19 0M5.6 12.8a10.5 10.5 0 0 1 12.8 0M8.9 16.2a5.5 5.5 0 0 1 6.2 0" />
+      <circle cx="12" cy="19.4" r="1.15" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+function RefreshIcon() {
+  return (
+    <svg className="offline-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M21 12a9 9 0 1 1-2.6-6.4" />
+      <path d="M21 3v6h-6" />
     </svg>
   );
 }
 function CheckIcon() {
   return (
-    <svg className="offline-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M20 6 9 17l-5-5" />
+    <svg className="offline-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M4 12.5 9.5 18 20 6.5" />
     </svg>
   );
 }
@@ -540,37 +540,34 @@ export function OfflineShell({
   return (
     <>
       {!online && (
-        <div className="offline-pill" role="status">
+        <div className="offline-pill is-offline" role="status">
           <WifiOffIcon />
-          <span>offline · mostrando dados salvos{pending ? ` · ${pending} pendência${pending === 1 ? "" : "s"}` : ""}</span>
+          <span>offline{pending ? ` · ${pending} pendente${pending === 1 ? "" : "s"}` : ""}</span>
         </div>
       )}
       {online && download.phase === "downloading" && (
-        <div className="offline-pill pending" role="status" aria-live="polite">
-          <span>
-            Baixando {download.leads} lead{download.leads === 1 ? "" : "s"} para uso offline…
-            {download.total ? ` ${Math.min(100, Math.round((download.done / download.total) * 100))}%` : ""}
-          </span>
-          <span className="offline-progress" aria-hidden="true">
-            <span style={{ width: `${download.total ? Math.min(100, (download.done / download.total) * 100) : 0}%` }} />
-          </span>
+        <div className="offline-pill is-syncing" role="status" aria-live="polite">
+          <WifiOnIcon />
+          <span>baixando leads p/ offline…{download.total ? ` ${Math.min(100, Math.round((download.done / download.total) * 100))}%` : ""}</span>
         </div>
       )}
       {online && download.phase === "ready" && (
-        <div className="offline-pill ok offline-pill-icons" role="status" aria-label="Pronto para usar offline" title="Pronto para usar offline">
-          <WifiReadyIcon />
+        <div className="offline-pill is-synced" role="status" aria-label="offline disponível" title="offline disponível">
+          <WifiOnIcon />
           <CheckIcon />
         </div>
       )}
       {online && download.phase === "incomplete" && (
-        <div className="offline-pill pending" role="status">
-          <span>Download offline incompleto.</span>
+        <div className="offline-pill is-offline" role="status">
+          <WifiOffIcon />
+          <span>download offline incompleto</span>
           <button type="button" onClick={retryDownload}>Tentar de novo</button>
         </div>
       )}
       {online && download.phase === "idle" && pending > 0 && (
-        <div className="offline-pill pending" role="status">
-          <span>{pending} pendência{pending === 1 ? "" : "s"} para sincronizar</span>
+        <div className="offline-pill is-syncing" role="status">
+          <RefreshIcon />
+          <span>sincronizando {pending}…</span>
           <button type="button" onClick={() => void sync()}>Sincronizar</button>
         </div>
       )}

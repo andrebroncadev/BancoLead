@@ -646,10 +646,14 @@ html,body{overscroll-behavior-y:none}
 html[data-theme="dark"] .ptr-pill{background:var(--theme-navy-2)}
 .ptr-icon{color:var(--theme-gold);flex:0 0 auto}
 .ptr-icon.ptr-spin{animation:ux-spin .7s linear infinite}
-.offline-pill{position:fixed;left:50%;transform:translateX(-50%);top:calc(10px + env(safe-area-inset-top,0px));z-index:86;display:flex;align-items:center;gap:10px;max-width:calc(100vw - 24px);padding:9px 10px 9px 14px;border-radius:999px;background:var(--theme-navy);color:#f7f5ef;font-size:12px;font-weight:700;box-shadow:0 10px 28px rgba(20,30,45,.28);animation:offline-in .24s var(--ux-out)}
-@keyframes offline-in{from{opacity:0;transform:translate(-50%,-6px)}to{opacity:1;transform:translate(-50%,0)}}
-.offline-pill.ok{background:var(--theme-green)}
-.offline-pill button{border:0;background:rgba(247,245,239,.16);color:#f7f5ef;font:inherit;font-weight:800;padding:8px 12px;min-height:36px;border-radius:999px;cursor:pointer}
+/* Pílula de sync idêntica à do BancoImob (.bi-offline-pill): embaixo, acima da navegação, superfície do tema. */
+.offline-pill{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));z-index:86;transform:translateX(-50%);display:flex;align-items:center;gap:8px;max-width:92vw;padding:8px 14px;border-radius:999px;background:var(--theme-surface,#fffefa);color:var(--theme-text,#22303f);border:1px solid var(--theme-line,#e6ddcb);box-shadow:0 10px 28px rgba(8,19,34,.22);font-size:.8rem;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;animation:offline-in .24s var(--ux-out)}
+@keyframes offline-in{from{opacity:0;transform:translate(-50%,6px)}to{opacity:1;transform:translate(-50%,0)}}
+.offline-pill.is-offline{border-color:var(--theme-gold,#b49350)}
+.offline-pill.is-offline svg{color:var(--theme-red,#b52332)}
+.offline-pill.is-syncing svg,.offline-pill.is-synced svg{color:var(--theme-green,#26734d)}
+@media(min-width:900px){.offline-pill{bottom:24px}}
+.offline-pill button{border:0;background:var(--theme-surface-2,#f3ecdc);color:var(--theme-text,#22303f);font:inherit;font-weight:800;padding:6px 12px;min-height:32px;border-radius:999px;cursor:pointer}
 .undo-toast{position:fixed;left:14px;right:14px;bottom:calc(150px + env(safe-area-inset-bottom,0px));z-index:84;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 8px 8px 16px;border-radius:14px;background:var(--theme-navy);color:#f7f5ef;font-size:13px;font-weight:700;box-shadow:0 14px 36px rgba(20,30,45,.32);animation:ux-notice-in .24s var(--ux-out)}
 html[data-theme="dark"] .undo-toast{background:var(--theme-navy-2)}
 .undo-toast button{border:0;background:transparent;color:var(--theme-gold);font:inherit;font-weight:900;padding:10px 14px;min-height:44px;border-radius:10px;cursor:pointer}
@@ -944,11 +948,7 @@ html[data-theme="dark"] .swipe-wrap.is-alpha-preselected{box-shadow:0 0 0 3px #e
  * no padrão focal (fundo escurecido/blur), texto expansível. Pai
  * fixo/estável: só .terms-text rola por dentro (overscroll contido,
  * fora do elástico), checkbox/ações sempre visíveis. Versão segue v1. */
-.offline-pill.pending{background:var(--theme-navy-2)}
-.offline-progress{flex:none;width:64px;height:5px;border-radius:999px;background:rgba(247,245,239,.22);overflow:hidden}
-.offline-progress>span{display:block;height:100%;border-radius:999px;background:var(--theme-gold);transition:width .25s var(--ux-out)}
 .offline-pill .offline-ico{flex:none;display:block}
-.offline-pill-icons{padding:10px 14px;gap:8px}
 .offline-toast{position:fixed;left:14px;right:14px;top:calc(56px + env(safe-area-inset-top,0px));z-index:87;padding:12px 16px;border-radius:14px;background:var(--theme-navy);color:#f7f5ef;font-size:13px;font-weight:700;line-height:1.5;box-shadow:0 14px 36px rgba(20,30,45,.32);animation:ux-notice-in .24s var(--ux-out)}
 html[data-theme="dark"] .offline-toast{background:var(--theme-navy-2)}
 @media(min-width:701px){.offline-toast{left:auto;right:22px;width:min(420px,calc(100vw - 44px))}}
