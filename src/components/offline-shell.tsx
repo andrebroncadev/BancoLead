@@ -126,8 +126,9 @@ function WifiOffIcon() {
   );
 }
 
-/* Wi-Fi disponível + atualizar, desenhados (sem emoji): é só isso que
- * a pílula de "pronto para usar offline" mostra (Andre, 2026-12-27). */
+/* Wi-Fi + ✓ desenhados (sem emoji): é só isso que a pílula de
+ * "pronto para usar offline" mostra (Andre, 2026-12-27: ou wifi+✓
+ * ou só reload — nunca wifi+reload juntos). */
 function WifiReadyIcon() {
   return (
     <svg className="offline-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -138,11 +139,10 @@ function WifiReadyIcon() {
     </svg>
   );
 }
-function RefreshIcon() {
+function CheckIcon() {
   return (
-    <svg className="offline-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M21 12a9 9 0 1 1-2.64-6.36" />
-      <path d="M21 3v6h-6" />
+    <svg className="offline-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M20 6 9 17l-5-5" />
     </svg>
   );
 }
@@ -559,7 +559,7 @@ export function OfflineShell({
       {online && download.phase === "ready" && (
         <div className="offline-pill ok offline-pill-icons" role="status" aria-label="Pronto para usar offline" title="Pronto para usar offline">
           <WifiReadyIcon />
-          <RefreshIcon />
+          <CheckIcon />
         </div>
       )}
       {online && download.phase === "incomplete" && (
