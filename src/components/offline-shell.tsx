@@ -241,6 +241,15 @@ export function OfflineShell({
   const [pending, setPending] = useState(0);
   const [toast, setToast] = useState("");
   const [download, setDownload] = useState<DownloadState>({ phase: "idle", done: 0, total: 0, leads: 0 });
+  /* Aviso de download incompleto é discreto e breve (Andre 28/12):
+   * só o ícone, some sozinho em 4s; tocar tenta de novo. */
+  const [incompleteVisible, setIncompleteVisible] = useState(false);
+  useEffect(() => {
+    if (download.phase !== "incomplete") { setIncompleteVisible(false); return; }
+    setIncompleteVisible(true);
+    const timer = window.setTimeout(() => setIncompleteVisible(false), 4000);
+    return () => window.clearTimeout(timer);
+  }, [download.phase]);
   const syncingRef = useRef(false);
   const toastTimerRef = useRef<number | undefined>(undefined);
   const downloadRunRef = useRef(0);
@@ -557,12 +566,10 @@ export function OfflineShell({
           <CheckIcon />
         </div>
       )}
-      {online && download.phase === "incomplete" && (
-        <div className="offline-pill is-offline" role="status">
+      {online && download.phase === "incomplete" && incompleteVisible && (
+        <button type="button" className="offline-pill is-offline" role="status" aria-label="download offline incompleto, tocar tenta de novo" title="download offline incompleto" onClick={retryDownload}>
           <WifiOffIcon />
-          <span>download offline incompleto</span>
-          <button type="button" onClick={retryDownload}>Tentar de novo</button>
-        </div>
+        </button>
       )}
       {online && download.phase === "idle" && pending > 0 && (
         <div className="offline-pill is-syncing" role="status">
