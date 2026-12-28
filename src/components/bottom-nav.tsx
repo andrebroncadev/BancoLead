@@ -372,7 +372,7 @@ export function BottomNav({ view, userEmail, userPhoto, fallbackPhoto, accountId
         <div className="workspace-brand"><i aria-hidden="true">≈</i><span><b>BancoLead</b><small>Gestão de leads</small></span></div>
         {pill && <span ref={pillRef} className="nav-pill" aria-hidden="true" style={{ width: pill.w, transform: `translateX(${pill.x}px)` }} />}
         {items.map((item, index) => (
-          <Link key={item.id} href={item.href} className={view === item.id ? "nav active" : "nav"}
+          <Link key={item.id} href={item.href} prefetch={true} className={view === item.id ? "nav active" : "nav"}
             ref={(el) => { itemRefs.current[index] = el; }}
             aria-label={item.label}
             aria-current={view === item.id ? "page" : undefined}

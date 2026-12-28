@@ -288,6 +288,36 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     );
   }
 
+  /* Treino não usa leads, catálogo nem match: abre direto (antes
+   * esperava a fila inteira à toa — era a navegação lenta). */
+  if (view === "minha-ia") {
+    return (
+      <main className="layout">
+        <section className="main"><div className="content" data-elastic-content>
+          <div className="topbar"><Link className="logo" href="/"><span className="logo-mark" aria-hidden="true">≈</span><span><b>BancoLead</b><small>LOCAÇÃO DE TEMPORADA</small></span></Link></div>
+          <div className="heading"><div><h1>Treino</h1></div></div>
+          <div className="view-enter" key={view}>
+            <section id="minha-ia"><AiTraining initial={parseIaTreino(user.user_metadata?.ia_treino)} accountLabel={user.email || "sua conta"} /></section>
+          </div>
+        </div></section>
+        <LeadForm /><ElasticRoot refreshable={false} />
+        <BottomNav view={view} userEmail={user.email || ""} userPhoto={userPhoto} fallbackPhoto={metadataPhoto} accountId={user.id} />
+        <OfflineShell accountId={user.id} snapshotLeads={[]} snapshotRecommendations={[]} snapshotComplete={false} snapshotSkip />
+        <TermsGate accountId={user.id} accepted={termsAccepted} />
+      </main>
+    );
+  }
+
+  /* Catálogo começa a buscar já, em paralelo com leads/perfis (não
+   * depende deles) — só nas telas que mostram match. Dashboard e
+   * Pendências não pagam catálogo/preços/fotos/reservas. */
+  const needsMatch = view === "leads" || view === "finalizados" || view === "bot";
+  const catalogPromise = needsMatch
+    ? fetchAllRows<MatchProperty>((from, to) => supabase.from("mare_imoveis")
+      .select("id,codigo,titulo,bairro,cidade,dormitorios,suites,capacidade,distancia_praia,piscina,churrasqueira,area_gourmet,servico_praia,url_origem,detalhes,precos_datas_atualizado_em")
+      .eq("ativo", true).order("titulo").order("id").range(from, to))
+    : Promise.resolve({ rows: [] as MatchProperty[], error: false });
+
   const [leadsResult, profilesResult] = await Promise.all([
     fetchAllRows<Lead>((from, to) => supabase.from("bancolead_leads").select("id,name,phone,email,title,notes,source,created_at,created_by,ultima_mensagem_enviada_em,ultima_mensagem_status").order("created_at", { ascending: false }).order("id").range(from, to)),
     fetchAllRows<Profile>((from, to) => supabase.from("lead_search_profiles").select("id,lead_id,modalidade,localizacoes,status,hospedes,data_checkin,data_checkout,orcamento_min,orcamento_max,dormitorios_min,suites_min,distancia_praia_max_m,comodidades,observacoes,regras,updated_at,resultado_finalizacao,resultado_finalizacao_at").eq("modalidade", "temporada").order("updated_at", { ascending: false }).order("id").range(from, to)),
@@ -301,7 +331,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const profiles = profilesResult.rows.filter((profile) => visibleLeadIds.has(profile.lead_id));
   // Selo do dono só na visão admin ("Cliente do André" / "Cliente da
   // Érica"). Admin e André corretor são a mesma pessoa: os dois "do André".
-  const ownerInfo = isAdmin ? await ownerInfoById(supabase, leads.map((lead) => lead.created_by || "")) : new Map();
+  const ownerInfoPromise = isAdmin ? ownerInfoById(supabase, leads.map((lead) => lead.created_by || "")) : Promise.resolve(new Map<string, { email: string | null; nome: string | null }>());
   const ownerLabelFor = (lead: Lead): string | null => {
     if (!isAdmin) return null;
     if (!lead.created_by) return "sem dono";
@@ -310,6 +340,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     const info = ownerInfo.get(lead.created_by);
     return info ? ownerLabelFromEmail(info.email, info.nome) : "de outro corretor";
   };
+  const ownerInfo = await ownerInfoPromise;
   const profileByLead = new Map<string, Profile>();
   profiles.forEach((profile) => { if (!profileByLead.has(profile.lead_id)) profileByLead.set(profile.lead_id, profile); });
   const whatsappByProfileId = new Map<string, WhatsappInfo>();
@@ -374,14 +405,12 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
    * respeitar decisão já tomada (aprovado/descartado) e de reserva se
    * o catálogo não puder ser lido agora. */
   const [recommendationsResult, catalogResult] = await Promise.all([
-    profileIds.length
+    needsMatch && profileIds.length
       ? fetchAllRows<Recommendation>((from, to) => supabase.from("property_recommendations")
         .select("id,profile_id,property_id,compatibility_score,reasoning,matched_criteria,unmatched_criteria,model_name,status,generated_at")
         .in("profile_id", profileIds).order("generated_at", { ascending: false }).order("id").range(from, to))
       : Promise.resolve({ rows: [] as Recommendation[], error: false }),
-    fetchAllRows<MatchProperty>((from, to) => supabase.from("mare_imoveis")
-      .select("id,codigo,titulo,bairro,cidade,dormitorios,suites,capacidade,distancia_praia,piscina,churrasqueira,area_gourmet,servico_praia,url_origem,detalhes,precos_datas_atualizado_em")
-      .eq("ativo", true).order("titulo").order("id").range(from, to)),
+    catalogPromise,
   ]);
   const storedRecommendations = recommendationsResult.rows;
   const catalog = catalogResult.rows;
@@ -410,7 +439,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   ];
   /* Conjunto completo para o download offline: só é completo se leads,
    * perfis, catálogo e calendário vieram inteiros do servidor. */
-  const snapshotComplete = !leadsResult.error && !profilesResult.error
+  const snapshotComplete = needsMatch && !leadsResult.error && !profilesResult.error
     && !catalogResult.error && !reservationsResult.error;
   const coverByProperty = new Map<string, string>();
   photosResult.rows.forEach((photo) => {
@@ -499,11 +528,9 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             <Link className="logo" href="/"><span className="logo-mark" aria-hidden="true">≈</span><span><b>BancoLead</b><small>LOCAÇÃO DE TEMPORADA</small></span></Link>
             
           </div>
-          <div className="heading"><div><h1>{view === "finalizados" ? "Pedidos finalizados" : view === "bot" ? "Bot" : view === "minha-ia" ? "Treino" : view === "dashboard" ? "Dashboard" : view === "pendencias" ? "Pendências" : "Leads"}</h1></div></div>
+          <div className="heading"><div><h1>{view === "finalizados" ? "Pedidos finalizados" : view === "bot" ? "Bot" : view === "dashboard" ? "Dashboard" : view === "pendencias" ? "Pendências" : "Leads"}</h1></div></div>
           <div className="view-enter" key={view}>
-          {view === "minha-ia" ? (
-            <section id="minha-ia"><AiTraining initial={parseIaTreino(user.user_metadata?.ia_treino)} accountLabel={user.email || "sua conta"} /></section>
-          ) : view === "pendencias" ? (
+          {view === "pendencias" ? (
             <section id="pendencias"><Pendencias
               phones={tenants.map(t => t.phone || "").filter(Boolean)}
               leads={tenants.filter(t => !t.finished).map(t => ({ leadId: t.id, leadName: t.name, profileId: t.profileId }))}
@@ -523,8 +550,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           {view!=="dashboard"&&<footer className="app-footer">BancoLead <span>·</span> {visibleTenants.length} lead{visibleTenants.length === 1 ? "" : "s"} <span>·</span> {recommendedCount} recomendaç{recommendedCount === 1 ? "ão" : "ões"} automáticas <span>·</span> Catálogo do BancoImob</footer>}
         </div>
       </section>
-      <LeadForm/><ElasticRoot refreshable={view !== "minha-ia"} /><BottomNav view={view} userEmail={user.email || ""} userPhoto={userPhoto} fallbackPhoto={metadataPhoto} accountId={user.id} />
-      <OfflineShell accountId={user.id} snapshotLeads={tenants} snapshotRecommendations={recommendationViews} snapshotComplete={snapshotComplete} />
+      <LeadForm/><ElasticRoot refreshable /><BottomNav view={view} userEmail={user.email || ""} userPhoto={userPhoto} fallbackPhoto={metadataPhoto} accountId={user.id} />
+      <OfflineShell accountId={user.id} snapshotLeads={tenants} snapshotRecommendations={recommendationViews} snapshotComplete={snapshotComplete} snapshotSkip={!needsMatch} />
       <TermsGate accountId={user.id} accepted={termsAccepted} />
     </main>
   );

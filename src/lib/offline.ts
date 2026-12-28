@@ -174,8 +174,8 @@ export async function saveOfflineSnapshot(
       accountId,
       updatedAt: partial.leads ? new Date().toISOString() : existing?.updatedAt ?? new Date().toISOString(),
       leads,
-      recommendations: partial.recommendations
-        ? (partial.complete ? partial.recommendations : partial.recommendations)
+      recommendations: partial.recommendations && (partial.complete || partial.recommendations.length)
+        ? partial.recommendations
         : existing?.recommendations,
       botState: partial.botState
         ? (partial.complete ? partial.botState : { ...(existing?.botState ?? {}), ...partial.botState })

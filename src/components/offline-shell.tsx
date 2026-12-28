@@ -223,11 +223,14 @@ type DownloadState = {
 
 export function OfflineShell({
   accountId, snapshotLeads, snapshotRecommendations, snapshotComplete = true,
-  shellPaths = DEFAULT_SHELL_PATHS,
+  shellPaths = DEFAULT_SHELL_PATHS, snapshotSkip = false,
 }: {
   accountId: string;
   snapshotLeads: unknown[];
   snapshotRecommendations: unknown[];
+  /** Tela sem snapshot (Treino/Dashboard/Pendências): pílula e fila
+   * seguem, mas nada baixa nem sobrescreve o snapshot salvo. */
+  snapshotSkip?: boolean;
   /** false quando alguma consulta do servidor falhou: o que veio pode
    * estar parcial, então mescla sem apagar o salvo e não diz "pronto". */
   snapshotComplete?: boolean;
@@ -457,6 +460,7 @@ export function OfflineShell({
   }, [accountId, leadsJson, recommendationsJson, shellPathsKey, snapshotComplete, downloadKey]);
 
   useEffect(() => {
+    if (snapshotSkip) return;
     if (!navigator.onLine) return; // offline: vale o já salvo, nada apaga
     if (downloadKeyRef.current === downloadKey) return;
     downloadKeyRef.current = downloadKey;
