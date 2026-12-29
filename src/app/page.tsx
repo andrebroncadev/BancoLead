@@ -34,6 +34,8 @@ import { LeadForm } from "@/components/lead-form";
 import { DashboardComercial } from "@/components/dashboard-comercial";
 import { TenantWorkspace } from "@/components/tenant-workspace";
 import { Atribuicao } from "@/components/atribuicao";
+import { PedidosAcesso } from "@/components/pedidos-acesso";
+import { signOut } from "@/app/actions";
 import { Pendencias } from "@/components/pendencias";
 import { Bell, type Notificacao } from "@/components/notificacoes";
 import { LlmTrend, type LlmMetric } from "@/components/llm-trend";
@@ -252,13 +254,13 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const requestedView = (await searchParams).view;
   /* Rotas antigas caem no lugar novo: pendencias virou Dashboard,
    * finalizados virou filtro na aba Leads (Andre 28/12/2026). */
-  const rawView = requestedView === "configuracoes" ? "configuracoes" : requestedView === "bot" ? "bot" : requestedView === "minha-ia" ? "minha-ia" : requestedView === "dashboard" || requestedView === "pendencias" || requestedView === "revisao" ? "dashboard" : requestedView === "atribuir" ? "atribuir" : "leads";
+  const rawView = requestedView === "configuracoes" ? "configuracoes" : requestedView === "bot" ? "bot" : requestedView === "minha-ia" ? "minha-ia" : requestedView === "dashboard" || requestedView === "pendencias" || requestedView === "revisao" ? "dashboard" : requestedView === "atribuir" ? "atribuir" : requestedView === "pedidos" ? "pedidos" : "leads";
   const initialShowFinished = requestedView === "finalizados";
   const supabase = await createSupabaseServerClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) { const sso = (await searchParams).sso; redirect(sso ? "/login?sso=" + encodeURIComponent(sso) : "/login"); }
   const isAdmin = isAdminEmail(user.email);
-  const view = (rawView === "atribuir" || rawView === "minha-ia") && !isAdmin ? "leads" : rawView;
+  const view = (rawView === "atribuir" || rawView === "minha-ia" || rawView === "pedidos") && !isAdmin ? "leads" : rawView;
   const termsAccepted = termosAceitos(user.user_metadata?.termos_aceite);
   // Mesma foto de perfil do BancoImob: mare_broker_profiles.photo_url.
   const metadataPhoto = [user.user_metadata?.avatar_url, user.user_metadata?.photo_url, user.user_metadata?.picture]
@@ -270,6 +272,35 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     if (stored && /^https?:\/\//i.test(stored)) userPhoto = stored;
   } catch { /* mantém a foto disponível nos dados do perfil */ }
 
+  /* Trava de acesso antes de qualquer tela (inclusive Perfil): conta
+   * fora da equipe e sem membership vira pedido e fica aguardando
+   * aprovação, sem ver lead, catálogo nem perfil. */
+  const { workspaceId } = await ensureWorkspaceId(supabase, user).catch(() => ({ workspaceId: undefined }));
+  if (!isTeamEmail(user.email) && !workspaceId) {
+    const { data: statusPedido } = await supabase.rpc("bronca_pedir_acesso", { p_app: "bancolead" });
+    const titulo = statusPedido === "recusado" ? "Acesso não aprovado"
+      : statusPedido === "desativado" || statusPedido === "equipe" ? "Conta sem acesso ao BancoLead"
+      : "Aguardando aprovação";
+    return (
+      <main className="layout"><section className="main"><div className="content">
+        <div className="empty"><strong>{titulo}</strong>
+        <span>{user.email || ""}</span>
+        <Link className="btn ghost empty-action" href="/?view=aguardando">Tentar de novo</Link>
+        <form action={signOut}><button type="submit" className="btn ghost empty-action">Sair</button></form></div>
+      </div></section></main>
+    );
+  }
+  if (view === "pedidos") {
+    return <main className="layout">
+      <section className="main"><div className="content">
+        <div className="topbar"><Link className="logo" href="/"><span className="logo-mark" aria-hidden="true">≈</span><span><b>BancoLead</b><small>LOCAÇÃO DE TEMPORADA</small></span></Link><Bell hrefOnly /></div>
+        <div className="heading"><div><h1>Pedidos de acesso</h1></div></div>
+        <PedidosAcesso />
+      </div></section>
+      <BottomNav view={view} userEmail={user.email || ""} userPhoto={userPhoto} fallbackPhoto={metadataPhoto} accountId={user.id} />
+      <TermsGate accountId={user.id} accepted={termsAccepted} />
+    </main>;
+  }
   if (view === "configuracoes") {
     return <main className="layout">
       <section className="main"><div className="content">
@@ -281,20 +312,6 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       <TermsGate accountId={user.id} accepted={termsAccepted} />
     </main>;
   }
-  // Trava de acesso: 3 e-mails da equipe + corretor criado pelo admin
-  // (membership no workspace). Conta de fora — mesmo logando com Google —
-  // não vê lead, treino nem catálogo: só esta tela.
-  const { workspaceId } = await ensureWorkspaceId(supabase, user).catch(() => ({ workspaceId: undefined }));
-  if (!isTeamEmail(user.email) && !workspaceId) {
-    return (
-      <main className="layout"><section className="main"><div className="content">
-        <div className="empty"><strong>Conta sem acesso ao BancoLead.</strong>
-        <span>Este e-mail não está liberado. Se você é da equipe, peça para o admin liberar seu acesso e entre de novo.</span>
-        <Link className="btn ghost empty-action" href="/login">Voltar ao login</Link></div>
-      </div></section></main>
-    );
-  }
-
   /* Treino não usa leads, catálogo nem match: abre direto (antes
    * esperava a fila inteira à toa — era a navegação lenta). */
   if (view === "minha-ia") {
@@ -581,7 +598,11 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const ativos = tenants.filter((t) => !t.finished);
   const diasSemFalar = (t: (typeof tenants)[number]) =>
     t.lastActivityAt ? Math.floor((agoraMs - new Date(t.lastActivityAt).getTime()) / DIA) : 0;
+  const pedidosPendentes = isAdmin
+    ? Number((await supabase.rpc("bronca_pedidos_pendentes_count")).data) || 0
+    : 0;
   const notificacoes: Notificacao[] = [
+    ...(pedidosPendentes ? [{ id: "pedidos-acesso", kind: "Pedidos de acesso", label: pedidosPendentes === 1 ? "1 conta aguardando aprovação" : pedidosPendentes + " contas aguardando aprovação", href: "/?view=pedidos" }] : []),
     ...ativos.filter((t) => t.source === "temporadalivre_email" && !t.atribuido).slice(0, 8)
       .map((t) => ({ id: "tl-" + t.id, kind: "Lead novo · TemporadaLivre", label: t.name, detail: "esperando atribuição", href: isAdmin ? "/?view=atribuir" : "/?lead=" + t.id })),
     ...ativos.flatMap((t) => (t.promessas || []).map((pr) => ({ id: "pr-" + t.id + pr.texto, kind: "Promessa", label: t.name, detail: pr.texto, href: "/?lead=" + t.id }))).slice(0, 8),

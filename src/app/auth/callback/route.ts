@@ -50,8 +50,11 @@ export async function GET(request: Request) {
         .from("crm_workspace_members").select("workspace_id")
         .eq("user_id", user.id).limit(1).maybeSingle();
       if (!membership?.workspace_id) {
-        await supabase.auth.signOut();
-        return voltaLogin("sem-acesso");
+        /* Aprovação de contas (29/12/2026): registra o pedido na fila
+         * compartilhada e fica na tela Aguardando aprovação, sem dado
+         * nenhum, até o ADM aprovar. */
+        await supabase.rpc("bronca_pedir_acesso", { p_app: "bancolead" });
+        return NextResponse.redirect(new URL("/?view=aguardando", url.origin));
       }
     }
   } catch {

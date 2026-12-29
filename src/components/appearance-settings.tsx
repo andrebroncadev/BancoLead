@@ -76,6 +76,7 @@ export function AppearanceSettings({ email, photo, fallbackPhoto, accountId, isA
     {isAdmin && <details className="settings-group">
       <summary>ADM</summary>
       <section className="settings-section">
+        <Link className="settings-action" href="/?view=pedidos">Pedidos de acesso <span aria-hidden="true">›</span></Link>
         <Link className="settings-action" href="/?view=atribuir">Atribuição de leads <span aria-hidden="true">›</span></Link>
         <Link className="settings-action" href="/?view=minha-ia">LLM <span aria-hidden="true">›</span></Link>
       </section>

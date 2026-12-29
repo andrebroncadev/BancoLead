@@ -66,7 +66,7 @@ function hapticBall() { try { navigator.vibrate?.(8); } catch { /* sem haptic */
 /* useLayoutEffect no cliente (mede antes de pintar), useEffect no SSR. */
 const useIsoLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
-export function BottomNav({ view, userEmail, userPhoto, fallbackPhoto, accountId = "" }: { view: "leads" | "bot" | "dashboard" | "minha-ia" | "configuracoes" | "atribuir" | "revisao"; userEmail: string; userPhoto?: string | null; fallbackPhoto?: string | null; accountId?: string }) {
+export function BottomNav({ view, userEmail, userPhoto, fallbackPhoto, accountId = "" }: { view: "leads" | "bot" | "dashboard" | "minha-ia" | "configuracoes" | "atribuir" | "revisao" | "pedidos"; userEmail: string; userPhoto?: string | null; fallbackPhoto?: string | null; accountId?: string }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const profilePanelRef = useRef<HTMLDivElement>(null);
   const infoPanelRef = useRef<HTMLElement>(null);
@@ -160,7 +160,7 @@ export function BottomNav({ view, userEmail, userPhoto, fallbackPhoto, accountId
   }, [view]);
 
   const navIds = ["leads", "bot", "dashboard"];
-  const viewIndex = view === "configuracoes" || view === "atribuir" || view === "minha-ia" || view === "revisao" ? navIds.length : Math.max(0, navIds.indexOf(view));
+  const viewIndex = view === "configuracoes" || view === "atribuir" || view === "minha-ia" || view === "revisao" || view === "pedidos" ? navIds.length : Math.max(0, navIds.indexOf(view));
   useSwipeDismiss(profilePanelRef, closeProfile, menuOpen);
   useSwipeDismiss(infoPanelRef, () => setInfoOpen(false), infoOpen);
   const pillIndex = menuOpen ? navIds.length : pendingIndex ?? viewIndex;
