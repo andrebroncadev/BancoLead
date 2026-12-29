@@ -35,6 +35,8 @@ import { DashboardComercial } from "@/components/dashboard-comercial";
 import { TenantWorkspace } from "@/components/tenant-workspace";
 import { Atribuicao } from "@/components/atribuicao";
 import { Pendencias } from "@/components/pendencias";
+import { Bell, type Notificacao } from "@/components/notificacoes";
+import { LlmTrend, type LlmMetric } from "@/components/llm-trend";
 import { BottomNav } from "@/components/bottom-nav";
 import { AppearanceSettings } from "@/components/appearance-settings";
 import { OfflineShell } from "@/components/offline-shell";
@@ -246,26 +248,17 @@ async function fetchAllRows<T>(
   }
 }
 
-/* Sino no topo direito (lugar do coração do Instagram): leva ao
- * Dashboard, onde moram promessas/pendências; contador = abertas. */
-function Bell({ count }: { count?: number }) {
-  return <Link className="bell-btn" href="/?view=dashboard" aria-label={count ? `Notificações: ${count} pendência${count === 1 ? "" : "s"}` : "Notificações"}>
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 8-3 8h18s-3-1-3-8"/><path d="M13.7 20a2 2 0 0 1-3.4 0"/></svg>
-    {!!count && <span className="bell-count">{count > 99 ? "99+" : count}</span>}
-  </Link>;
-}
-
 export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ view?: string; sso?: string; lead?: string }> }) {
   const requestedView = (await searchParams).view;
   /* Rotas antigas caem no lugar novo: pendencias virou Dashboard,
    * finalizados virou filtro na aba Leads (Andre 28/12/2026). */
-  const rawView = requestedView === "configuracoes" ? "configuracoes" : requestedView === "bot" ? "bot" : requestedView === "minha-ia" ? "minha-ia" : requestedView === "dashboard" || requestedView === "pendencias" ? "dashboard" : requestedView === "atribuir" ? "atribuir" : requestedView === "revisao" ? "revisao" : "leads";
+  const rawView = requestedView === "configuracoes" ? "configuracoes" : requestedView === "bot" ? "bot" : requestedView === "minha-ia" ? "minha-ia" : requestedView === "dashboard" || requestedView === "pendencias" || requestedView === "revisao" ? "dashboard" : requestedView === "atribuir" ? "atribuir" : "leads";
   const initialShowFinished = requestedView === "finalizados";
   const supabase = await createSupabaseServerClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) { const sso = (await searchParams).sso; redirect(sso ? "/login?sso=" + encodeURIComponent(sso) : "/login"); }
   const isAdmin = isAdminEmail(user.email);
-  const view = (rawView === "atribuir" || rawView === "minha-ia" || rawView === "revisao") && !isAdmin ? "leads" : rawView;
+  const view = (rawView === "atribuir" || rawView === "minha-ia") && !isAdmin ? "leads" : rawView;
   const termsAccepted = termosAceitos(user.user_metadata?.termos_aceite);
   // Mesma foto de perfil do BancoImob: mare_broker_profiles.photo_url.
   const metadataPhoto = [user.user_metadata?.avatar_url, user.user_metadata?.photo_url, user.user_metadata?.picture]
@@ -280,7 +273,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   if (view === "configuracoes") {
     return <main className="layout">
       <section className="main"><div className="content">
-        <div className="topbar"><Link className="logo" href="/"><span className="logo-mark" aria-hidden="true">≈</span><span><b>BancoLead</b><small>LOCAÇÃO DE TEMPORADA</small></span></Link><Bell /></div>
+        <div className="topbar"><Link className="logo" href="/"><span className="logo-mark" aria-hidden="true">≈</span><span><b>BancoLead</b><small>LOCAÇÃO DE TEMPORADA</small></span></Link><Bell hrefOnly /></div>
         <div className="heading"><div><h1>Perfil</h1></div></div>
         <AppearanceSettings email={user.email || ""} photo={userPhoto} fallbackPhoto={metadataPhoto} accountId={user.id} isAdmin={isAdmin} />
       </div></section>
@@ -305,13 +298,61 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   /* Treino não usa leads, catálogo nem match: abre direto (antes
    * esperava a fila inteira à toa — era a navegação lenta). */
   if (view === "minha-ia") {
+    /* Tendência da semana com o que o banco já guarda. */
+    const [llmLeads, llmProfiles] = await Promise.all([
+      fetchAllRows<{ id: string; ultima_mensagem_enviada_em: string | null; ultima_mensagem_status: string | null }>(
+        (from, to) => supabase.from("bancolead_leads").select("id,ultima_mensagem_enviada_em,ultima_mensagem_status").order("id").range(from, to)),
+      fetchAllRows<{ lead_id: string; regras: unknown; resultado_finalizacao: string | null; resultado_finalizacao_at: string | null }>(
+        (from, to) => supabase.from("lead_search_profiles").select("lead_id,regras,resultado_finalizacao,resultado_finalizacao_at").eq("modalidade", "temporada").order("id").range(from, to)),
+    ]);
+    const agora = Date.now(), SEMANA = 7 * 86400000;
+    const bucket = (v: string | null) => {
+      if (!v) return -1;
+      const age = agora - new Date(v).getTime();
+      return age >= 0 && age < SEMANA ? 0 : age >= SEMANA && age < 2 * SEMANA ? 1 : -1;
+    };
+    const waAtualizado = new Map<string, string>();
+    let promessasAbertas = 0;
+    const cumpridas = [0, 0];
+    const semResposta = [0, 0];
+    for (const prof of llmProfiles.rows) {
+      const r = prof.regras && typeof prof.regras === "object" ? prof.regras as Record<string, unknown> : {};
+      const wa = asString(r.whatsapp_atualizado_em);
+      if (wa) waAtualizado.set(prof.lead_id, wa);
+      const promessas = Array.isArray(r.promessas) ? r.promessas : [];
+      for (const pr of promessas) {
+        if (!pr || typeof pr !== "object") continue;
+        const item = pr as Record<string, unknown>;
+        if (item.feita === true) { const b = bucket(asString(item.em)); if (b >= 0) cumpridas[b]++; }
+        else promessasAbertas++;
+      }
+      if (prof.resultado_finalizacao === "sem_resposta") {
+        const b = bucket(prof.resultado_finalizacao_at); if (b >= 0) semResposta[b]++;
+      }
+    }
+    const botRespondeu = [0, 0], botRetorno = [0, 0];
+    for (const lead of llmLeads.rows) {
+      if (lead.ultima_mensagem_status !== "bot") continue;
+      const b = bucket(lead.ultima_mensagem_enviada_em);
+      if (b < 0) continue;
+      botRespondeu[b]++;
+      const wa = waAtualizado.get(lead.id);
+      if (wa && lead.ultima_mensagem_enviada_em && wa > lead.ultima_mensagem_enviada_em) botRetorno[b]++;
+    }
+    const llmMetrics: LlmMetric[] = [
+      { label: "Lead voltou depois do bot", atual: botRetorno[0], anterior: botRetorno[1],
+        detail: `bot respondeu ${botRespondeu[0]} nesta semana, ${botRespondeu[1]} na anterior` },
+      { label: "Promessas cumpridas", atual: cumpridas[0], anterior: cumpridas[1],
+        detail: `${promessasAbertas} promessa${promessasAbertas === 1 ? "" : "s"} ainda aberta${promessasAbertas === 1 ? "" : "s"}` },
+      { label: "Finalizados sem resposta", atual: semResposta[0], anterior: semResposta[1], invert: true },
+    ];
     return (
       <main className="layout">
         <section className="main"><div className="content" data-elastic-content>
-          <div className="topbar"><Link className="logo" href="/"><span className="logo-mark" aria-hidden="true">≈</span><span><b>BancoLead</b><small>LOCAÇÃO DE TEMPORADA</small></span></Link><Bell /></div>
+          <div className="topbar"><Link className="logo" href="/"><span className="logo-mark" aria-hidden="true">≈</span><span><b>BancoLead</b><small>LOCAÇÃO DE TEMPORADA</small></span></Link><Bell hrefOnly /></div>
           <div className="heading"><div><h1>LLM</h1></div></div>
           <div className="view-enter" key={view}>
-            <section id="minha-ia"><AiTraining initial={parseIaTreino(user.user_metadata?.ia_treino)} accountLabel={user.email || "sua conta"} /></section>
+            <section id="minha-ia"><LlmTrend metrics={llmMetrics} /><AiTraining initial={parseIaTreino(user.user_metadata?.ia_treino)} accountLabel={user.email || "sua conta"} /></section>
           </div>
         </div></section>
         <LeadForm /><ElasticRoot refreshable={false} />
@@ -535,30 +576,47 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         }))
     : [];
 
+  /* Sino: o que pede ação, tocável até a ação. */
+  const agoraMs = Date.now(), DIA = 86400000;
+  const ativos = tenants.filter((t) => !t.finished);
+  const diasSemFalar = (t: (typeof tenants)[number]) =>
+    t.lastActivityAt ? Math.floor((agoraMs - new Date(t.lastActivityAt).getTime()) / DIA) : 0;
+  const notificacoes: Notificacao[] = [
+    ...ativos.filter((t) => t.source === "temporadalivre_email" && !t.atribuido).slice(0, 8)
+      .map((t) => ({ id: "tl-" + t.id, kind: "Lead novo · TemporadaLivre", label: t.name, detail: "esperando atribuição", href: isAdmin ? "/?view=atribuir" : "/?lead=" + t.id })),
+    ...ativos.flatMap((t) => (t.promessas || []).map((pr) => ({ id: "pr-" + t.id + pr.texto, kind: "Promessa", label: t.name, detail: pr.texto, href: "/?lead=" + t.id }))).slice(0, 8),
+    ...manualPendencias.slice(0, 8).map((m) => ({ id: "mp-" + m.id, kind: "Pendência", label: m.leadName || "Pendência", detail: m.texto, href: m.leadId ? "/?lead=" + m.leadId : "/?view=dashboard" })),
+    ...ativos.filter((t) => t.lastMessageStatus === "bot" && t.lastMessageSentAt && agoraMs - new Date(t.lastMessageSentAt).getTime() < 7 * DIA)
+      .sort((a, b) => String(b.lastMessageSentAt).localeCompare(String(a.lastMessageSentAt))).slice(0, 8)
+      .map((t) => ({ id: "bot-" + t.id, kind: "Bot respondeu", label: t.name, href: "/?lead=" + t.id })),
+    ...ativos.filter((t) => diasSemFalar(t) >= 3)
+      .sort((a, b) => diasSemFalar(b) - diasSemFalar(a)).slice(0, 8)
+      .map((t) => ({ id: "sf-" + t.id, kind: "Sem falar", label: t.name, detail: `sem falar há ${diasSemFalar(t)} dias`, href: "/?lead=" + t.id })),
+    ...ativos.filter((t) => t.missingInfo.length)
+      .slice(0, 8)
+      .map((t) => ({ id: "cad-" + t.id, kind: "Cadastro faltando", label: t.name, detail: "Falta: " + t.missingInfo.join(", "), href: "/?lead=" + t.id })),
+  ];
+
   return (
     <main className="layout">
       <section className="main">
         <div className="content" data-elastic-content>
           <div className="topbar">
             <Link className="logo" href="/"><span className="logo-mark" aria-hidden="true">≈</span><span><b>BancoLead</b><small>LOCAÇÃO DE TEMPORADA</small></span></Link>
-            <Bell count={tenants.reduce((n, t) => n + (t.finished ? 0 : (t.promessas?.length || 0)), 0) + manualPendencias.length} />
+            <Bell items={notificacoes} />
           </div>
-          <div className="heading"><div><h1>{view === "bot" ? "Bot" : view === "dashboard" ? "Dashboard" : view === "atribuir" ? "Atribuição" : view === "revisao" ? "Revisão rápida" : "Leads"}</h1></div></div>
+          <div className="heading"><div><h1>{view === "bot" ? "Bot" : view === "dashboard" ? "Dashboard" : view === "atribuir" ? "Atribuição" : "Leads"}</h1></div></div>
           <div className="view-enter" key={view}>
-          {view === "revisao" ? (
-            <section id="revisao"><Pendencias section="revisao"
-              phones={tenants.map(t => t.phone || "").filter(Boolean)}
-              leads={tenants.filter(t => !t.finished).map(t => ({ leadId: t.id, leadName: t.name, profileId: t.profileId }))}
-              qualify={tenants.filter(t => !t.finished && t.missingInfo.length && !(t.qualifyDismissed && t.missingInfo.every(m => t.qualifyDismissed!.includes(m))))
-                .map(t => ({ leadId: t.id, leadName: t.name, profileId: t.profileId, missing: t.missingInfo }))} /></section>
-          ) : view === "atribuir" ? (
+          {view === "atribuir" ? (
             <section id="atribuir"><Atribuicao leads={tenants.filter(t => !t.finished)} /></section>
           ) : view === "dashboard" ? (
             <section id="dashboard">
               <DashboardComercial leads={tenants.map(t => ({ id: t.id, name: t.name, finished: t.finished, source: t.source, atribuido: t.atribuido, missingInfo: t.missingInfo, promessas: t.promessas || [], lastActivityAt: t.lastActivityAt, lastMessageSentAt: t.lastMessageSentAt ?? null, createdAt: t.createdAt, ownerLabel: t.ownerLabel ?? null }))} manuais={manualPendencias} />
-              <Pendencias section="dashboard"
+              <Pendencias
                 phones={tenants.map(t => t.phone || "").filter(Boolean)}
                 leads={tenants.filter(t => !t.finished).map(t => ({ leadId: t.id, leadName: t.name, profileId: t.profileId }))}
+                qualify={tenants.filter(t => !t.finished && t.missingInfo.length && !(t.qualifyDismissed && t.missingInfo.every(m => t.qualifyDismissed!.includes(m))))
+                  .map(t => ({ leadId: t.id, leadName: t.name, profileId: t.profileId, missing: t.missingInfo }))}
                 manuais={manualPendencias}
                 items={tenants.flatMap(t => (t.promessas || []).map(pr => ({ leadId: t.id, leadName: t.name, profileId: t.profileId, texto: pr.texto, em: pr.em })))} />
             </section>

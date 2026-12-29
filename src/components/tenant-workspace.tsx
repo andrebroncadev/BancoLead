@@ -1,5 +1,6 @@
 "use client";
 
+import { FirstUseTips } from "@/components/notificacoes";
 import { useSwipeDismiss } from "@/lib/swipe-dismiss";
 import { celebrate } from "@/lib/celebrate";
 
@@ -583,6 +584,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
   const [folder,setFolder]=useState<""|"qualificados"|"a-qualificar">("");
   const [showFinished,setShowFinished]=useState(initialShowFinished);
   const [sortOpen,setSortOpen]=useState(false);
+  const [onlyRecommended,setOnlyRecommended]=useState(false);
   /* Modo pastas (botão flutuante): ligado = Explorer de pastas;
    * desligado = lista direta com filtros Todos/Qualificados/A
    * qualificar/Finalizados. Fica salvo no aparelho. */
@@ -1338,6 +1340,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
     }
     if(view==="leads"&&foldersMode&&!folder&&!normalizedQuery)return false;
     if(!normalizedQuery&&specialDateFilter&&!tenantSpecialDates(t).some(d=>d.label===specialDateFilter))return false;
+    if(onlyRecommended&&!(t.profileId&&matchCountByProfile.get(t.profileId)?.total))return false;
     if(!normalizedQuery)return true;
     const haystack=normalizeSearch([t.name,t.phone,t.email,t.title,...t.locations].join(" "));
     if(haystack.includes(normalizedQuery))return true;
@@ -1500,6 +1503,21 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
       // Telefone incompleto ou pedido finalizado nunca aparece ligado.
       next[t.id]=validBotPhone(tenantPhone(t))&&!t.finished&&phone in states?!!states[phone]:false;
     });
+    /* Bot/botão desativou: transição ligado->desligado vira item do
+     * sino (neste aparelho, 7 dias). Primeira leitura não gera nada. */
+    try{
+      const prev=JSON.parse(localStorage.getItem("bl-bot-states")||"null") as Record<string,boolean>|null;
+      if(prev){
+        const events=JSON.parse(localStorage.getItem("bl-bot-off-events")||"[]") as {leadId:string;name:string;em:string}[];
+        const hoje=new Date().toISOString().slice(0,10);
+        tenants.forEach(t=>{
+          if(prev[t.id]&&!next[t.id]&&!t.finished&&!events.some(e=>e.leadId===t.id&&e.em.slice(0,10)===hoje))
+            events.unshift({leadId:t.id,name:t.name,em:new Date().toISOString()});
+        });
+        localStorage.setItem("bl-bot-off-events",JSON.stringify(events.slice(0,30)));
+      }
+      localStorage.setItem("bl-bot-states",JSON.stringify(next));
+    }catch{/* sino é apoio, nunca trava a lista */}
     if(accountId)void saveOfflineSnapshot(accountId,{botState:next}).catch(()=>undefined);
     const display={...next,...pendingBot};
     setBotState(prev=>({...prev,...display}));
@@ -2116,10 +2134,12 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
         <button type="button" className={mobileView==="grid"?"active":""} aria-pressed={mobileView==="grid"} onClick={()=>chooseMobileView("grid")}>Grade</button>
         <button type="button" className={mobileView==="list"?"active":""} aria-pressed={mobileView==="list"} onClick={()=>chooseMobileView("list")}>Lista</button>
       </div>
-      <button type="button" className="sort-toggle" aria-expanded={sortOpen} onClick={()=>setSortOpen(v=>!v)}>Ordenar {sortOpen?"∧":"∨"}</button>
+      <button type="button" className="sort-toggle" data-tour="ordenar" aria-expanded={sortOpen} onClick={()=>setSortOpen(v=>!v)}>Ordenar {sortOpen?"∧":"∨"}</button>
       </div>
       {sortOpen&&<div className="sort-bar" role="group" aria-label="Filtrar e ordenar leads">
-        {([["atividade","Recentes"],["nome","A–Z"],["periodo","Período"],["pessoas","Pessoas"],["mensagem","Última mensagem"],["qualificacao","Qualificação"],["orcamento","Orçamento"]] as [SortKey,string][]).map(([key,label])=>
+        <button type="button" className={`sort-chip${onlyRecommended?" active":""}`} aria-pressed={onlyRecommended}
+          onClick={()=>setOnlyRecommended(v=>!v)}>Com recomendação</button>
+        {([["atividade","Atividade"],["nome","A-Z"],["periodo","Período"],["pessoas","Pessoas"],["mensagem","Última mensagem"],["qualificacao","Qualificação"],["orcamento","Orçamento"]] as [SortKey,string][]).map(([key,label])=>
           <button key={key} type="button" className={`sort-chip${sortKey===key?" active":""}`} aria-pressed={sortKey===key}
             onClick={()=>chooseSort(key)}>{label}{sortKey===key?(sortDir===1?" ↑":" ↓"):""}</button>)}
       </div>}
@@ -2139,15 +2159,8 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
           <button className="tenant-select" type="button" onClick={(e)=>{if(suppressClickRef.current)return;if(swipeOpen?.id===tenant.id){setSwipeOpen(null);return;}selectTenant(tenant.id,e.currentTarget.closest("article"));}}>
             <TenantPortrait name={tenant.name}/>
             <span className="tenant-summary"><strong><Highlight text={tenant.name} query={query}/>{tenant.whatsapp && tenant.whatsapp.nomeConfirmado === false ? " · nome não confirmado" : ""}{activity?` · ${activity}`:""}</strong><small><Highlight text={tenantSummaryLine(tenant)} query={query}/></small>{tenantSpecialDates(tenant).length>0&&<span className="tenant-special-dates" aria-label={tenantSpecialDates(tenant).map(x=>x.label).join(", ")}>{tenantSpecialDates(tenant).map(x=><span key={x.label} title={x.label}>{x.label}</span>)}</span>}<span className="tenant-badges">
-              <span className={`folder-badge folder-${folderOf(tenant)}`}>{FOLDER_LABEL[folderOf(tenant)]}</span>
               {(()=>{const c=tenant.profileId?matchCountByProfile.get(tenant.profileId):undefined;return c?<span className="match-chip">{c.livres?`⌂ ${c.livres} livre${c.livres===1?"":"s"} no período`:`⌂ ${c.total} recomendado${c.total===1?"":"s"}`}</span>:null;})()}
-              <span role="button" tabIndex={0} className={`sent-chip${sentLabel(tenant)?(answeredBy(tenant)==="bot"?" sent-bot":" sent-human"):""}`}
-                aria-label={lastSentOf(tenant)?`Desfazer marcação de resposta para ${tenant.name}`:`Marcar que eu respondi ${tenant.name} agora`}
-                onClick={(e)=>{e.stopPropagation();markMessage(tenant);}}
-                onKeyDown={(e)=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();markMessage(tenant);}}}>
-                {sentLabel(tenant)?`✓ ${answeredBy(tenant)==="bot"?"Bot respondeu":"Você respondeu"} · ${sentLabel(tenant)}`:"✓ Marcar que eu respondi"}
-              </span>
-              {tenant.ownerLabel&&<span className="owner-badge">Cliente {tenant.ownerLabel}</span>}{tenant.finished&&tenant.finishReason&&<span className="finish-reason-badge">{FINISH_REASON_LABEL[tenant.finishReason]||tenant.finishReason}</span>}
+              {tenant.finished&&tenant.finishReason&&<span className="finish-reason-badge">{FINISH_REASON_LABEL[tenant.finishReason]||tenant.finishReason}</span>}
               {tenant.aviso&&<span className="aviso-badge">⚑ Qualificado{tenant.aviso?.imovel?` · ${tenant.aviso.imovel}`:""}</span>}{tenant.promessas?.length?<span className="aviso-badge promise-badge">📌 {tenant.promessas.length} promessa{tenant.promessas.length===1?"":"s"} · prioridade</span>:null}
             </span></span>
           </button>
@@ -2182,11 +2195,12 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
           :!visible.length&&<div className="empty compact"><strong>Nenhum lead encontrado{query.trim()?` para “${query.trim()}”`:""}.</strong><span>Confira a escrita ou limpe a busca para ver todos.</span>{query&&<button type="button" className="btn ghost empty-action" onClick={()=>setQuery("")}>Limpar busca</button>}</div>}
       </div>
     </section>
-    {view==="leads"&&<button type="button" className={`folders-fab${foldersMode?" is-on":""}`}
-      aria-pressed={foldersMode} aria-label={foldersMode?"Desligar modo pastas e ver todos os leads com filtros":"Ligar modo pastas"}
+    {view==="leads"&&<button type="button" className={`folders-fab${foldersMode?" is-on":""}`} data-tour="pastas"
+      aria-pressed={foldersMode} aria-label={foldersMode?"Pastas ligado — desligar e ver todos os leads com filtros":"Pastas desligado — ligar modo pastas"}
       onClick={toggleFoldersMode}>
-      <span aria-hidden="true">📁</span> Pastas {foldersMode?"ligado":"desligado"}
+      <svg viewBox="0 0 24 24" fill={foldersMode?"currentColor":"none"} stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
     </button>}
+    {view==="leads"&&<FirstUseTips/>}
 
     {menuId&&menuPos&&(()=>{const tenant=tenants.find(t=>t.id===menuId);if(!tenant)return null;const wa=whatsappUrl(tenant.phone||tenant.whatsapp?.phone);return <>
       <button type="button" className={`menu-scrim tenant-menu-scrim${menuClosing?" closing":""}`} aria-label="Fechar menu" onClick={closeMenu}/>
@@ -2208,7 +2222,13 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
         <div className="tenant-detail-head">
           <div className="tenant-detail-identity"><TenantPortrait name={selected.name}/><div><span className="kicker">RESUMO DO LEAD</span><h2>{selected.name}</h2><p>{[selected.title,selected.phone,selected.email].filter(Boolean).join(" · ")||"Dados de contato não informados"}</p>
             <p className="detail-badges">
+              <span className={`folder-badge folder-${folderOf(selected)}`}>{FOLDER_LABEL[folderOf(selected)]}</span>
               {selected.ownerLabel&&<span className="owner-badge">Cliente {selected.ownerLabel}</span>}
+              <button type="button" className={`sent-chip${sentLabel(selected)?(answeredBy(selected)==="bot"?" sent-bot":" sent-human"):""}`}
+                aria-label={lastSentOf(selected)?`Desfazer marcação de resposta para ${selected.name}`:`Marcar que eu respondi ${selected.name} agora`}
+                onClick={()=>markMessage(selected)}>
+                {sentLabel(selected)?`✓ ${answeredBy(selected)==="bot"?"Bot respondeu":"Você respondeu"} · ${sentLabel(selected)}`:"✓ Marcar que eu respondi"}
+              </button>
               {isWhatsapp&&<span className="badge whatsapp">Veio do WhatsApp</span>}
               {isWhatsapp&&whatsapp?.nomeConfirmado===false&&<span className="badge warn">Nome não confirmado</span>}
             </p>
@@ -2278,7 +2298,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
               <div className="match-facts"><span>{item.property?.dormitorios??"—"} dorm.</span><span>{item.property?.suites??"—"} suítes</span><span>{item.property?.capacidade??"—"} pessoas</span><span>{item.property?.distancia_praia==null?"Distância n/d":item.property.distancia_praia===0?"Pé na areia":`${item.property.distancia_praia} m do mar`}</span></div>
               {item.matched_criteria?.length>0&&<div className="match-tags"><small>ATENDE</small>{item.matched_criteria.map((v,i)=><span className="good" key={i}>✓ {v}</span>)}</div>}
               {item.unmatched_criteria?.length>0&&<div className="match-tags"><small>A CONFIRMAR</small>{item.unmatched_criteria.map((v,i)=><span className="warn" key={i}>! {v}</span>)}</div>}
-              <button type="button" className="match-send-wa" disabled={!!sendingRecId||!validBotPhone(tenantPhone(selected))} onClick={()=>void sendRecommendation(item)}><IconWhatsApp/>{sendingRecId===item.id?"Enviando…":sentRecIds.has(item.id)?"Enviar de novo no WhatsApp":"Enviar no WhatsApp"}</button>
+              <button type="button" className="match-send-wa" disabled={!!sendingRecId||!validBotPhone(tenantPhone(selected))} onClick={()=>void sendRecommendation(item)}><IconWhatsApp/>{sendingRecId===item.id?"Enviando…":sentRecIds.has(item.id)?"Enviar de novo para o lead no WhatsApp":"Enviar para o lead no WhatsApp"}</button>
               <footer>{item.model_name==="automatico"?"Match automático":item.model_name==="filtros"?"Match por filtros do perfil":`Analisado por ${item.model_name}`} · atualizado {new Date(item.generated_at).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})}</footer>
             </div>
           </article>)}</div>:null;

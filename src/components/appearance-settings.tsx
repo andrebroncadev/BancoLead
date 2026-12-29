@@ -30,7 +30,7 @@ export function AppearanceSettings({ email, photo, fallbackPhoto, accountId, isA
     document.body.style.zoom = value === "1" ? "" : value;
     try { localStorage.setItem("bronca-ui-scale-v2", value); } catch { /* segue neste dispositivo */ }
   };
-  /* Perfil igual ao BI: grupos Eu / Tela / Ajudas e permissões / ADM
+  /* Perfil igual ao BI: grupos Eu / Tela / Ajudas / ADM
    * em dobra, ações grandes na zona do polegar (Andre 28/12/2026). */
   return <div className="appearance-settings">
     <details className="settings-group" open>
@@ -68,7 +68,7 @@ export function AppearanceSettings({ email, photo, fallbackPhoto, accountId, isA
       </section>
     </details>
     <details className="settings-group">
-      <summary>Ajudas e permissões</summary>
+      <summary>Ajudas</summary>
       <section className="settings-section">
         <PushToggle />
       </section>
@@ -77,7 +77,6 @@ export function AppearanceSettings({ email, photo, fallbackPhoto, accountId, isA
       <summary>ADM</summary>
       <section className="settings-section">
         <Link className="settings-action" href="/?view=atribuir">Atribuição de leads <span aria-hidden="true">›</span></Link>
-        <Link className="settings-action" href="/?view=revisao">Revisão rápida <span aria-hidden="true">›</span></Link>
         <Link className="settings-action" href="/?view=minha-ia">LLM <span aria-hidden="true">›</span></Link>
       </section>
     </details>}

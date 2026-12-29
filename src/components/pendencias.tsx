@@ -26,12 +26,9 @@ const when = (em: string | null) => em
   : "";
 
 export function Pendencias({
-  items = [], phones = [], qualify = [], manuais = [], leads = [], section = "tudo",
+  items = [], phones = [], qualify = [], manuais = [], leads = [],
 }: {
   items?: Item[]; phones?: string[]; qualify?: Qualify[]; manuais?: Manual[]; leads?: LeadOption[];
-  /* dashboard = promessas/manuais (Fiz/Descartar); revisao = só a
-   * qualificação rápida, ferramenta de ADM (Andre 28/12/2026). */
-  section?: "tudo" | "dashboard" | "revisao";
 }) {
   const [list, setList] = useState(items);
   const [qualifyList, setQualifyList] = useState(qualify);
@@ -158,7 +155,7 @@ export function Pendencias({
     <div>
       {error && <div className="notice error" role="alert">{error}</div>}
 
-      {section !== "revisao" && <>
+      <>
       <h2 className="pendencias-title">Minhas pendências ({manualList.length})</h2>
       <form className="pendencia-add" onSubmit={submitManual}>
         <input type="text" value={manualText} maxLength={500}
@@ -186,8 +183,8 @@ export function Pendencias({
         </div>
       )) : <div className="notice notice-ok" role="status">Nenhuma pendência sua aberta. Adicione acima o que não pode esquecer.</div>}
 
-      </>}
-      {section !== "dashboard" && <>
+      </>
+      <>
       <h2 className="pendencias-title">A qualificar ({qualifyList.length})</h2>
       {qualifyList.length ? qualifyList.map((q) => (
         <div key={q.leadId} className="notice" role="status" style={rowStyle}>
@@ -200,8 +197,8 @@ export function Pendencias({
         </div>
       )) : <div className="notice notice-ok" role="status">Todo mundo qualificado: período, pessoas e orçamento em dia.</div>}
 
-      </>}
-      {section !== "revisao" && <>
+      </>
+      <>
       <h2 className="pendencias-title">Promessas ({list.length})</h2>
       <form className="pendencia-add" onSubmit={submitPromise}>
         <select value={promiseLead} aria-label="Lead da promessa" required onChange={(e) => setPromiseLead(e.target.value)}>
@@ -230,7 +227,7 @@ export function Pendencias({
         </div>
       )) : <div className="notice notice-ok" role="status">Nenhuma promessa pendente. Quando o bot prometer algo a um lead, aparece aqui — ou adicione na mão acima.</div>}
 
-      </>}
+      </>
       {toast && (
         <div className="undo-toast" role="status" aria-live="polite">
           <span>{toast.message}</span>
