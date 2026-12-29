@@ -2001,11 +2001,15 @@ html[data-theme="dark"] .llm-verdict.down,html[data-theme="dark"] .llm-arrow.dow
 .llm-row-nums b{font-size:20px}
 .llm-row-nums small{color:var(--theme-muted)}
 .llm-arrow{font-weight:900;font-size:17px}
-.firstuse{position:fixed;inset:0;z-index:90}
-.firstuse-dim{position:absolute;inset:0;background:rgba(10,16,24,.55)}
-.firstuse-spot{position:fixed;border-radius:16px;box-shadow:0 0 0 9999px rgba(10,16,24,.55);outline:2px solid var(--theme-gold,#c9a227);pointer-events:none}
-.firstuse-card{position:fixed;left:14px;right:14px;max-height:calc(100dvh - 28px);overflow:auto;background:var(--theme-surface);color:var(--theme-text);border:1px solid var(--theme-line);border-radius:18px;padding:18px;box-shadow:0 18px 44px rgba(0,0,0,.32)}
-.firstuse-card strong{font:800 17px Manrope,system-ui,sans-serif}
-.firstuse-card p{margin:8px 0 14px;color:var(--theme-muted);line-height:1.5}
-.firstuse-actions{display:flex;justify-content:space-between;gap:10px}
-.firstuse-actions .btn{min-height:48px;padding:10px 22px}
+/* Tutorial: mesma mecânica/visual do BancoImob (.fux-*) */
+.fux-backdrop{position:fixed;inset:0;z-index:10000;background:transparent;backdrop-filter:none;-webkit-backdrop-filter:none}
+.fux-spotlight{position:fixed;inset:0;pointer-events:none;background:rgba(0,0,0,.72);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
+.fux-guide{position:fixed;z-index:10003;width:min(340px,calc(100vw - 32px));padding:17px 18px 15px;background:#151515;color:#f3ead8;border:1px solid #75664c;border-radius:14px;box-shadow:0 14px 48px rgba(0,0,0,.48)}
+.fux-kicker{font-size:10px;letter-spacing:.13em;font-weight:800;color:#d8c49d}
+.fux-count{float:right;font-size:11px;color:#b7aa91}
+.fux-guide h2{font-size:18px;margin:10px 0 7px;color:#fff4df}
+.fux-guide p{font-size:13px;line-height:1.5;margin:0;color:#d1c7b6}
+.fux-actions{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:16px}
+.fux-actions button{min-height:40px;padding:0 14px;border-radius:9px;font-weight:700;cursor:pointer}
+.fux-skip{background:transparent;border:1px solid #514a3d;color:#d1c7b6}
+.fux-next{background:#cdbb98;border:1px solid #cdbb98;color:#17130d}
