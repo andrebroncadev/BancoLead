@@ -359,7 +359,7 @@ export function BottomNav({ view, userEmail, userPhoto, fallbackPhoto, accountId
             </div>
             <p className="info-email">{userEmail}</p>
             <p className="info-text">Aqui ficam os clientes que procuram casa pra temporada. Você cadastra o lead, manda a primeira mensagem no WhatsApp se apresentando e ativa o bot no lead — aí a IA continua a conversa no seu nome, pergunta datas, pessoas e orçamento e mostra as casas que combinam.</p>
-            <p className="info-text">Quando o cliente está pronto, ele ganha o selo de qualificado no lead. Aí é com você: fechar, gerar o contrato e finalizar o pedido. O jeito de atender você ajusta em Perfil > ADM > LLM.</p>
+            <p className="info-text">Quando o cliente está pronto, ele ganha o selo de qualificado no lead. Aí é com você: fechar, gerar o contrato e finalizar o pedido. O jeito de atender você ajusta em Perfil › ADM › LLM.</p>
 
           </section>
         </div>
