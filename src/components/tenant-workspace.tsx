@@ -730,6 +730,8 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
   const [notice,setNotice]=useState("");
+  const [sendingRecId,setSendingRecId]=useState("");
+  const [sentRecIds,setSentRecIds]=useState<ReadonlySet<string>>(new Set());
   const [fullMessages,setFullMessages]=useState<WhatsappMessage[] | null>(null);
   const [botState,setBotState]=useState<Record<string,boolean>>({});
   const [botStatesLoaded,setBotStatesLoaded]=useState(false);
@@ -1233,6 +1235,40 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
       const rank=(r:Recommendation)=>r.budgetStatus==="dentro"?0:r.budgetStatus==="acima"?2:1;
       return avail(a)-avail(b) || rank(a)-rank(b) || b.compatibility_score-a.compatibility_score;
     }),[recommendations,selectedProfileId]);
+  /* Enviar o imóvel recomendado direto no WhatsApp do lead (Andre
+   * 28/12/2026): toque envia, pelo mesmo canal WAHA/BancoImob do
+   * broadcast, para um destinatário só. Link é o anúncio público do
+   * BI com o corretor dono do lead — nunca a origem do portal. */
+  async function sendRecommendation(item:Recommendation){
+    if(!selected||sendingRecId)return;
+    const phone=tenantPhone(selected);
+    if(!validBotPhone(phone)){setError("Telefone do lead incompleto — corrija o número para enviar no WhatsApp.");return;}
+    if(!navigator.onLine){setError("Sem conexão — o envio no WhatsApp precisa de internet.");return;}
+    const firstName=selected.name.trim().split(/\s+/)[0]||"";
+    const titulo=item.property?.titulo||"esse imóvel";
+    const slug=(selected.ownerLabel||"").toLowerCase().includes("érica")||(selected.ownerLabel||"").toLowerCase().includes("erica")?"erica-bronca":"andre-bronca";
+    const link=anuncioUrl(item.property_id)+"?corretor="+slug;
+    const message=`Oi ${firstName}, separei esse imóvel pra você: ${titulo}${item.priceLabel?` — ${item.priceLabel}`:""}\n${link}`;
+    setSendingRecId(item.id);setError("");setNotice("");haptic(10);
+    try{
+      const r=await sendBroadcast(message,[{telefone:phone,nome:selected.name}]);
+      if(r.error||r.sent!==1){
+        setError(r.error||"Não consegui enviar no WhatsApp agora. Tente de novo.");
+        return;
+      }
+      setSentRecIds(prev=>new Set(prev).add(item.id));
+      const at=new Date().toISOString();
+      setMarkedAt(prev=>({...prev,[selected.id]:at}));
+      setMarkedStatus(prev=>({...prev,[selected.id]:"humano"}));
+      void markLastMessageSent(selected.id,false,"humano").catch(()=>undefined);
+      setNotice(`Enviado no WhatsApp de ${firstName}.`);
+      haptic(14);
+    }catch{
+      setError("Não consegui enviar no WhatsApp agora. Tente de novo.");
+    }finally{
+      setSendingRecId("");
+    }
+  }
   /* Resumo do match no cartão da lista: quantos imóveis livres no
    * período (ou recomendados, sem período) cada lead tem agora. */
   const matchCountByProfile=useMemo(()=>{
@@ -2219,6 +2255,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
               <div className="match-facts"><span>{item.property?.dormitorios??"—"} dorm.</span><span>{item.property?.suites??"—"} suítes</span><span>{item.property?.capacidade??"—"} pessoas</span><span>{item.property?.distancia_praia==null?"Distância n/d":item.property.distancia_praia===0?"Pé na areia":`${item.property.distancia_praia} m do mar`}</span></div>
               {item.matched_criteria?.length>0&&<div className="match-tags"><small>ATENDE</small>{item.matched_criteria.map((v,i)=><span className="good" key={i}>✓ {v}</span>)}</div>}
               {item.unmatched_criteria?.length>0&&<div className="match-tags"><small>A CONFIRMAR</small>{item.unmatched_criteria.map((v,i)=><span className="warn" key={i}>! {v}</span>)}</div>}
+              <button type="button" className="match-send-wa" disabled={!!sendingRecId||!validBotPhone(tenantPhone(selected))} onClick={()=>void sendRecommendation(item)}><IconWhatsApp/>{sendingRecId===item.id?"Enviando…":sentRecIds.has(item.id)?"Enviar de novo no WhatsApp":"Enviar no WhatsApp"}</button>
               <footer>{item.model_name==="automatico"?"Match automático":item.model_name==="filtros"?"Match por filtros do perfil":`Analisado por ${item.model_name}`} · atualizado {new Date(item.generated_at).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})}</footer>
             </div>
           </article>)}</div>:null;
