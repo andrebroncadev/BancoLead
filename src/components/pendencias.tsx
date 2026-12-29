@@ -26,9 +26,9 @@ const when = (em: string | null) => em
   : "";
 
 export function Pendencias({
-  items, phones = [], qualify = [], manuais = [], leads = [], section = "tudo",
+  items = [], phones = [], qualify = [], manuais = [], leads = [], section = "tudo",
 }: {
-  items: Item[]; phones?: string[]; qualify?: Qualify[]; manuais?: Manual[]; leads?: LeadOption[];
+  items?: Item[]; phones?: string[]; qualify?: Qualify[]; manuais?: Manual[]; leads?: LeadOption[];
   /* dashboard = promessas/manuais (Fiz/Descartar); revisao = só a
    * qualificação rápida, ferramenta de ADM (Andre 28/12/2026). */
   section?: "tudo" | "dashboard" | "revisao";
