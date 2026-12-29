@@ -948,3 +948,88 @@ export async function getLeadSyncState(leadId: string): Promise<LeadSyncState> {
     } : undefined,
   };
 }
+
+/* Transmissão: registra destinatários para saber quem respondeu
+ * depois (Andre 28/12/2026). Só leads entram no registro — a lista
+ * "todo meu WhatsApp" continua transitória para quem não é lead. */
+const canonPhone = (v: string) => {
+  const d = String(v || "").replace(/\D/g, "");
+  return d.length <= 11 && d ? "55" + d : d;
+};
+
+export async function registrarTransmissao(
+  mensagem: string,
+  destinatarios: { leadId?: string | null; nome: string; telefone: string }[],
+): Promise<{ success?: boolean; error?: string }> {
+  const supabase = await createSupabaseServerClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return { error: "Sua sessão expirou. Entre novamente." };
+  const rows = destinatarios
+    .map((d) => ({ lead_id: d.leadId || null, nome: String(d.nome || "").slice(0, 120), telefone: canonPhone(d.telefone) }))
+    .filter((d) => d.telefone.length >= 12);
+  if (!rows.length) return { success: true };
+  const { data: transmissao, error } = await supabase
+    .from("bancolead_transmissoes")
+    .insert({ created_by: user.id, mensagem: String(mensagem || "").slice(0, 2000), total: rows.length })
+    .select("id").single();
+  if (error || !transmissao) return { error: "Não consegui registrar a transmissão." };
+  const { error: destError } = await supabase
+    .from("bancolead_transmissao_destinatarios")
+    .insert(rows.map((r) => ({ ...r, transmissao_id: transmissao.id })));
+  if (destError) return { error: "Não consegui registrar os destinatários." };
+  return { success: true };
+}
+
+export type UltimaTransmissao = {
+  em: string; total: number;
+  respondidos: { nome: string; leadId: string | null; telefone: string; respondeuEm: string }[];
+};
+
+export async function ultimaTransmissao(): Promise<{ transmissao?: UltimaTransmissao | null; error?: string }> {
+  const supabase = await createSupabaseServerClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return { error: "Sua sessão expirou. Entre novamente." };
+  const { data: transmissao } = await supabase
+    .from("bancolead_transmissoes")
+    .select("id,total,created_at")
+    .order("created_at", { ascending: false }).limit(1).maybeSingle();
+  if (!transmissao) return { transmissao: null };
+  const { data: dests } = await supabase
+    .from("bancolead_transmissao_destinatarios")
+    .select("id,lead_id,nome,telefone,enviado_em,respondeu_em")
+    .eq("transmissao_id", transmissao.id);
+  const rows = dests || [];
+  /* Reconcilia: conversa do lead atualizada depois do envio conta
+   * como resposta, mesmo se a marcação do webhook não tiver pego. */
+  const pendentes = rows.filter((r) => !r.respondeu_em && r.lead_id);
+  if (pendentes.length) {
+    const { data: profiles } = await supabase
+      .from("lead_search_profiles")
+      .select("lead_id,regras")
+      .in("lead_id", pendentes.map((r) => r.lead_id as string));
+    const atualizadoPorLead = new Map<string, string>();
+    (profiles || []).forEach((p) => {
+      const regras = p.regras && typeof p.regras === "object" ? p.regras as Record<string, unknown> : {};
+      const em = typeof regras.whatsapp_atualizado_em === "string" ? regras.whatsapp_atualizado_em : "";
+      if (em) atualizadoPorLead.set(p.lead_id as string, em);
+    });
+    for (const row of pendentes) {
+      const em = atualizadoPorLead.get(row.lead_id as string);
+      if (em && new Date(em).getTime() > new Date(row.enviado_em as string).getTime()) {
+        row.respondeu_em = em;
+        await supabase.from("bancolead_transmissao_destinatarios")
+          .update({ respondeu_em: em }).eq("id", row.id).is("respondeu_em", null);
+      }
+    }
+  }
+  return {
+    transmissao: {
+      em: transmissao.created_at as string,
+      total: (transmissao.total as number) || rows.length,
+      respondidos: rows
+        .filter((r) => r.respondeu_em)
+        .sort((a, b) => String(a.respondeu_em).localeCompare(String(b.respondeu_em)))
+        .map((r) => ({ nome: r.nome as string, leadId: (r.lead_id as string | null) || null, telefone: r.telefone as string, respondeuEm: r.respondeu_em as string })),
+    },
+  };
+}

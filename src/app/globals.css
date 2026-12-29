@@ -1934,3 +1934,15 @@ html[data-theme="dark"] .atribuicao-undo{color:var(--theme-gold)}
 .match-send-wa .menu-ico{width:16px;height:16px}
 .match-send-wa:disabled{opacity:.45;cursor:default}
 .match-send-wa:not(:disabled):active{transform:scale(.98)}
+
+.tenant-wa-btn{flex:0 0 auto;width:38px;height:38px;border-radius:999px;display:grid;place-items:center;background:#e7f8ee;border:1px solid #bfe8cf;color:#1f9d55}
+.tenant-wa-btn .menu-ico{width:20px;height:20px}
+.tenant-wa-btn:active{transform:scale(.95)}
+html[data-theme="dark"] .tenant-wa-btn{background:#123324;border-color:#1e4d36;color:#4ade80}
+.dash-list{display:grid}
+.dash-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 2px;border-top:1px solid var(--theme-line);color:inherit;text-decoration:none;min-height:44px}
+.dash-row:first-child{border-top:0}
+.dash-row-main{min-width:0;display:grid}
+.dash-row-main strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dash-row-main small{color:var(--theme-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dash-row-when{flex:0 0 auto;color:var(--theme-muted);font-size:12px;font-weight:700}

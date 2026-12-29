@@ -510,7 +510,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   }
   const recommendedCount = recommendationViews.filter((item) => item.availability !== "indisponivel").length;
 
-  const manualPendencias = view === "pendencias"
+  const manualPendencias = view === "pendencias" || view === "dashboard"
     ? ((await supabase.from("bancolead_pendencias")
         .select("id,texto,lead_id,created_at,created_by")
         .eq("status", "aberta").order("created_at", { ascending: false }).limit(200)).data || [])
@@ -544,7 +544,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           ) : view === "atribuir" ? (
             <section id="atribuir"><Atribuicao leads={tenants.filter(t => !t.finished)} /></section>
           ) : view === "dashboard" ? (
-            <section id="dashboard"><DashboardComercial records={tenants.map(t => ({ id: t.id, createdAt: t.createdAt, finalizedAt: t.finalizedAt, finished: t.finished, reason: t.finishReason }))} /></section>
+            <section id="dashboard"><DashboardComercial leads={tenants.map(t => ({ id: t.id, name: t.name, finished: t.finished, source: t.source, atribuido: t.atribuido, missingInfo: t.missingInfo, promessas: t.promessas || [], lastActivityAt: t.lastActivityAt, lastMessageSentAt: t.lastMessageSentAt ?? null, createdAt: t.createdAt, ownerLabel: t.ownerLabel ?? null }))} manuais={manualPendencias} /></section>
           ) : (
             <>
               {profilesError&&<div className="notice error">Não foi possível carregar os perfis de temporada. Verifique o acesso ao workspace.</div>}

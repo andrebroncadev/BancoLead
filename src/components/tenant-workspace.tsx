@@ -8,7 +8,7 @@ import { flushSync } from "react-dom";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { haptic } from "@/components/elastic";
-import { getBotActive, getBotStatesVerified, markLastMessageSent, getWahaTunnelUrl, saveWahaTunnelUrl, getPending7d, markPromiseDone, sendBroadcast, startBroadcastJob, getBroadcastJobProgress, getWhatsappChats, type BroadcastJobProgress, setBotActive, setBotAll, setLeadFinished, updateLead, updateLeadCharacteristics, ensureLeadProfile, type WhatsappChatsDiagnostics } from "@/app/actions";
+import { getBotActive, getBotStatesVerified, markLastMessageSent, getWahaTunnelUrl, saveWahaTunnelUrl, getPending7d, markPromiseDone, sendBroadcast, startBroadcastJob, getBroadcastJobProgress, registrarTransmissao, ultimaTransmissao, type UltimaTransmissao, getWhatsappChats, type BroadcastJobProgress, setBotActive, setBotAll, setLeadFinished, updateLead, updateLeadCharacteristics, ensureLeadProfile, type WhatsappChatsDiagnostics } from "@/app/actions";
 import { BudgetInput, PeoplePicker } from "@/components/people-budget-inputs";
 import { anuncioUrl, budgetLabel, formatDateBR, formatPeriodBR, relativeActivity, stripAnnouncementLink, whatsappUrl } from "@/lib/consulta";
 import { OFFLINE_QUEUE_EVENT, enqueueOfflineOp, getOfflineSnapshot, listOfflineOps, saveOfflineSnapshot, type OfflineOp } from "@/lib/offline";
@@ -771,6 +771,17 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
   const [snowOccasion,setSnowOccasion]=useState<BroadcastOccasion|null>(null);
   const [broadcastOccasionId,setBroadcastOccasionId]=useState("natal");
   const [broadcastProgress,setBroadcastProgress]=useState("");
+  const [ultimaTransm,setUltimaTransm]=useState<UltimaTransmissao|null>(null);
+  useEffect(()=>{ if(broadcastOpen) void ultimaTransmissao().then(r=>setUltimaTransm(r.transmissao||null)).catch(()=>{}); },[broadcastOpen]);
+  /* Registro p/ saber quem respondeu: só quem é lead entra; a lista
+   * do WhatsApp pessoal continua transitória. */
+  const registrarLeadsTransmissao=(message:string,recipients:{nome:string;telefone:string}[])=>{
+    const canon=(v:string)=>{const d=String(v||"").replace(/\D/g,"");return d.length<=11&&d?"55"+d:d;};
+    const byPhone=new Map(tenants.map(t=>[canon(tenantPhone(t)),t]));
+    const matched=new Map<string,{leadId:string;nome:string;telefone:string}>();
+    recipients.forEach(c=>{const t=byPhone.get(canon(c.telefone));if(t)matched.set(t.id,{leadId:t.id,nome:t.name,telefone:tenantPhone(t)});});
+    if(matched.size) void registrarTransmissao(message,[...matched.values()]).catch(()=>{});
+  };
   /* Segundo plano NO CELULAR (decisão do Andre: PC fica para depois):
    * o envio anda pela tela com Wake Lock e notificação; se o app
    * for congelado/fechado, o estado guardado só neste aparelho
@@ -1072,6 +1083,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
       // Com falha confirmada, o estado local fica para retomar só
       // as falhas; sem falha, concluiu e o estado é apagado.
       persistPhoneSend(state.failedIds.length?{...state,status:"parado",inflightIds:[]}:null);
+      registrarLeadsTransmissao(message,state.recipients.filter(c=>state.doneIds.includes(c.chatId)));
       setBroadcastProgress(finalText);
       setNotice(finalText);
       notifyPhoneSend("BancoLead — envio terminou",summary(state)+(uncertain.length?". "+uncertain.length+" incerta(s) para conferir no WhatsApp.":"."));
@@ -1108,6 +1120,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
       const r=await startBroadcastJob(message,broadcastWhatsappOn.map(c=>({telefone:c.telefone,nome:c.nome,chatId:c.chatId,incluidoLista:c.incluidoLista===true})));
       if(r.error||!r.job){setBroadcastError(r.error||"O servidor do seu PC não aceitou o envio.");return;}
       setBroadcastJob(r.job);
+      registrarLeadsTransmissao(message,broadcastWhatsappOn);
       setBroadcastConfirm(false);
       setNotice("Envio em segundo plano iniciado no seu PC para "+r.job.total+" pessoa(s). Pode fechar o app: ele continua sozinho e avisa por notificação quando terminar.");
     }catch{ setBroadcastError("Não consegui iniciar o envio em segundo plano agora."); }
@@ -1136,6 +1149,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
         setMarkedAt(prev=>{const next={...prev};received.forEach(t=>{next[t.id]=at;});return next;});
         setMarkedStatus(prev=>{const next={...prev};received.forEach(t=>{next[t.id]="humano";});return next;});
         await Promise.allSettled(received.map(t=>markLastMessageSent(t.id,false,"humano")));
+        void registrarTransmissao(broadcastMsg.trim(),received.map(t=>({leadId:t.id,nome:t.name,telefone:tenantPhone(t)}))).catch(()=>{});
       }
       setNotice("Mensagem enviada para "+(r.sent??0)+" lead(s)"+((r.failed??0)>0?"; "+r.failed+" falharam.":"."));
       setBroadcastOpen(false);
@@ -1911,6 +1925,10 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
           <div className="info-head"><div><small className="kicker">WHATSAPP · TODOS</small><h2>Enviar mensagem para todos</h2></div>
           <button type="button" className="info-close" aria-label="Fechar" disabled={broadcastBusy} onClick={closeBroadcast}>×</button></div>
           <p className="info-text">{broadcastWhatsapp?"Todo o seu WhatsApp: conversas individuais (pessoal, proprietários e leads), fora grupos, status, quem está sem nome, empresas e quem você excluiu. A mensagem vai igual para todo mundo, só {nome} vira o primeiro nome certo de cada pessoa. Ninguém dessa lista é salvo no BancoLead. Confira a lista e desligue quem não deve receber.":"A mensagem vai igual para todos os selecionados, só {nome} vira o primeiro nome certo de cada lead. Confira a lista e desligue quem não deve receber."}</p>
+          {ultimaTransm&&<div className="info-text" role="status">
+            <p><strong>Última transmissão:</strong> {ultimaTransm.respondidos.length} de {ultimaTransm.total} lead(s) responderam.</p>
+            {ultimaTransm.respondidos.length>0&&<p>{ultimaTransm.respondidos.slice(0,12).map((r,i)=><span key={r.telefone+i}>{i>0?" · ":""}<a href={"https://wa.me/"+r.telefone} target="_blank" rel="noreferrer">{r.nome}</a></span>)}{ultimaTransm.respondidos.length>12?" · …":""}</p>}
+          </div>}
           <label className="tunnel-field"><span>{"Mensagem ({nome} = primeiro nome de cada um)"}</span>
             <textarea rows={4} value={broadcastMsg} placeholder={broadcastWhatsapp?"Ex.: "+occasionById(broadcastOccasionId).baseText:"Ex.: Oi, {nome}! Passando pra saber como anda sua busca por aqui."} onChange={e=>setBroadcastMsg(e.currentTarget.value)} /></label>
           {!broadcastWhatsapp&&<label className="broadcast-finished"><input type="checkbox" checked={broadcastFinished} onChange={e=>setBroadcastFinished(e.currentTarget.checked)} /> Leads inativos</label>}{!broadcastWhatsapp&&<div className="broadcast-groups" role="group" aria-label="Selecionar por grupo">
@@ -2136,6 +2154,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
               onToggle={()=>toggleBot(tenant)}/>
             <small>{!botStatesLoaded?"lendo…":tenant.finished?"finalizado":!validBotPhone(tenantPhone(tenant))?"tel. incompleto":botState[tenant.id]?"Bot ativo":"Bot inativo"}</small>
           </span>
+          {wa&&validBotPhone(tenantPhone(tenant))&&<a className="tenant-wa-btn" href={wa} target="_blank" rel="noreferrer" aria-label={`Conversar com ${tenant.name} no WhatsApp`} title="WhatsApp" onClick={e=>e.stopPropagation()}><IconWhatsApp/></a>}
           <span className="tenant-menu-wrap">
             <button className="tenant-menu-btn" type="button" aria-label={`Opções de ${tenant.name}`} aria-haspopup="menu" aria-expanded={menuId===tenant.id} onClick={(e)=>openMenu(tenant,e.currentTarget)}>⋯</button>
           </span>
