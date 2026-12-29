@@ -283,22 +283,121 @@ export async function getWhatsappChats(): Promise<{ chats?: { nome: string; tele
 
 /** Mensagem para todos, SEM contexto (regra do Andre, 26/12/2026):
  * o texto vai literal para todo mundo, só {nome} vira o primeiro
- * nome certo de cada um. Só admin; envio pelo WAHA via BancoImob. */
-export async function sendBroadcast(message: string, recipients: { telefone: string; nome: string; chatId?: string; incluidoLista?: boolean }[]): Promise<{ success?: boolean; sent?: number; failed?: number; skipped?: number; results?: { nome: string; telefone?: string; chatId?: string; ok: boolean; skipped?: boolean; error?: string }[]; error?: string }> {
+ * nome certo de cada um. Só admin; envio pelo WAHA via BancoImob.
+ *
+ * Registro sem silêncio (29/12/2026: os 2 primeiros envios do dia
+ * chegaram mas não gravaram — o registro era uma chamada separada,
+ * depois do envio, com o erro engolido na tela): com `registrar`,
+ * transmissão e destinatários gravam ANTES do envio, aqui dentro;
+ * se o registro falhar, nada é enviado e o erro volta visível.
+ * Quem não receber sai do registro depois; falha nessa limpeza ou
+ * no eco em whatsapp_mensagens volta em `registroAviso` e vai para
+ * o log — nunca reenvia por causa de registro. */
+export async function sendBroadcast(message: string, recipients: { telefone: string; nome: string; chatId?: string; incluidoLista?: boolean; leadId?: string }[], registrar = false): Promise<{ success?: boolean; sent?: number; failed?: number; skipped?: number; results?: { nome: string; telefone?: string; chatId?: string; ok: boolean; skipped?: boolean; error?: string }[]; error?: string; registroAviso?: string }> {
+  const canon = (v: string) => { const d = String(v || "").replace(/\D/g, ""); return d.length <= 11 && d ? "55" + d : d; };
+  const render = (nome: string) => {
+    const first = String(nome || "").trim().split(/\s+/)[0] || "";
+    return first ? message.replace(/\{nome\}/gi, first) : message.replace(/\{nome\}/gi, "").replace(/[ \t]{2,}/g, " ").trim();
+  };
+  const leadRecipients = recipients.filter((r) => r.leadId && !r.chatId);
+  let supabase: Awaited<ReturnType<typeof createSupabaseServerClient>> | null = null;
+  let transmissaoId = "";
+  const apagarRegistro = async () => {
+    if (!transmissaoId || !supabase) return;
+    const { error } = await supabase.from("bancolead_transmissoes").delete().eq("id", transmissaoId);
+    if (error) console.error("[BL transmissão] não consegui apagar registro de envio que não saiu:", error.message);
+    transmissaoId = "";
+  };
   try {
+    if (registrar && leadRecipients.length) {
+      supabase = await createSupabaseServerClient();
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) return { error: "Sua sessão expirou. Entre novamente. Nada foi enviado." };
+      const rows = leadRecipients.map((r) => ({ lead_id: r.leadId as string, nome: String(r.nome || "").slice(0, 120), telefone: canon(r.telefone) }));
+      const { data: transmissao, error } = await supabase
+        .from("bancolead_transmissoes")
+        .insert({ created_by: user.id, mensagem: String(message || "").slice(0, 2000), total: rows.length })
+        .select("id").single();
+      if (error || !transmissao) {
+        console.error("[BL transmissão] registro pré-envio falhou, nada enviado:", error?.message || "sem linha");
+        return { error: "Não enviei: não consegui registrar a transmissão antes do envio. Tente de novo." };
+      }
+      transmissaoId = transmissao.id as string;
+      const { error: destError } = await supabase
+        .from("bancolead_transmissao_destinatarios")
+        .insert(rows.map((r) => ({ ...r, transmissao_id: transmissaoId })));
+      if (destError) {
+        console.error("[BL transmissão] destinatários pré-envio falharam, nada enviado:", destError.message);
+        await apagarRegistro();
+        return { error: "Não enviei: não consegui registrar os destinatários antes do envio. Tente de novo." };
+      }
+    }
     // O BancoImob tem orçamento duro de ~42s no broadcast de
     // ocasião; 50s aqui distingue "demorou demais" de erro dele,
     // sem repetir envio automaticamente.
     const { status, data } = await botControl("", { method: "POST", timeoutMs: 50000, body: { action: "broadcast", message, recipients } });
-    if (status === 504) return { error: "O BancoImob demorou demais para responder ao envio." };
-    if (status !== 200) return { error: typeof data.error === "string" ? data.error : "O BancoImob respondeu com erro ao envio." };
-    return { success: true, sent: typeof data.sent === "number" ? data.sent : 0, failed: typeof data.failed === "number" ? data.failed : 0, skipped: typeof data.skipped === "number" ? data.skipped : 0, results: Array.isArray(data.results) ? data.results as { nome: string; telefone?: string; chatId?: string; ok: boolean; skipped?: boolean; error?: string }[] : [] };
+    if (status !== 200) {
+      // 400/401/403/503 são recusas antes de qualquer envio: o
+      // registro prévio sai. Timeout/500 é incerto (pode ter
+      // enviado): o registro fica e o aviso manda conferir.
+      const nadaSaiu = [400, 401, 403, 503].includes(status);
+      if (nadaSaiu) await apagarRegistro();
+      const erro = status === 504
+        ? "O BancoImob demorou demais para responder ao envio."
+        : typeof data.error === "string" ? data.error : "O BancoImob respondeu com erro ao envio.";
+      return { error: erro, ...(transmissaoId ? { registroAviso: "O registro da transmissão ficou mantido porque o envio pode ter saído — confira no WhatsApp antes de reenviar." } : {}) };
+    }
+    const results = Array.isArray(data.results) ? data.results as { nome: string; telefone?: string; chatId?: string; ok: boolean; skipped?: boolean; error?: string }[] : [];
+    const avisos: string[] = [];
+    const okPhones = new Set(results.filter((x) => x.ok).map((x) => canon(x.telefone || "")));
+    const okNames = new Set(results.filter((x) => x.ok && !x.telefone).map((x) => x.nome));
+    const recebeu = (r: { telefone: string; nome: string }) => okPhones.has(canon(r.telefone)) || okNames.has(r.nome);
+    if (transmissaoId && supabase) {
+      const okRows = leadRecipients.filter(recebeu);
+      if (!okRows.length) {
+        await apagarRegistro();
+      } else if (okRows.length < leadRecipients.length) {
+        const fora = leadRecipients.filter((r) => !recebeu(r)).map((r) => canon(r.telefone));
+        const { error: delError } = await supabase.from("bancolead_transmissao_destinatarios")
+          .delete().eq("transmissao_id", transmissaoId).in("telefone", fora);
+        const { error: totError } = await supabase.from("bancolead_transmissoes")
+          .update({ total: okRows.length }).eq("id", transmissaoId);
+        if (delError || totError) {
+          console.error("[BL transmissão] limpeza de quem não recebeu falhou:", delError?.message || totError?.message);
+          avisos.push("A mensagem foi, mas o registro da transmissão ficou com quem não recebeu — não reenvie por isso.");
+        }
+      }
+    }
+    // Eco no histórico do bot: o broadcast não gravava em
+    // whatsapp_mensagens e o webhook fromMe não chega para envio
+    // pela API — o bot ficava sem saber o que foi mandado.
+    const ecoAlvos = leadRecipients.filter(recebeu);
+    if (ecoAlvos.length) {
+      supabase = supabase || await createSupabaseServerClient();
+      for (const r of ecoAlvos) {
+        const telefone = canon(r.telefone);
+        const conteudo = render(r.nome);
+        const { data: ultima } = await supabase.from("whatsapp_mensagens")
+          .select("conteudo,created_at").eq("telefone", telefone).eq("role", "model")
+          .order("created_at", { ascending: false }).limit(1).maybeSingle();
+        if (ultima && ultima.conteudo === conteudo && Date.now() - new Date(ultima.created_at as string).getTime() < 120000) continue;
+        const { error: ecoError } = await supabase.from("whatsapp_mensagens")
+          .insert({ telefone, role: "model", conteudo });
+        if (ecoError) {
+          console.error("[BL transmissão] eco em whatsapp_mensagens falhou:", ecoError.message);
+          if (!avisos.some((a) => a.includes("histórico"))) avisos.push("A mensagem foi, mas não gravou no histórico da conversa — não reenvie por isso.");
+        }
+      }
+    }
+    return { success: true, sent: typeof data.sent === "number" ? data.sent : 0, failed: typeof data.failed === "number" ? data.failed : 0, skipped: typeof data.skipped === "number" ? data.skipped : 0, results, ...(avisos.length ? { registroAviso: avisos.join(" ") } : {}) };
   } catch (e) {
     const name = e && typeof e === "object" && "name" in e ? String((e as { name?: unknown }).name || "") : "";
+    const aviso = transmissaoId ? { registroAviso: "O registro da transmissão ficou mantido porque o envio pode ter saído — confira no WhatsApp antes de reenviar." } : {};
     if (name === "TimeoutError" || name === "AbortError") {
-      return { error: "O BancoImob demorou demais para responder ao envio." };
+      return { error: "O BancoImob demorou demais para responder ao envio.", ...aviso };
     }
-    return { error: "Não consegui falar com o BancoImob para enviar." };
+    console.error("[BL transmissão] envio falhou:", e instanceof Error ? e.message : e);
+    return { error: "Não consegui falar com o BancoImob para enviar.", ...aviso };
   }
 }
 
@@ -984,11 +1083,17 @@ export async function registrarTransmissao(
     .from("bancolead_transmissoes")
     .insert({ created_by: user.id, mensagem: String(mensagem || "").slice(0, 2000), total: rows.length })
     .select("id").single();
-  if (error || !transmissao) return { error: "Não consegui registrar a transmissão." };
+  if (error || !transmissao) {
+    console.error("[BL transmissão] registrarTransmissao falhou:", error?.message || "sem linha");
+    return { error: "Não consegui registrar a transmissão." };
+  }
   const { error: destError } = await supabase
     .from("bancolead_transmissao_destinatarios")
     .insert(rows.map((r) => ({ ...r, transmissao_id: transmissao.id })));
-  if (destError) return { error: "Não consegui registrar os destinatários." };
+  if (destError) {
+    console.error("[BL transmissão] registrar destinatários falhou:", destError.message);
+    return { error: "Não consegui registrar os destinatários." };
+  }
   return { success: true };
 }
 

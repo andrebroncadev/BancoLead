@@ -780,12 +780,18 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
   useEffect(()=>{ if(broadcastOpen) void ultimaTransmissao().then(r=>setUltimaTransm(r.transmissao||null)).catch(()=>{}); },[broadcastOpen]);
   /* Registro p/ saber quem respondeu: só quem é lead entra; a lista
    * do WhatsApp pessoal continua transitória. */
-  const registrarLeadsTransmissao=(message:string,recipients:{nome:string;telefone:string}[])=>{
+  /* Aguarda e devolve aviso visível se falhar: registro nunca falha
+   * em silêncio, e falha de registro nunca vira reenvio. */
+  const registrarLeadsTransmissao=async(message:string,recipients:{nome:string;telefone:string}[]):Promise<string>=>{
     const canon=(v:string)=>{const d=String(v||"").replace(/\D/g,"");return d.length<=11&&d?"55"+d:d;};
     const byPhone=new Map(tenants.map(t=>[canon(tenantPhone(t)),t]));
     const matched=new Map<string,{leadId:string;nome:string;telefone:string}>();
     recipients.forEach(c=>{const t=byPhone.get(canon(c.telefone));if(t)matched.set(t.id,{leadId:t.id,nome:t.name,telefone:tenantPhone(t)});});
-    if(matched.size) void registrarTransmissao(message,[...matched.values()]).catch(()=>{});
+    if(!matched.size) return "";
+    try{
+      const r=await registrarTransmissao(message,[...matched.values()]);
+      return r.error?" O registro da transmissão falhou — a mensagem foi, não reenvie por isso.":"";
+    }catch{ return " O registro da transmissão falhou — a mensagem foi, não reenvie por isso."; }
   };
   /* Segundo plano NO CELULAR (decisão do Andre: PC fica para depois):
    * o envio anda pela tela com Wake Lock e notificação; se o app
@@ -1088,10 +1094,10 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
       // Com falha confirmada, o estado local fica para retomar só
       // as falhas; sem falha, concluiu e o estado é apagado.
       persistPhoneSend(state.failedIds.length?{...state,status:"parado",inflightIds:[]}:null);
-      registrarLeadsTransmissao(message,state.recipients.filter(c=>state.doneIds.includes(c.chatId)));
-      setBroadcastProgress(finalText);
-      setNotice(finalText);
-      notifyPhoneSend("BancoLead — envio terminou",summary(state)+(uncertain.length?". "+uncertain.length+" incerta(s) para conferir no WhatsApp.":"."));
+      const avisoRegistro=await registrarLeadsTransmissao(message,state.recipients.filter(c=>state.doneIds.includes(c.chatId)));
+      setBroadcastProgress(finalText+avisoRegistro);
+      setNotice(finalText+avisoRegistro);
+      notifyPhoneSend("BancoLead — envio terminou",summary(state)+(uncertain.length?". "+uncertain.length+" incerta(s) para conferir no WhatsApp.":".")+avisoRegistro);
       if(!state.failedIds.length) setBroadcastConfirm(false);
     }finally{
       setPhoneSending(false);
@@ -1125,9 +1131,9 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
       const r=await startBroadcastJob(message,broadcastWhatsappOn.map(c=>({telefone:c.telefone,nome:c.nome,chatId:c.chatId,incluidoLista:c.incluidoLista===true})));
       if(r.error||!r.job){setBroadcastError(r.error||"O servidor do seu PC não aceitou o envio.");return;}
       setBroadcastJob(r.job);
-      registrarLeadsTransmissao(message,broadcastWhatsappOn);
+      const avisoRegistro=await registrarLeadsTransmissao(message,broadcastWhatsappOn);
       setBroadcastConfirm(false);
-      setNotice("Envio em segundo plano iniciado no seu PC para "+r.job.total+" pessoa(s). Pode fechar o app: ele continua sozinho e avisa por notificação quando terminar.");
+      setNotice("Envio em segundo plano iniciado no seu PC para "+r.job.total+" pessoa(s). Pode fechar o app: ele continua sozinho e avisa por notificação quando terminar."+avisoRegistro);
     }catch{ setBroadcastError("Não consegui iniciar o envio em segundo plano agora."); }
     finally{ setBroadcastBusy(false); }
   }
@@ -1141,22 +1147,27 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
     }
     try{
       if(!broadcastMsg.trim()){setBroadcastError("Escreva a mensagem. Use {nome} para o primeiro nome de cada lead.");return;}
-      const r=await sendBroadcast(broadcastMsg.trim(),broadcastOn.map(t=>({telefone:tenantPhone(t),nome:t.name})));
-      if(r.error){setBroadcastError(r.error);return;}
+      /* Registro da transmissão grava no servidor ANTES do envio
+       * (registrar=true): se falhar, nada sai e o erro aparece. */
+      const r=await sendBroadcast(broadcastMsg.trim(),broadcastOn.map(t=>({telefone:tenantPhone(t),nome:t.name,leadId:t.id})),true);
+      if(r.error){setBroadcastError(r.error+(r.registroAviso?" "+r.registroAviso:""));return;}
       /* Quem recebeu fica marcado como resposta sua (humano, verde)
        * no card. Sem results, não marca ninguém. */
       const canon=(v:string)=>{const d=String(v||"").replace(/\D/g,"");return d.length<=11&&d?"55"+d:d;};
       const okPhones=new Set((r.results||[]).filter(x=>x.ok).map(x=>canon(x.telefone||"")));
       const okNames=new Set((r.results||[]).filter(x=>x.ok&&!x.telefone).map(x=>x.nome));
       const received=broadcastOn.filter(t=>okPhones.has(canon(tenantPhone(t)))||okNames.has(t.name));
+      const avisos:string[]=[];
+      if(r.registroAviso) avisos.push(r.registroAviso);
+      if((r.sent??0)>0&&!received.length) avisos.push("Não consegui casar quem recebeu para marcar no card — confira antes de reenviar.");
       if(received.length){
         const at=new Date().toISOString();
         setMarkedAt(prev=>{const next={...prev};received.forEach(t=>{next[t.id]=at;});return next;});
         setMarkedStatus(prev=>{const next={...prev};received.forEach(t=>{next[t.id]="humano";});return next;});
-        await Promise.allSettled(received.map(t=>markLastMessageSent(t.id,false,"humano")));
-        void registrarTransmissao(broadcastMsg.trim(),received.map(t=>({leadId:t.id,nome:t.name,telefone:tenantPhone(t)}))).catch(()=>{});
+        const marks=await Promise.allSettled(received.map(t=>markLastMessageSent(t.id,false,"humano")));
+        if(marks.some(m=>m.status==="rejected"||m.value?.error)) avisos.push("A marcação de respondido no card falhou — a mensagem foi, não reenvie por isso.");
       }
-      setNotice("Mensagem enviada para "+(r.sent??0)+" lead(s)"+((r.failed??0)>0?"; "+r.failed+" falharam.":"."));
+      setNotice("Mensagem enviada para "+(r.sent??0)+" lead(s)"+((r.failed??0)>0?"; "+r.failed+" falharam.":".")+(avisos.length?" "+avisos.join(" "):""));
       setBroadcastOpen(false);
     }catch{ setBroadcastError("Não consegui enviar agora. Confira o túnel WAHA e tente de novo."); }
     finally{ setBroadcastBusy(false); }
@@ -1270,7 +1281,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
     const message=`Oi ${firstName}, separei esse imóvel pra você: ${titulo}${item.priceLabel?` — ${item.priceLabel}`:""}\n${link}`;
     setSendingRecId(item.id);setError("");setNotice("");haptic(10);
     try{
-      const r=await sendBroadcast(message,[{telefone:phone,nome:selected.name}]);
+      const r=await sendBroadcast(message,[{telefone:phone,nome:selected.name,leadId:selected.id}]);
       if(r.error||r.sent!==1){
         setError(r.error||"Não consegui enviar no WhatsApp agora. Tente de novo.");
         return;
@@ -1280,7 +1291,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
       setMarkedAt(prev=>({...prev,[selected.id]:at}));
       setMarkedStatus(prev=>({...prev,[selected.id]:"humano"}));
       void markLastMessageSent(selected.id,false,"humano").catch(()=>undefined);
-      setNotice(`Enviado no WhatsApp de ${firstName}.`);
+      setNotice(`Enviado no WhatsApp de ${firstName}.`+(r.registroAviso?" "+r.registroAviso:""));
       haptic(14);
     }catch{
       setError("Não consegui enviar no WhatsApp agora. Tente de novo.");
