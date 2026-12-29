@@ -30,49 +30,56 @@ export function AppearanceSettings({ email, photo, fallbackPhoto, accountId, isA
     document.body.style.zoom = value === "1" ? "" : value;
     try { localStorage.setItem("bronca-ui-scale-v2", value); } catch { /* segue neste dispositivo */ }
   };
+  /* Perfil igual ao BI: grupos Eu / Tela / Ajudas e permissões / ADM
+   * em dobra, ações grandes na zona do polegar (Andre 28/12/2026). */
   return <div className="appearance-settings">
-    <section className="settings-section settings-profile" aria-labelledby="settings-profile-title">
-      <div><small>PERFIL</small><h2 id="settings-profile-title">Sua conta</h2><p>{email}</p></div>
-      <ProfilePhotoEditor photo={photo} fallbackPhoto={fallbackPhoto} accountId={accountId} email={email} />
-    </section>
-    <section className="settings-section" aria-labelledby="settings-visual-title">
-      <div className="settings-heading"><div><small>APARÊNCIA</small><h2 id="settings-visual-title">Tema e contraste</h2></div></div>
-      <fieldset className="settings-themes"><legend className="sr-only">Tema da interface</legend>
-        {themeChoices.map(item => <label key={item.id} className={appearance.theme === item.id ? "selected" : ""}>
-          <input type="radio" name="theme" value={item.id} checked={appearance.theme === item.id} onChange={() => choose({ theme: item.id })} />
-          <span className={"theme-swatch swatch-" + item.id} aria-hidden="true"><i/><i/><i/></span>
-          <span><strong>{item.label}</strong></span>
-        </label>)}
-      </fieldset>
-      <label className="settings-scale">Tamanho da interface
-        <select value={scale} onChange={event => changeScale(event.target.value)}>
-          {[["0.9","90%"],["0.95","95%"],["1","100%"],["1.05","105%"],["1.1","110%"]].map(([value,label]) => <option key={value} value={value}>{label}</option>)}
-        </select>
-      </label>
-    </section>
-    <section className="settings-section" aria-labelledby="settings-nav-title">
-      <div className="settings-heading"><div><small>NAVEGAÇÃO</small><h2 id="settings-nav-title">Posição do menu</h2></div></div>
-      <fieldset className="settings-nav"><legend className="sr-only">Posição do menu</legend>
-        {navChoices.map(item => <label key={item.id} className={appearance.nav === item.id ? "selected" : ""}>
-          <input type="radio" name="nav" value={item.id} checked={appearance.nav === item.id} onChange={() => choose({ nav: item.id })}/>
-          <span className={"nav-preview preview-" + item.id} aria-hidden="true"><i/></span><strong>{item.label}</strong>
-        </label>)}
-      </fieldset>
-    </section>
-    <section className="settings-section" aria-labelledby="settings-account-title">
-      <div className="settings-heading"><div><small>CONTA</small><h2 id="settings-account-title">Login e informações</h2></div></div>
-      <button type="button" className="settings-action" onClick={() => window.dispatchEvent(new Event("bancolead:account-info"))}>Informações da conta e saída <span aria-hidden="true">›</span></button>
-      <PushToggle />
-    </section>
-    <section className="settings-section" aria-labelledby="settings-apps-title">
-      <div className="settings-heading"><div><small>APLICATIVOS</small><h2 id="settings-apps-title">Acesso rápido</h2></div></div>
-      <BancoImobSsoLink className="settings-action">Abrir BancoImob <span aria-hidden="true">↗</span></BancoImobSsoLink>
-    </section>
-    {isAdmin && <section className="settings-section" aria-labelledby="settings-management-title">
-      <div className="settings-heading"><div><small>ADM</small><h2 id="settings-management-title">Ferramentas de gestão</h2></div></div>
-      <Link className="settings-action" href="/?view=atribuir">Atribuição de leads <span aria-hidden="true">›</span></Link>
-      <Link className="settings-action" href="/?view=dashboard">Dashboard <span aria-hidden="true">›</span></Link>
-      <Link className="settings-action" href="/?view=minha-ia">Treino do atendimento <span aria-hidden="true">›</span></Link>
-    </section>}
+    <details className="settings-group" open>
+      <summary>Eu</summary>
+      <section className="settings-section settings-profile">
+        <div><h2>Sua conta</h2><p>{email}</p></div>
+        <ProfilePhotoEditor photo={photo} fallbackPhoto={fallbackPhoto} accountId={accountId} email={email} />
+      </section>
+      <section className="settings-section">
+        <button type="button" className="settings-action" onClick={() => window.dispatchEvent(new Event("bancolead:account-info"))}>Informações da conta e saída <span aria-hidden="true">›</span></button>
+        <BancoImobSsoLink className="settings-action">Abrir BancoImob <span aria-hidden="true">↗</span></BancoImobSsoLink>
+      </section>
+    </details>
+    <details className="settings-group">
+      <summary>Tela</summary>
+      <section className="settings-section">
+        <fieldset className="settings-themes"><legend className="sr-only">Tema da interface</legend>
+          {themeChoices.map(item => <label key={item.id} className={appearance.theme === item.id ? "selected" : ""}>
+            <input type="radio" name="theme" value={item.id} checked={appearance.theme === item.id} onChange={() => choose({ theme: item.id })} />
+            <span className={"theme-swatch swatch-" + item.id} aria-hidden="true"><i/><i/><i/></span>
+            <span><strong>{item.label}</strong></span>
+          </label>)}
+        </fieldset>
+        <label className="settings-scale">Tamanho da interface
+          <select value={scale} onChange={event => changeScale(event.target.value)}>
+            {[["0.9","90%"],["0.95","95%"],["1","100%"],["1.05","105%"],["1.1","110%"]].map(([value,label]) => <option key={value} value={value}>{label}</option>)}
+          </select>
+        </label>
+        <fieldset className="settings-nav"><legend>Posição do menu</legend>
+          {navChoices.map(item => <label key={item.id} className={appearance.nav === item.id ? "selected" : ""}>
+            <input type="radio" name="nav" value={item.id} checked={appearance.nav === item.id} onChange={() => choose({ nav: item.id })}/>
+            <span className={"nav-preview preview-" + item.id} aria-hidden="true"><i/></span><strong>{item.label}</strong>
+          </label>)}
+        </fieldset>
+      </section>
+    </details>
+    <details className="settings-group">
+      <summary>Ajudas e permissões</summary>
+      <section className="settings-section">
+        <PushToggle />
+      </section>
+    </details>
+    {isAdmin && <details className="settings-group">
+      <summary>ADM</summary>
+      <section className="settings-section">
+        <Link className="settings-action" href="/?view=atribuir">Atribuição de leads <span aria-hidden="true">›</span></Link>
+        <Link className="settings-action" href="/?view=revisao">Revisão rápida <span aria-hidden="true">›</span></Link>
+        <Link className="settings-action" href="/?view=minha-ia">LLM <span aria-hidden="true">›</span></Link>
+      </section>
+    </details>}
   </div>;
 }

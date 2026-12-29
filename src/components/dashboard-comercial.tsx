@@ -1,4 +1,5 @@
 "use client";
+import { useState } from "react";
 
 /* Dashboard = estado atual dos atendimentos (Andre 28/12/2026):
  * o que precisa dele hoje, sem numero/grafico historico. */
@@ -42,12 +43,24 @@ function Row({ href, name, detail, when }: { href: string; name: string; detail?
   </a>;
 }
 
+function Bars({ title, rows }: { title: string; rows: [string, number][] }) {
+  const max = Math.max(1, ...rows.map(([, n]) => n));
+  return <section className="dash-panel"><h2>{title}</h2>
+    {rows.map(([label, n]) => <div className="dash-bar-row" key={label}>
+      <span>{label}</span>
+      <span className="dash-bar-track"><i style={{ width: `${Math.round((n / max) * 100)}%` }} /></span>
+      <b>{n}</b>
+    </div>)}
+  </section>;
+}
+
 export function DashboardComercial({ leads, manuais }: { leads: LeadItem[]; manuais: Manual[] }) {
+  const [charts, setCharts] = useState(false);
   const now = Date.now();
   const ativos = leads.filter((l) => !l.finished);
   const promessas = [
     ...ativos.flatMap((l) => l.promessas.map((p) => ({ key: l.id + p.texto, name: l.name, texto: p.texto, em: p.em, href: `/?lead=${l.id}` }))),
-    ...manuais.map((m) => ({ key: m.id, name: m.leadName || "Pendência", texto: m.texto, em: m.em, href: m.leadId ? `/?lead=${m.leadId}` : "/?view=pendencias" })),
+    ...manuais.map((m) => ({ key: m.id, name: m.leadName || "Pendência", texto: m.texto, em: m.em, href: m.leadId ? `/?lead=${m.leadId}` : "/?view=dashboard" })),
   ].sort((a, b) => time(a.em) - time(b.em));
   const esperando = ativos
     .filter((l) => time(l.lastActivityAt) > time(l.lastMessageSentAt))
@@ -63,10 +76,30 @@ export function DashboardComercial({ leads, manuais }: { leads: LeadItem[]; manu
     .filter((l) => l.missingInfo.length > 0)
     .sort((a, b) => time(b.createdAt) - time(a.createdAt));
 
+  const etapa: [string, number][] = [
+    ["Qualificados", ativos.filter((l) => !l.missingInfo.length).length],
+    ["A qualificar", qualificar.length],
+    ["Finalizados", leads.filter((l) => l.finished).length],
+  ];
+  const donos = [...new Set(ativos.map((l) => l.ownerLabel || "sem dono"))]
+    .map((d): [string, number] => [d === "sem dono" ? d : `Cliente ${d}`, ativos.filter((l) => (l.ownerLabel || "sem dono") === d).length]);
+  const faixa = (min: number, max: number) => parados.filter((l) => {
+    const d = (now - time(l.lastActivityAt)) / DAY; return d >= min && d < max;
+  }).length;
+  const paradosFaixa: [string, number][] = [["3 a 6 dias", faixa(3, 7)], ["7 a 13 dias", faixa(7, 14)], ["14+ dias", faixa(14, 1e9)]];
+
   return <div className="dash">
-    <Section title="Promessas e pendências" count={promessas.length}>
-      {promessas.slice(0, 8).map((p) => <Row key={p.key} href={p.href} name={p.name} detail={p.texto} when={haQuanto(p.em, now)} />)}
-    </Section>
+    <div className="dash-charts-toggle">
+      <button type="button" className="btn secondary" aria-expanded={charts} onClick={() => setCharts((v) => !v)}>
+        Gráficos {charts ? "∧" : "∨"}
+      </button>
+    </div>
+    {charts && <>
+      <Bars title="Leads por etapa" rows={etapa} />
+      {donos.length > 1 && <Bars title="Leads ativos por dono" rows={donos} />}
+      <Bars title="Parados por faixa" rows={paradosFaixa} />
+      <Bars title="Promessas e pendências" rows={[["Do bot", promessas.length - manuais.length], ["Manuais", manuais.length]]} />
+    </>}
     <Section title="Esperando resposta" count={esperando.length}>
       {esperando.slice(0, 8).map((l) => <Row key={l.id} href={`/?lead=${l.id}`} name={l.name} detail={l.ownerLabel ? `Cliente ${l.ownerLabel}` : undefined} when={haQuanto(l.lastActivityAt, now)} />)}
     </Section>

@@ -1946,3 +1946,21 @@ html[data-theme="dark"] .tenant-wa-btn{background:#123324;border-color:#1e4d36;c
 .dash-row-main strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dash-row-main small{color:var(--theme-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dash-row-when{flex:0 0 auto;color:var(--theme-muted);font-size:12px;font-weight:700}
+
+/* Repaginação 28/12/2026: sino, perfil em grupos, ordenar encolhido */
+.bell-btn{position:relative;margin-left:auto;display:grid;place-items:center;width:44px;height:44px;border-radius:50%;color:var(--theme-text);text-decoration:none}
+.bell-btn svg{width:24px;height:24px}
+.bell-btn:active{background:var(--theme-surface-2)}
+.bell-count{position:absolute;top:2px;right:0;min-width:19px;height:19px;padding:0 5px;border-radius:999px;background:var(--theme-red);color:#fff;font-size:11px;font-weight:800;display:grid;place-items:center}
+.settings-group{border:1px solid var(--theme-line);border-radius:16px;background:var(--theme-surface);overflow:hidden}
+.settings-group>summary{list-style:none;cursor:pointer;padding:18px;font:800 17px Manrope,system-ui,sans-serif;color:var(--theme-text);display:flex;justify-content:space-between;align-items:center;min-height:56px}
+.settings-group>summary::-webkit-details-marker{display:none}
+.settings-group>summary::after{content:"›";font-size:22px;color:var(--theme-muted);transition:transform .2s}
+.settings-group[open]>summary::after{transform:rotate(90deg)}
+.settings-group .settings-section{border:0;border-radius:0;border-top:1px solid var(--theme-line)}
+.leads-controls-row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:10px 0}
+.sort-toggle{min-height:40px;padding:8px 16px;border:1px solid var(--theme-line);border-radius:999px;background:var(--theme-surface);color:var(--theme-text);font-weight:800;cursor:pointer}
+.show-finished{display:inline-flex;align-items:center;gap:7px;min-height:40px;padding:8px 12px;font-size:13px;font-weight:700;color:var(--theme-muted);cursor:pointer}
+.show-finished input{width:19px;height:19px;accent-color:var(--theme-navy)}
+.dash-charts-toggle{display:flex;justify-content:flex-end}
+.dash-charts-toggle .btn{min-height:44px}

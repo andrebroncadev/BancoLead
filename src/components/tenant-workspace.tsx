@@ -286,7 +286,7 @@ function TenantPortrait({ name }: { name: string }) {
   </svg>;
 }
 
-export function TenantWorkspace({ tenants: serverTenants, initialRecommendations, view = "leads", isAdmin = false, accountId = "", initialLeadId = "" }: { tenants: Tenant[]; initialRecommendations: Recommendation[]; view?: "leads" | "finalizados" | "bot"; isAdmin?: boolean; accountId?: string; initialLeadId?: string }) {
+export function TenantWorkspace({ tenants: serverTenants, initialRecommendations, view = "leads", isAdmin = false, accountId = "", initialLeadId = "", initialShowFinished = false }: { tenants: Tenant[]; initialRecommendations: Recommendation[]; view?: "leads" | "bot"; isAdmin?: boolean; accountId?: string; initialLeadId?: string; initialShowFinished?: boolean }) {
   const router=useRouter();
   /* Pendências offline desta conta aplicadas por cima dos dados do
    * servidor/salvos: reabrir offline mostra a edição/chavinha/finalização
@@ -342,7 +342,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
         }
       }
       return next;
-    }).filter(t=>view==="finalizados"?t.finished:true);
+    });
   },[baseTenants,pendingOps,view]);
   const [selectedId,setSelectedId]=useState("");
   const [previewImage,setPreviewImage]=useState<string|null>(null);
@@ -580,12 +580,14 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
     };
   }
   const [query,setQuery]=useState("");
-  const [folder,setFolder]=useState<""|"qualificados"|"a-qualificar"|"finalizados">("");
+  const [folder,setFolder]=useState<""|"qualificados"|"a-qualificar">("");
+  const [showFinished,setShowFinished]=useState(initialShowFinished);
+  const [sortOpen,setSortOpen]=useState(false);
   /* Modo pastas (botão flutuante): ligado = Explorer de pastas;
    * desligado = lista direta com filtros Todos/Qualificados/A
    * qualificar/Finalizados. Fica salvo no aparelho. */
-  const [foldersMode,setFoldersMode]=useState(true);
-  useEffect(()=>{try{const saved=localStorage.getItem("bl-folders-mode");if(saved==="off")setFoldersMode(false);}catch{/* padrão ligado */}},[]);
+  const [foldersMode,setFoldersMode]=useState(false);
+  useEffect(()=>{try{const saved=localStorage.getItem("bl-folders-mode");if(saved==="on")setFoldersMode(true);}catch{/* padrão lista */}},[]);
   const toggleFoldersMode=()=>{
     setFoldersMode(prev=>{
       const next=!prev;
@@ -599,7 +601,8 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
   const [promiseDoneLocal,setPromiseDoneLocal]=useState<ReadonlySet<string>>(new Set());
   const goToCard=(tenant:Tenant)=>{
     setQuery("");setSearchOpen(false);
-    setFolder(tenant.finished?"finalizados":isQualified(tenant)?"qualificados":"a-qualificar");
+    if(tenant.finished)setShowFinished(true);
+    setFolder(tenant.finished?"":isQualified(tenant)?"qualificados":"a-qualificar");
     setRenderCount(9999);
     setHighlightId(tenant.id);
     window.setTimeout(()=>{
@@ -1328,10 +1331,10 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
   const visibleFiltered=tenants.filter(t=>{
     if(hiddenIds.has(t.id))return false;
     if(view==="bot"&&t.finished&&!normalizedQuery)return false;
+    if(view==="leads"&&!showFinished&&!normalizedQuery&&t.finished)return false;
     if(view==="leads"&&folder&&!normalizedQuery){
       if(folder==="qualificados"&&!isQualified(t))return false;
       if(folder==="a-qualificar"&&(t.finished||isQualified(t)))return false;
-      if(folder==="finalizados"&&!t.finished)return false;
     }
     if(view==="leads"&&foldersMode&&!folder&&!normalizedQuery)return false;
     if(!normalizedQuery&&specialDateFilter&&!tenantSpecialDates(t).some(d=>d.label===specialDateFilter))return false;
@@ -1876,11 +1879,11 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
     return alphaLetters[Math.floor(ratio*alphaLetters.length)]||"";
   };
 
-  if(!tenants.length) return <div className="empty"><strong>{view==="finalizados"?"Nenhum pedido finalizado ainda.":"Nenhum lead ainda."}</strong><span>{view==="finalizados"?"Quando você marcar um pedido como finalizado no menu ⋯ do lead, ele vem para cá.":"Quando um cliente conversar no WhatsApp, o robô cadastra e qualifica aqui sozinho. Para cadastrar na mão, toque no botão +."}</span>{view==="finalizados"&&<Link className="btn ghost empty-action" href="/">Ver leads</Link>}</div>;
+  if(!tenants.length) return <div className="empty"><strong>Nenhum lead ainda.</strong><span>Quando um cliente conversar no WhatsApp, o robô cadastra e qualifica aqui sozinho. Para cadastrar na mão, toque no botão +.</span></div>;
 
   return <div className="tenant-workspace">
     <section className={`tenant-list-panel${showAlpha?" has-alpha":""}`}>
-      <div className="section-title"><div><h2>{view==="finalizados"?"Pedidos finalizados":view==="bot"?"Bot":normalizedQuery?"Busca em todos os leads":folder==="qualificados"?"Qualificados":folder==="a-qualificar"?"A qualificar":folder==="finalizados"?"Finalizados":"Leads"}</h2></div>
+      <div className="section-title"><div><h2>{view==="bot"?"Bot":normalizedQuery?"Busca em todos os leads":folder==="qualificados"?"Qualificados":folder==="a-qualificar"?"A qualificar":"Leads"}</h2></div>
       {view==="leads"&&<button type="button" className="search-open-btn" aria-expanded={searchOpen} onClick={()=>{
         if(searchOpen){setSearchOpen(false);setQuery("");setTopOpen(false);return;}
         /* flushSync + focus dentro do próprio toque: é isso que faz o
@@ -1889,7 +1892,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
         searchInputRef.current?.focus();
       }}>⌕ Buscar</button>}
       </div>
-      {view!=="finalizados"&&botStatesLoaded&&botOnCount>0&&<p className="bot-global-state">{botAllOn?`● Bot ligado para todos os leads elegíveis (${botEligible.length})`:`● Bot ligado em ${botOnCount} de ${botEligible.length} conversas`}</p>}
+      {botStatesLoaded&&botOnCount>0&&<p className="bot-global-state">{botAllOn?`● Bot ligado para todos os leads elegíveis (${botEligible.length})`:`● Bot ligado em ${botOnCount} de ${botEligible.length} conversas`}</p>}
       {view==="bot"&&isAdmin&&<div className="bot-tab">
         <button type="button" className="bot-tab-card" onClick={()=>{setBroadcastError("");setBroadcastConfirm(false);setBroadcastWhatsapp(null);setBroadcastWhatsappDiag(null);setBroadcastFinished(true);setBroadcastOff(new Set(tenants.filter(t=>t.finished||!validBotPhone(tenantPhone(t))).map(t=>t.id)));setBroadcastOpen(true);}}>
           <strong>Mensagem para todos</strong></button>
@@ -1903,8 +1906,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
       </div>}
       {view==="leads"&&foldersMode&&!folder&&!normalizedQuery&&!searchOpen&&<div className="lead-folders" role="list" aria-label="Pastas de leads">
         {([["qualificados","Qualificados",tenants.filter(t=>isQualified(t)).length],
-           ["a-qualificar","A qualificar",tenants.filter(t=>!t.finished&&!isQualified(t)).length],
-           ["finalizados","Finalizados",tenants.filter(t=>t.finished).length]] as const).map(([id,label,count])=>
+           ["a-qualificar","A qualificar",tenants.filter(t=>!t.finished&&!isQualified(t)).length]] as const).map(([id,label,count])=>
           <button key={id} type="button" className="lead-folder" onClick={()=>setFolder(id)}>
             <span className="lead-folder-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span>
             <span className="lead-folder-text"><strong>{label}</strong></span>
@@ -1913,12 +1915,12 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
       </div>}
       {view==="leads"&&foldersMode&&folder&&!normalizedQuery&&<button type="button" className="btn secondary folder-back" onClick={()=>setFolder("")}>‹ Pastas</button>}
       {view==="leads"&&!foldersMode&&!normalizedQuery&&<div className="folder-filter-chips" role="group" aria-label="Filtrar leads por pasta">
-        {([["","Todos",tenants.length],
+        {([["","Todos",tenants.filter(t=>showFinished||!t.finished).length],
            ["qualificados","Qualificados",tenants.filter(t=>isQualified(t)).length],
-           ["a-qualificar","A qualificar",tenants.filter(t=>!t.finished&&!isQualified(t)).length],
-           ["finalizados","Finalizados",tenants.filter(t=>t.finished).length]] as const).map(([id,label,count])=>
+           ["a-qualificar","A qualificar",tenants.filter(t=>!t.finished&&!isQualified(t)).length]] as const).map(([id,label,count])=>
           <button key={id||"todos"} type="button" className={`sort-chip${folder===id?" active":""}`} aria-pressed={folder===id}
             onClick={()=>setFolder(id)}>{label} ({count})</button>)}
+        <label className="show-finished"><input type="checkbox" checked={showFinished} onChange={e=>setShowFinished(e.currentTarget.checked)} /> Mostrar finalizados</label>
       </div>}
       {broadcastOpen&&<div className="info-backdrop" role="presentation" onClick={closeBroadcast}>
         <section className="info-modal broadcast-modal" role="dialog" aria-modal="true" aria-label="Enviar mensagem para todos" onClick={e=>e.stopPropagation()}>
@@ -2109,16 +2111,18 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
 
       </>}
       {(view!=="leads"||folder||normalizedQuery||!foldersMode)&&<>
+      <div className="leads-controls-row">
       <div className="mobile-view-toggle" role="group" aria-label="Visualização dos leads">
         <button type="button" className={mobileView==="grid"?"active":""} aria-pressed={mobileView==="grid"} onClick={()=>chooseMobileView("grid")}>Grade</button>
         <button type="button" className={mobileView==="list"?"active":""} aria-pressed={mobileView==="list"} onClick={()=>chooseMobileView("list")}>Lista</button>
       </div>
-      <div className="sort-bar" role="group" aria-label="Filtrar e ordenar leads">
-        <span className="sort-label">Ordenar:</span>
+      <button type="button" className="sort-toggle" aria-expanded={sortOpen} onClick={()=>setSortOpen(v=>!v)}>Ordenar {sortOpen?"∧":"∨"}</button>
+      </div>
+      {sortOpen&&<div className="sort-bar" role="group" aria-label="Filtrar e ordenar leads">
         {([["atividade","Recentes"],["nome","A–Z"],["periodo","Período"],["pessoas","Pessoas"],["mensagem","Última mensagem"],["qualificacao","Qualificação"],["orcamento","Orçamento"]] as [SortKey,string][]).map(([key,label])=>
           <button key={key} type="button" className={`sort-chip${sortKey===key?" active":""}`} aria-pressed={sortKey===key}
             onClick={()=>chooseSort(key)}>{label}{sortKey===key?(sortDir===1?" ↑":" ↓"):""}</button>)}
-      </div>
+      </div>}
       </>}
       <div className={`tenant-list ${mobileView==="grid"?"is-grid":"is-list"}`}>
         {visible.slice(0,renderCount).map(tenant=>{
@@ -2143,7 +2147,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
                 onKeyDown={(e)=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();markMessage(tenant);}}}>
                 {sentLabel(tenant)?`✓ ${answeredBy(tenant)==="bot"?"Bot respondeu":"Você respondeu"} · ${sentLabel(tenant)}`:"✓ Marcar que eu respondi"}
               </span>
-              {tenant.ownerLabel&&<span className="owner-badge">Cliente {tenant.ownerLabel}</span>}{view==="finalizados"&&tenant.finishReason&&<span className="finish-reason-badge">{FINISH_REASON_LABEL[tenant.finishReason]||tenant.finishReason}</span>}
+              {tenant.ownerLabel&&<span className="owner-badge">Cliente {tenant.ownerLabel}</span>}{tenant.finished&&tenant.finishReason&&<span className="finish-reason-badge">{FINISH_REASON_LABEL[tenant.finishReason]||tenant.finishReason}</span>}
               {tenant.aviso&&<span className="aviso-badge">⚑ Qualificado{tenant.aviso?.imovel?` · ${tenant.aviso.imovel}`:""}</span>}{tenant.promessas?.length?<span className="aviso-badge promise-badge">📌 {tenant.promessas.length} promessa{tenant.promessas.length===1?"":"s"} · prioridade</span>:null}
             </span></span>
           </button>

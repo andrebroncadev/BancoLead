@@ -66,7 +66,7 @@ function hapticBall() { try { navigator.vibrate?.(8); } catch { /* sem haptic */
 /* useLayoutEffect no cliente (mede antes de pintar), useEffect no SSR. */
 const useIsoLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
-export function BottomNav({ view, userEmail, userPhoto, fallbackPhoto, accountId = "" }: { view: "leads" | "finalizados" | "bot" | "dashboard" | "minha-ia" | "pendencias" | "configuracoes" | "atribuir"; userEmail: string; userPhoto?: string | null; fallbackPhoto?: string | null; accountId?: string }) {
+export function BottomNav({ view, userEmail, userPhoto, fallbackPhoto, accountId = "" }: { view: "leads" | "bot" | "dashboard" | "minha-ia" | "configuracoes" | "atribuir" | "revisao"; userEmail: string; userPhoto?: string | null; fallbackPhoto?: string | null; accountId?: string }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const profilePanelRef = useRef<HTMLDivElement>(null);
   const infoPanelRef = useRef<HTMLElement>(null);
@@ -159,8 +159,8 @@ export function BottomNav({ view, userEmail, userPhoto, fallbackPhoto, accountId
     ],{duration:300,easing:"cubic-bezier(.22,1,.36,1)"});
   }, [view]);
 
-  const navIds = ["leads", "bot", "pendencias", "dashboard", "minha-ia"];
-  const viewIndex = view === "configuracoes" || view === "atribuir" ? navIds.length : Math.max(0, navIds.indexOf(view));
+  const navIds = ["leads", "bot", "dashboard"];
+  const viewIndex = view === "configuracoes" || view === "atribuir" || view === "minha-ia" || view === "revisao" ? navIds.length : Math.max(0, navIds.indexOf(view));
   useSwipeDismiss(profilePanelRef, closeProfile, menuOpen);
   useSwipeDismiss(infoPanelRef, () => setInfoOpen(false), infoOpen);
   const pillIndex = menuOpen ? navIds.length : pendingIndex ?? viewIndex;
@@ -325,9 +325,7 @@ export function BottomNav({ view, userEmail, userPhoto, fallbackPhoto, accountId
   const allItems = [
     { id: "leads", label: "Leads", href: "/" },
     { id: "bot", label: "Bot", href: "/?view=bot" },
-    { id: "pendencias", label: "Pendências", href: "/?view=pendencias" },
     { id: "dashboard", label: "Dashboard", href: "/?view=dashboard" },
-    { id: "minha-ia", label: "Treino", href: "/?view=minha-ia" },
   ] as const;
   const items = allItems.filter(item => navIds.includes(item.id));
 
@@ -361,7 +359,7 @@ export function BottomNav({ view, userEmail, userPhoto, fallbackPhoto, accountId
             </div>
             <p className="info-email">{userEmail}</p>
             <p className="info-text">Aqui ficam os clientes que procuram casa pra temporada. Você cadastra o lead, manda a primeira mensagem no WhatsApp se apresentando e ativa o bot no lead — aí a IA continua a conversa no seu nome, pergunta datas, pessoas e orçamento e mostra as casas que combinam.</p>
-            <p className="info-text">Quando o cliente está pronto, ele ganha o selo de qualificado no lead. Aí é com você: fechar, gerar o contrato e finalizar o pedido. O jeito de atender você ajusta na tela Treino.</p>
+            <p className="info-text">Quando o cliente está pronto, ele ganha o selo de qualificado no lead. Aí é com você: fechar, gerar o contrato e finalizar o pedido. O jeito de atender você ajusta em Perfil > ADM > LLM.</p>
 
           </section>
         </div>

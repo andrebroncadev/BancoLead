@@ -69,7 +69,7 @@ function featuresEquals(a: Record<string, unknown>, b: Record<string, unknown>) 
 }
 
 /** Telas principais baixadas para abrir offline (documento + assets). */
-const DEFAULT_SHELL_PATHS = ["/", "/?view=finalizados", "/?view=minha-ia", "/login"];
+const DEFAULT_SHELL_PATHS = ["/", "/?view=dashboard", "/login"];
 
 type SnapshotLead = {
   id?: unknown; phone?: unknown; finished?: unknown;

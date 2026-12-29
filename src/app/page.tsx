@@ -246,14 +246,26 @@ async function fetchAllRows<T>(
   }
 }
 
+/* Sino no topo direito (lugar do coração do Instagram): leva ao
+ * Dashboard, onde moram promessas/pendências; contador = abertas. */
+function Bell({ count }: { count?: number }) {
+  return <Link className="bell-btn" href="/?view=dashboard" aria-label={count ? `Notificações: ${count} pendência${count === 1 ? "" : "s"}` : "Notificações"}>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 8-3 8h18s-3-1-3-8"/><path d="M13.7 20a2 2 0 0 1-3.4 0"/></svg>
+    {!!count && <span className="bell-count">{count > 99 ? "99+" : count}</span>}
+  </Link>;
+}
+
 export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ view?: string; sso?: string; lead?: string }> }) {
   const requestedView = (await searchParams).view;
-  const rawView = requestedView === "configuracoes" ? "configuracoes" : requestedView === "finalizados" ? "finalizados" : requestedView === "bot" ? "bot" : requestedView === "minha-ia" ? "minha-ia" : requestedView === "dashboard" ? "dashboard" : requestedView === "pendencias" ? "pendencias" : requestedView === "atribuir" ? "atribuir" : "leads";
+  /* Rotas antigas caem no lugar novo: pendencias virou Dashboard,
+   * finalizados virou filtro na aba Leads (Andre 28/12/2026). */
+  const rawView = requestedView === "configuracoes" ? "configuracoes" : requestedView === "bot" ? "bot" : requestedView === "minha-ia" ? "minha-ia" : requestedView === "dashboard" || requestedView === "pendencias" ? "dashboard" : requestedView === "atribuir" ? "atribuir" : requestedView === "revisao" ? "revisao" : "leads";
+  const initialShowFinished = requestedView === "finalizados";
   const supabase = await createSupabaseServerClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) { const sso = (await searchParams).sso; redirect(sso ? "/login?sso=" + encodeURIComponent(sso) : "/login"); }
   const isAdmin = isAdminEmail(user.email);
-  const view = rawView === "atribuir" && !isAdmin ? "leads" : rawView;
+  const view = (rawView === "atribuir" || rawView === "minha-ia" || rawView === "revisao") && !isAdmin ? "leads" : rawView;
   const termsAccepted = termosAceitos(user.user_metadata?.termos_aceite);
   // Mesma foto de perfil do BancoImob: mare_broker_profiles.photo_url.
   const metadataPhoto = [user.user_metadata?.avatar_url, user.user_metadata?.photo_url, user.user_metadata?.picture]
@@ -268,8 +280,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   if (view === "configuracoes") {
     return <main className="layout">
       <section className="main"><div className="content">
-        <div className="topbar"><Link className="logo" href="/"><span className="logo-mark" aria-hidden="true">≈</span><span><b>BancoLead</b><small>LOCAÇÃO DE TEMPORADA</small></span></Link></div>
-        <div className="heading"><div><h1>Perfil e configurações</h1></div></div>
+        <div className="topbar"><Link className="logo" href="/"><span className="logo-mark" aria-hidden="true">≈</span><span><b>BancoLead</b><small>LOCAÇÃO DE TEMPORADA</small></span></Link><Bell /></div>
+        <div className="heading"><div><h1>Perfil</h1></div></div>
         <AppearanceSettings email={user.email || ""} photo={userPhoto} fallbackPhoto={metadataPhoto} accountId={user.id} isAdmin={isAdmin} />
       </div></section>
       <BottomNav view={view} userEmail={user.email || ""} userPhoto={userPhoto} fallbackPhoto={metadataPhoto} accountId={user.id} />
@@ -296,8 +308,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     return (
       <main className="layout">
         <section className="main"><div className="content" data-elastic-content>
-          <div className="topbar"><Link className="logo" href="/"><span className="logo-mark" aria-hidden="true">≈</span><span><b>BancoLead</b><small>LOCAÇÃO DE TEMPORADA</small></span></Link></div>
-          <div className="heading"><div><h1>Treino</h1></div></div>
+          <div className="topbar"><Link className="logo" href="/"><span className="logo-mark" aria-hidden="true">≈</span><span><b>BancoLead</b><small>LOCAÇÃO DE TEMPORADA</small></span></Link><Bell /></div>
+          <div className="heading"><div><h1>LLM</h1></div></div>
           <div className="view-enter" key={view}>
             <section id="minha-ia"><AiTraining initial={parseIaTreino(user.user_metadata?.ia_treino)} accountLabel={user.email || "sua conta"} /></section>
           </div>
@@ -313,7 +325,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   /* Catálogo começa a buscar já, em paralelo com leads/perfis (não
    * depende deles) — só nas telas que mostram match. Dashboard e
    * Pendências não pagam catálogo/preços/fotos/reservas. */
-  const needsMatch = view === "leads" || view === "finalizados" || view === "bot";
+  const needsMatch = view === "leads" || view === "bot";
   const catalogPromise = needsMatch
     ? fetchAllRows<MatchProperty>((from, to) => supabase.from("mare_imoveis")
       .select("id,codigo,titulo,bairro,cidade,dormitorios,suites,capacidade,distancia_praia,piscina,churrasqueira,area_gourmet,servico_praia,url_origem,detalhes,precos_datas_atualizado_em")
@@ -398,7 +410,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     };
   }));
 
-  const visibleTenants = view === "finalizados" ? tenants.filter((tenant) => tenant.finished) : tenants;
+  const visibleTenants = tenants;
   const profileIds = profiles.map((profile) => profile.id);
   /* Match automático, calculado na hora a cada abertura/atualização:
    * perfil de cada lead × catálogo ativo × preços × calendário do
@@ -510,7 +522,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   }
   const recommendedCount = recommendationViews.filter((item) => item.availability !== "indisponivel").length;
 
-  const manualPendencias = view === "pendencias" || view === "dashboard"
+  const manualPendencias = true
     ? ((await supabase.from("bancolead_pendencias")
         .select("id,texto,lead_id,created_at,created_by")
         .eq("status", "aberta").order("created_at", { ascending: false }).limit(200)).data || [])
@@ -529,26 +541,31 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         <div className="content" data-elastic-content>
           <div className="topbar">
             <Link className="logo" href="/"><span className="logo-mark" aria-hidden="true">≈</span><span><b>BancoLead</b><small>LOCAÇÃO DE TEMPORADA</small></span></Link>
-            
+            <Bell count={tenants.reduce((n, t) => n + (t.finished ? 0 : (t.promessas?.length || 0)), 0) + manualPendencias.length} />
           </div>
-          <div className="heading"><div><h1>{view === "finalizados" ? "Pedidos finalizados" : view === "bot" ? "Bot" : view === "dashboard" ? "Dashboard" : view === "pendencias" ? "Pendências" : view === "atribuir" ? "Atribuição" : "Leads"}</h1></div></div>
+          <div className="heading"><div><h1>{view === "bot" ? "Bot" : view === "dashboard" ? "Dashboard" : view === "atribuir" ? "Atribuição" : view === "revisao" ? "Revisão rápida" : "Leads"}</h1></div></div>
           <div className="view-enter" key={view}>
-          {view === "pendencias" ? (
-            <section id="pendencias"><Pendencias
+          {view === "revisao" ? (
+            <section id="revisao"><Pendencias section="revisao"
               phones={tenants.map(t => t.phone || "").filter(Boolean)}
               leads={tenants.filter(t => !t.finished).map(t => ({ leadId: t.id, leadName: t.name, profileId: t.profileId }))}
-              manuais={manualPendencias}
-              items={tenants.flatMap(t => (t.promessas || []).map(pr => ({ leadId: t.id, leadName: t.name, profileId: t.profileId, texto: pr.texto, em: pr.em })))}
               qualify={tenants.filter(t => !t.finished && t.missingInfo.length && !(t.qualifyDismissed && t.missingInfo.every(m => t.qualifyDismissed!.includes(m))))
                 .map(t => ({ leadId: t.id, leadName: t.name, profileId: t.profileId, missing: t.missingInfo }))} /></section>
           ) : view === "atribuir" ? (
             <section id="atribuir"><Atribuicao leads={tenants.filter(t => !t.finished)} /></section>
           ) : view === "dashboard" ? (
-            <section id="dashboard"><DashboardComercial leads={tenants.map(t => ({ id: t.id, name: t.name, finished: t.finished, source: t.source, atribuido: t.atribuido, missingInfo: t.missingInfo, promessas: t.promessas || [], lastActivityAt: t.lastActivityAt, lastMessageSentAt: t.lastMessageSentAt ?? null, createdAt: t.createdAt, ownerLabel: t.ownerLabel ?? null }))} manuais={manualPendencias} /></section>
+            <section id="dashboard">
+              <DashboardComercial leads={tenants.map(t => ({ id: t.id, name: t.name, finished: t.finished, source: t.source, atribuido: t.atribuido, missingInfo: t.missingInfo, promessas: t.promessas || [], lastActivityAt: t.lastActivityAt, lastMessageSentAt: t.lastMessageSentAt ?? null, createdAt: t.createdAt, ownerLabel: t.ownerLabel ?? null }))} manuais={manualPendencias} />
+              <Pendencias section="dashboard"
+                phones={tenants.map(t => t.phone || "").filter(Boolean)}
+                leads={tenants.filter(t => !t.finished).map(t => ({ leadId: t.id, leadName: t.name, profileId: t.profileId }))}
+                manuais={manualPendencias}
+                items={tenants.flatMap(t => (t.promessas || []).map(pr => ({ leadId: t.id, leadName: t.name, profileId: t.profileId, texto: pr.texto, em: pr.em })))} />
+            </section>
           ) : (
             <>
               {profilesError&&<div className="notice error">Não foi possível carregar os perfis de temporada. Verifique o acesso ao workspace.</div>}
-              <section id="leads"><TenantWorkspace tenants={visibleTenants} initialRecommendations={recommendationViews} view={view} isAdmin={isAdmin} accountId={user.id} initialLeadId={(await searchParams).lead || ""}/></section>
+              <section id="leads"><TenantWorkspace tenants={visibleTenants} initialRecommendations={recommendationViews} view={view} isAdmin={isAdmin} accountId={user.id} initialLeadId={(await searchParams).lead || ""} initialShowFinished={initialShowFinished}/></section>
             </>
           )}
           </div>
