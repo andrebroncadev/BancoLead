@@ -92,13 +92,18 @@ export async function signOut() {
   redirect("/login");
 }
 
-/** whatsapp_leads tem RLS sem policy para usuário logado (só service_role
- * toca a tabela) e o BancoLead não tem a chave de serviço. Quem tem é o
- * BancoImob, que expõe /api/whatsapp-control: cada corretor só controla o
- * bot dos leads dele (created_by), o admin controla todos. A ativação vai
- * por essa ponte, com o token da sessão de quem está logado — sem copiar
- * segredo para outro projeto. */
-const WHATSAPP_CONTROL_URL = "https://bancoimob-bronca.vercel.app/api/whatsapp-control";
+/** Controle do bot e envio WhatsApp no PRÓPRIO BancoLead
+ * (/api/whatsapp-control, independência do BL — Andre, 28/12/2026):
+ * whatsapp_leads tem RLS sem policy para usuário logado, então quem
+ * toca é o servidor com a chave de serviço da env deste projeto.
+ * Cada corretor só controla/envia para leads dele (created_by); o
+ * admin, todos. Enquanto a WAHA_API_KEY não estiver na env do BL, o
+ * controle daqui responde 503 nao_configurado ANTES de enviar
+ * qualquer coisa e a chamada cai para o BancoImob (fallback) — sem
+ * risco de duplicar mensagem: fallback só nesse código explícito
+ * (ou 404), nunca em erro de rede de um envio já disparado. */
+const WHATSAPP_CONTROL_URL = "https://bancolead-bronca.vercel.app/api/whatsapp-control";
+const WHATSAPP_CONTROL_FALLBACK_URL = "https://bancoimob-bronca.vercel.app/api/whatsapp-control";
 
 /** Telefone brasileiro completo (55 + DDD + celular de 9 dígitos começando
  * com 9, ou fixo de 8 começando de 2 a 5). Faltando dígito, retorna "" e a
@@ -115,15 +120,22 @@ async function botControl(path: string, init?: { method?: string; body?: unknown
   if (!user) return { status: 401, data: { error: "Sua sessão expirou. Entre novamente." } as Record<string, unknown> };
   const { data: { session } } = await supabase.auth.getSession();
   if (!session?.access_token) return { status: 401, data: { error: "Sua sessão expirou. Entre novamente." } as Record<string, unknown> };
-  const response = await fetch(WHATSAPP_CONTROL_URL + path, {
-    method: init?.method || "GET",
-    headers: { Authorization: "Bearer " + session.access_token, "Content-Type": "application/json" },
-    ...(init?.body === undefined ? {} : { body: JSON.stringify(init.body) }),
-    ...(init?.timeoutMs ? { signal: AbortSignal.timeout(init.timeoutMs) } : {}),
-    cache: "no-store",
-  });
-  const data = (await response.json().catch(() => ({}))) as Record<string, unknown>;
-  return { status: response.status, data };
+  const call = async (base: string) => {
+    const response = await fetch(base + path, {
+      method: init?.method || "GET",
+      headers: { Authorization: "Bearer " + session.access_token, "Content-Type": "application/json" },
+      ...(init?.body === undefined ? {} : { body: JSON.stringify(init.body) }),
+      ...(init?.timeoutMs ? { signal: AbortSignal.timeout(init.timeoutMs) } : {}),
+      cache: "no-store",
+    });
+    const data = (await response.json().catch(() => ({}))) as Record<string, unknown>;
+    return { status: response.status, data };
+  };
+  const own = await call(WHATSAPP_CONTROL_URL);
+  if (own.status === 404 || (own.status === 503 && own.data.code === "nao_configurado")) {
+    return call(WHATSAPP_CONTROL_FALLBACK_URL);
+  }
+  return own;
 }
 
 /** Estado atual da IA para este lead (para o botão já abrir certo). */

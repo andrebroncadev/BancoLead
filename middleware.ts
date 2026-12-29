@@ -23,5 +23,7 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|sw.js|offline.html|manifest.webmanifest|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)"],
+  // Webhooks (WAHA/AutoResponder/e-mail) não têm sessão: fora do
+  // middleware para responder rápido e sem depender de cookie.
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|sw.js|offline.html|manifest.webmanifest|api/whatsapp-webhook|api/whatsapp-autoresponder|api/email-lead-temporadalivre|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)"],
 };
