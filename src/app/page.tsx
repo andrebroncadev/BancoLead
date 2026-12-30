@@ -31,6 +31,7 @@ const AiTraining = dynamic(
   ) },
 );
 import { LeadForm } from "@/components/lead-form";
+import { BotChat } from "@/components/bot-chat";
 import { DashboardComercial } from "@/components/dashboard-comercial";
 import { TenantWorkspace } from "@/components/tenant-workspace";
 import { Atribuicao } from "@/components/atribuicao";
@@ -646,6 +647,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           ) : (
             <>
               {profilesError&&<div className="notice error">Não foi possível carregar os perfis de temporada. Verifique o acesso ao workspace.</div>}
+              {view === "bot" && <BotChat initialRules={parseIaTreino(user.user_metadata?.ia_treino).regras_aprendidas} />}
               <section id="leads"><TenantWorkspace tenants={visibleTenants} initialRecommendations={recommendationViews} view={view} isAdmin={isAdmin} accountId={user.id} initialLeadId={(await searchParams).lead || ""} initialShowFinished={initialShowFinished}/></section>
             </>
           )}

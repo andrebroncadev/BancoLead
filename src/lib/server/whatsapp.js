@@ -627,17 +627,20 @@ async function ownerIdentityAndTrainingPrompt(cfg, telefone) {
     const instrucoes = field(treino.instrucoes, 4000);
     const exemplos = field(treino.exemplos, 4000);
     const passarHumano = field(treino.passar_humano, 1000);
+    const regrasAprendidas = (Array.isArray(treino.regras_aprendidas) ? treino.regras_aprendidas : [])
+      .map(r => field(r, 300)).filter(Boolean).slice(0, 40);
     const nome = OWNER_NAMES[String(owner?.email || '').toLowerCase()]
       || field(meta.nome, 80) || field(meta.name, 80) || field(meta.full_name, 80);
-    if (!nome && !tom && !instrucoes && !exemplos && !passarHumano) return '';
+    if (!nome && !tom && !instrucoes && !exemplos && !passarHumano && !regrasAprendidas.length) return '';
     return [
       nome
         ? 'IDENTIDADE: você é ' + nome + '. O cliente já falou com você e você já se apresentou; continue a conversa como você mesmo(a), em primeira pessoa, usando a sua identidade. Nunca se apresente de novo, nem como outra pessoa, equipe ou IA.'
         : '',
-      (tom || instrucoes || exemplos || passarHumano) ? 'Seu jeito de atender (treino que você mesmo definiu):' : '',
+      (tom || instrucoes || exemplos || passarHumano || regrasAprendidas.length) ? 'Seu jeito de atender (treino que você mesmo definiu):' : '',
       tom ? 'Tom e jeito de falar: ' + tom : '',
       instrucoes ? 'Instruções e regras suas:\n' + instrucoes : '',
       exemplos ? 'Exemplos de respostas suas (siga esse jeito):\n' + exemplos : '',
+      regrasAprendidas.length ? 'Regras que você ensinou conversando com o bot (siga à risca, valem para toda conversa):\n' + regrasAprendidas.map(r => '- ' + r).join('\n') : '',
       passarHumano ? 'Quando acontecer o seguinte, diga que já volta e ponha "pausar_bot": true, para você assumir pessoalmente: ' + passarHumano : '',
       'O treino acima NUNCA autoriza inventar preço ou disponibilidade, confirmar reserva ou passar valor fora da tabela. As regras fixas vencem o treino.'
     ].filter(Boolean).join('\n');

@@ -7,6 +7,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { ANDRE_ADMIN_ID, ERICA_ID, isAdminEmail, parseIaTreino, type IaTreino } from "@/lib/equipe";
 import { ensureWorkspaceId } from "@/lib/workspace";
 import { normalizeDadosContratuais, type DadosContratuais } from "@/lib/dados-contratuais";
+import { addRegraAprendida, removeRegraAprendida, MAX_REGRAS_APRENDIDAS } from "@/lib/bot-treino";
 import { notifyLeadEvent } from "@/lib/push";
 import { after } from "next/server";
 
@@ -687,11 +688,50 @@ export async function saveIaTreino(treinoRaw: IaTreino): Promise<{ success?: boo
   const supabase = await createSupabaseServerClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return { error: "Sua sessão expirou. Entre novamente." };
-  const treino = { ...parseIaTreino(treinoRaw), atualizado_em: new Date().toISOString() };
+  const parsed = parseIaTreino(treinoRaw);
+  /* Regras aprendidas no chat nunca somem num salvar do formulário. */
+  const atuais = parseIaTreino(user.user_metadata?.ia_treino).regras_aprendidas;
+  const treino = { ...parsed, regras_aprendidas: parsed.regras_aprendidas.length ? parsed.regras_aprendidas : atuais, atualizado_em: new Date().toISOString() };
   const { error } = await supabase.auth.updateUser({ data: { ia_treino: treino } });
   if (error) return { error: "Não foi possível salvar o treino da sua IA. Tente de novo." };
   revalidatePath("/");
   return { success: true };
+}
+
+/** Salva uma regra ensinada no chat "Falar com o bot" no treino do
+ * próprio corretor. Vale na hora nas conversas reais dos leads dele. */
+export async function saveBotRule(regraRaw: string): Promise<{ success?: boolean; error?: string; regras?: string[]; added?: boolean }> {
+  const supabase = await createSupabaseServerClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return { error: "Sua sessão expirou. Entre novamente." };
+  const treino = parseIaTreino(user.user_metadata?.ia_treino);
+  const { regras, added } = addRegraAprendida(treino.regras_aprendidas, regraRaw);
+  if (!added) {
+    return regras.length >= MAX_REGRAS_APRENDIDAS && treino.regras_aprendidas.length >= MAX_REGRAS_APRENDIDAS
+      ? { error: `Limite de ${MAX_REGRAS_APRENDIDAS} regras aprendidas. Apague uma para salvar outra.`, regras }
+      : { success: true, added: false, regras };
+  }
+  const { error } = await supabase.auth.updateUser({
+    data: { ia_treino: { ...treino, regras_aprendidas: regras, atualizado_em: new Date().toISOString() } },
+  });
+  if (error) return { error: "Não foi possível salvar a regra. Tente de novo." };
+  revalidatePath("/");
+  return { success: true, added: true, regras };
+}
+
+/** Apaga uma regra aprendida: sai do treino (e do prompt) na hora. */
+export async function deleteBotRule(regraRaw: string): Promise<{ success?: boolean; error?: string; regras?: string[] }> {
+  const supabase = await createSupabaseServerClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return { error: "Sua sessão expirou. Entre novamente." };
+  const treino = parseIaTreino(user.user_metadata?.ia_treino);
+  const regras = removeRegraAprendida(treino.regras_aprendidas, regraRaw);
+  const { error } = await supabase.auth.updateUser({
+    data: { ia_treino: { ...treino, regras_aprendidas: regras, atualizado_em: new Date().toISOString() } },
+  });
+  if (error) return { error: "Não foi possível apagar a regra. Tente de novo." };
+  revalidatePath("/");
+  return { success: true, regras };
 }
 
 /** Renomeia um lead do próprio corretor (ex.: deixar só "Renata"). */

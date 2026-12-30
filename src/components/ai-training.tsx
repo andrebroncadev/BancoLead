@@ -53,13 +53,14 @@ Cliente: Opa, blz? Tem uma casa top pra gente?
 Resposta: Olá! Tudo bem? Posso ajudar, sim. Para encontrar uma opção adequada, quais seriam as datas da hospedagem e quantas pessoas participarão?
 
 Observação: a resposta pode ser cordial e próxima, mas não deve imitar a escrita do cliente nem reproduzir gírias artificialmente.`,
+  regras_aprendidas: [],
   passar_humano: "Encaminhe ao corretor quando o cliente quiser reservar, fechar, pagar, visitar ou falar com uma pessoa; pedir desconto ou condição especial; exigir confirmação de disponibilidade; demonstrar irritação ou insatisfação; apresentar reclamação; ou quando houver qualquer informação incerta, conflitante ou restrição de imóvel que precise de validação. Não prometa prazo de retorno nem diga que algo foi aprovado. Informe com educação que vai encaminhar para confirmação.",
 };
 
 function buildInitialTraining(initial: IaTreino): IaTreino {
   // O modelo recomendado substitui o treino anterior no formulário.
   // A gravação só acontece quando o corretor pressiona "Salvar meu treino".
-  return { ...TREINO_RECOMENDADO, nome_atendente: initial.nome_atendente, atualizado_em: initial.atualizado_em };
+  return { ...TREINO_RECOMENDADO, nome_atendente: initial.nome_atendente, regras_aprendidas: initial.regras_aprendidas, atualizado_em: initial.atualizado_em };
 }
 
 /**

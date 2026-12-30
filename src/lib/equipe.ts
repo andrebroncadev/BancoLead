@@ -1,3 +1,5 @@
+import { parseRegrasAprendidas } from "@/lib/bot-treino";
+
 /** Equipe do BancoLead: cada conta vê só os próprios clientes; o admin vê tudo.
  * Dono do lead = bancolead_leads.created_by. André corretor, Érica e admin
  * são "baldes" separados de propósito (não fundir andrebronca@ com
@@ -37,10 +39,12 @@ export type IaTreino = {
   instrucoes: string;
   exemplos: string;
   passar_humano: string;
+  /** Regras salvas no chat "Falar com o bot" (modo Ensinar). */
+  regras_aprendidas: string[];
   atualizado_em?: string;
 };
 
-export const IA_TREINO_LIMITS: Record<keyof Omit<IaTreino, "atualizado_em">, number> = {
+export const IA_TREINO_LIMITS: Record<keyof Omit<IaTreino, "atualizado_em" | "regras_aprendidas">, number> = {
   nome_atendente: 80,
   tom: 300,
   instrucoes: 4000,
@@ -58,10 +62,11 @@ export function parseIaTreino(raw: unknown): IaTreino {
     instrucoes: text("instrucoes"),
     exemplos: text("exemplos"),
     passar_humano: text("passar_humano"),
+    regras_aprendidas: parseRegrasAprendidas(r.regras_aprendidas),
     ...(typeof r.atualizado_em === "string" ? { atualizado_em: r.atualizado_em } : {}),
   };
 }
 
 export function iaTreinoVazio(treino: IaTreino): boolean {
-  return !treino.nome_atendente && !treino.tom && !treino.instrucoes && !treino.exemplos && !treino.passar_humano;
+  return !treino.nome_atendente && !treino.tom && !treino.instrucoes && !treino.exemplos && !treino.passar_humano && !treino.regras_aprendidas.length;
 }
