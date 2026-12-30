@@ -49,9 +49,10 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { countQualifiedFields, missingQualification, priceLabel, sortForConsultation } from "@/lib/consulta";
 import { ANDRE_ADMIN_ID, isAdminEmail, isTeamEmail, ownerLabelFromEmail, parseIaTreino } from "@/lib/equipe";
 import { ensureWorkspaceId } from "@/lib/workspace";
+import { normalizeDadosContratuais } from "@/lib/dados-contratuais";
 import { matchProfile, topMatches, type Availability, type MatchPrice, type MatchProperty, type MatchReservation } from "@/lib/match";
 
-type Lead = { id: string; name: string; phone: string | null; email: string | null; title: string | null; notes: string | null; source: string | null; created_at: string | null; created_by: string | null; ultima_mensagem_enviada_em: string | null; ultima_mensagem_status: string | null };
+type Lead = { id: string; name: string; phone: string | null; email: string | null; title: string | null; notes: string | null; source: string | null; created_at: string | null; created_by: string | null; ultima_mensagem_enviada_em: string | null; ultima_mensagem_status: string | null; dados_contratuais: unknown };
 type WhatsappMessage = { role: string; message: string };
 type WhatsappInfo = {
   conversationKey: string | null; phone: string | null; atualizadoEm: string | null;
@@ -391,7 +392,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     : Promise.resolve({ rows: [] as MatchProperty[], error: false });
 
   const [leadsResult, profilesResult] = await Promise.all([
-    fetchAllRows<Lead>((from, to) => supabase.from("bancolead_leads").select("id,name,phone,email,title,notes,source,created_at,created_by,ultima_mensagem_enviada_em,ultima_mensagem_status").order("created_at", { ascending: false }).order("id").range(from, to)),
+    fetchAllRows<Lead>((from, to) => supabase.from("bancolead_leads").select("id,name,phone,email,title,notes,source,created_at,created_by,ultima_mensagem_enviada_em,ultima_mensagem_status,dados_contratuais").order("created_at", { ascending: false }).order("id").range(from, to)),
     fetchAllRows<Profile>((from, to) => supabase.from("lead_search_profiles").select("id,lead_id,modalidade,localizacoes,status,hospedes,data_checkin,data_checkout,orcamento_min,orcamento_max,dormitorios_min,suites_min,distancia_praia_max_m,comodidades,observacoes,regras,updated_at,resultado_finalizacao,resultado_finalizacao_at").eq("modalidade", "temporada").order("updated_at", { ascending: false }).order("id").range(from, to)),
   ]);
   const profilesError = profilesResult.error;
@@ -428,6 +429,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     const lastActivityAt = whatsapp?.atualizadoEm || profile?.updated_at || lead.created_at;
     return {
       id: lead.id, name: lead.name, phone: lead.phone || whatsapp?.phone || null, email: lead.email, title: lead.title, notes: lead.notes,
+      dadosContratuais: normalizeDadosContratuais(lead.dados_contratuais),
       source: lead.source, createdAt: lead.created_at, ownerLabel: ownerLabelFor(lead),
       atribuido: !!(profile?.regras && typeof profile.regras === "object" && (profile.regras as Record<string, unknown>).atribuido === true),
       people: (() => {

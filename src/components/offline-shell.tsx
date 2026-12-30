@@ -12,6 +12,7 @@ import {
   getOfflineSnapshot, listOfflineOps, removeOfflineOp, saveOfflineSnapshot,
   type OfflineOp,
 } from "@/lib/offline";
+import { DADOS_CONTRATUAIS_CAMPOS, normalizeDadosContratuais } from "@/lib/dados-contratuais";
 
 /**
  * Casca offline da área logada:
@@ -45,10 +46,15 @@ const normNum = (v: unknown) => {
 };
 
 function editEquals(a: Record<string, unknown>, b: Record<string, unknown>) {
-  return normText(a.name) === normText(b.name)
-    && normPhone(a.phone) === normPhone(b.phone)
-    && normText(a.email).toLowerCase() === normText(b.email).toLowerCase()
-    && normText(a.notes) === normText(b.notes);
+  if (normText(a.name) !== normText(b.name)
+    || normPhone(a.phone) !== normPhone(b.phone)
+    || normText(a.email).toLowerCase() !== normText(b.email).toLowerCase()
+    || normText(a.notes) !== normText(b.notes)) return false;
+  /* Operação antiga sem dados contratuais não compara nem apaga. */
+  if (!b.dadosContratuais) return true;
+  const da = normalizeDadosContratuais(a.dadosContratuais);
+  const db = normalizeDadosContratuais(b.dadosContratuais);
+  return DADOS_CONTRATUAIS_CAMPOS.every(({ key }) => da[key] === db[key]);
 }
 
 function featuresEquals(a: Record<string, unknown>, b: Record<string, unknown>) {
@@ -188,6 +194,7 @@ async function syncOp(op: OfflineOp): Promise<SyncOutcome> {
     const r = await updateLead(op.leadId, {
       name: normText(desired.name), phone: normText(desired.phone),
       email: normText(desired.email), notes: normText(desired.notes),
+      ...(desired.dadosContratuais ? { dadosContratuais: normalizeDadosContratuais(desired.dadosContratuais) } : {}),
     });
     if (r.error) return /sessão expirou/i.test(r.error) ? "keep" : "conflict";
     return "done";

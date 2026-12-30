@@ -6,6 +6,7 @@ import type { User } from "@supabase/supabase-js";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { ANDRE_ADMIN_ID, ERICA_ID, isAdminEmail, parseIaTreino, type IaTreino } from "@/lib/equipe";
 import { ensureWorkspaceId } from "@/lib/workspace";
+import { normalizeDadosContratuais, type DadosContratuais } from "@/lib/dados-contratuais";
 import { notifyLeadEvent } from "@/lib/push";
 import { after } from "next/server";
 
@@ -717,7 +718,7 @@ export async function renameLead(leadId: string, nameRaw: string): Promise<{ suc
 /** Edita dados de contato do lead (menu ⋯ → Editar o lead). */
 export async function updateLead(
   leadId: string,
-  fields: { name: string; phone: string; email: string; notes: string },
+  fields: { name: string; phone: string; email: string; notes: string; dadosContratuais?: DadosContratuais },
 ): Promise<{ success?: boolean; error?: string }> {
   const supabase = await createSupabaseServerClient();
   const { data: { user } } = await supabase.auth.getUser();
@@ -733,6 +734,9 @@ export async function updateLead(
       phone: String(fields.phone || "").replace(/\D/g, "") || null,
       email: String(fields.email || "").trim() || null,
       notes: String(fields.notes || "").trim() || null,
+      /* Dados contratuais só quando vêm no formulário: edição antiga
+       * (fila offline de versão anterior) não apaga o que está salvo. */
+      ...(fields.dadosContratuais ? { dados_contratuais: normalizeDadosContratuais(fields.dadosContratuais) } : {}),
     })
     .eq("id", leadId)
     .eq("workspace_id", lead.workspace_id)
@@ -1008,7 +1012,7 @@ export async function acceptTerms(): Promise<{ success?: boolean; error?: string
 export type LeadSyncState = {
   error?: string;
   code?: "auth" | "notfound" | "access";
-  lead?: { name: string; phone: string; email: string; notes: string };
+  lead?: { name: string; phone: string; email: string; notes: string; dadosContratuais: DadosContratuais };
   finished?: boolean;
   features?: {
     locations: string; guests: string; checkin: string; checkout: string;
@@ -1026,7 +1030,7 @@ export async function getLeadSyncState(leadId: string): Promise<LeadSyncState> {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return { error: "Sua sessão expirou. Entre novamente.", code: "auth" };
   const { data: lead } = await supabase
-    .from("bancolead_leads").select("id,name,phone,email,notes,created_by,workspace_id")
+    .from("bancolead_leads").select("id,name,phone,email,notes,created_by,workspace_id,dados_contratuais")
     .eq("id", leadId).maybeSingle();
   if (!lead) return { error: "Lead não encontrado.", code: "notfound" };
   if (!isAdminEmail(user.email) && lead.created_by !== user.id) {
@@ -1043,6 +1047,7 @@ export async function getLeadSyncState(leadId: string): Promise<LeadSyncState> {
     lead: {
       name: str(lead.name), phone: str(lead.phone).replace(/\D/g, ""),
       email: str(lead.email), notes: str(lead.notes),
+      dadosContratuais: normalizeDadosContratuais(lead.dados_contratuais),
     },
     finished: profile?.status === "finalizado",
     features: profile ? {

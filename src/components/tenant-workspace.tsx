@@ -13,6 +13,7 @@ import { getBotActive, getBotStatesVerified, markLastMessageSent, getWahaTunnelU
 import { BudgetInput, PeoplePicker } from "@/components/people-budget-inputs";
 import { anuncioUrl, budgetLabel, formatDateBR, formatPeriodBR, relativeActivity, stripAnnouncementLink, whatsappUrl } from "@/lib/consulta";
 import { OFFLINE_QUEUE_EVENT, enqueueOfflineOp, getOfflineSnapshot, listOfflineOps, saveOfflineSnapshot, type OfflineOp } from "@/lib/offline";
+import { DADOS_CONTRATUAIS_CAMPOS, cpfValido, emailValido, normalizeDadosContratuais, temDadosContratuais, type DadosContratuais } from "@/lib/dados-contratuais";
 import { OCCASION_SEND_STORAGE_KEY, applySubBatchResult, interruptOccasionSend, isOccasionSendComplete, newOccasionSendState, offIdsForOnlyMissing, onlyMissingRecipients, selectableMissingCount, parseOccasionSendState, remainingRecipients, resumeOccasionSend, uncertainRecipients, type OccasionSendState } from "@/lib/occasion-send-state";
 
 type WhatsappMessage = { role: string; message: string };
@@ -39,6 +40,7 @@ type Tenant = {
   lastMessageSentAt?: string | null; lastMessageStatus?: string | null; finishReason?: string | null;
   lastActivityAt: string | null; qualifiedFields: number; finished: boolean; missingInfo?: string[];
   ownerLabel?: string | null; atribuido?: boolean;
+  dadosContratuais?: DadosContratuais;
 };
 type Recommendation = {
   id: string; profile_id: string; property_id: string; compatibility_score: number;
@@ -477,6 +479,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
   const [formKind,setFormKind]=useState<"edit"|"features"|null>(null);
   const [formTenantId,setFormTenantId]=useState("");
   const [form,setForm]=useState<Record<string,string|boolean|number>>({});
+  const [contratualOpen,setContratualOpen]=useState(false);
   const [modalOrigin,setModalOrigin]=useState({x:"50%",y:"100%"});
   const [pulseId,setPulseId]=useState("");
   const pulse=(id:string)=>{setPulseId(id);window.setTimeout(()=>setPulseId(cur=>cur===id?"":cur),420);};
@@ -1674,11 +1677,18 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
     return ()=>{window.removeEventListener("keydown",onKey);window.removeEventListener("resize",onResize);};
   },[menuId]);
 
-  function openForm(kind:"edit"|"features",tenant:Tenant) {
+  function openForm(kind:"edit"|"features",tenant:Tenant,openContratual=false) {
     window.clearTimeout(closeTimerRef.current);setFormClosing(false);
     closeMenu();setFormKind(kind);setFormTenantId(tenant.id);setError("");
+    setContratualOpen(openContratual);
+    /* Dados contratuais: nome/e-mail nascem sugeridos do cadastro,
+     * editáveis aqui sem sobrescrever o cadastro principal. */
+    const dc=normalizeDadosContratuais(tenant.dadosContratuais);
     setForm(kind==="edit"?{
       name:tenant.name,phone:tenant.phone||"",email:tenant.email||"",notes:tenant.notes||"",
+      dc_nome:dc.nome||tenant.name,dc_estadoCivil:dc.estadoCivil,dc_profissao:dc.profissao,
+      dc_endereco:dc.endereco,dc_rg:dc.rg,dc_cpf:dc.cpf,dc_bairro:dc.bairro,dc_cep:dc.cep,
+      dc_email:dc.email||tenant.email||"",
     }:{
       locations:tenant.locations.join(", "),guests:tenant.guests?.toString()||"",
       adultos:tenant.people?.adultos??tenant.whatsapp?.adultos??(tenant.guests?Math.max(1,tenant.guests-(tenant.people?.criancas??tenant.whatsapp?.criancas??0)):1),
@@ -1698,8 +1708,13 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
     if(!tenant||!formKind)return;
     const kind=formKind;
     const text=(key:string)=>String(form[key]??"");
+    const dadosContratuais:DadosContratuais={
+      nome:text("dc_nome"),estadoCivil:text("dc_estadoCivil"),profissao:text("dc_profissao"),
+      endereco:text("dc_endereco"),rg:text("dc_rg"),cpf:text("dc_cpf"),bairro:text("dc_bairro"),
+      cep:text("dc_cep"),email:text("dc_email"),
+    };
     const fields=kind==="edit"
-      ? {name:text("name"),phone:text("phone"),email:text("email"),notes:text("notes")}
+      ? {name:text("name"),phone:text("phone"),email:text("email"),notes:text("notes"),dadosContratuais}
       : {locations:text("locations"),guests:text("guests"),adultos:Number(form.adultos??1),criancas:Number(form.criancas??0),checkin:text("checkin"),checkout:text("checkout"),
           budget:text("budget"),bedrooms:text("bedrooms"),suites:text("suites"),beachDistance:text("beachDistance"),
           piscina:!!form.piscina,churrasqueira:!!form.churrasqueira,areaGourmet:!!form.areaGourmet,
@@ -1710,7 +1725,8 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
       setError("O check-out precisa ser posterior ao check-in.");return;
     }
     const baseFields=kind==="edit"
-      ? {name:tenant.name,phone:tenant.phone||"",email:tenant.email||"",notes:tenant.notes||""}
+      ? {name:tenant.name,phone:tenant.phone||"",email:tenant.email||"",notes:tenant.notes||"",
+         dadosContratuais:normalizeDadosContratuais(tenant.dadosContratuais)}
       : {locations:tenant.locations.join(", "),guests:tenant.guests?.toString()||"",...(tenant.people ? {adultos:tenant.people.adultos,criancas:tenant.people.criancas} : {}),
           checkin:tenant.checkin||"",checkout:tenant.checkout||"",budget:tenant.budget?.toString()||"",
           bedrooms:tenant.bedrooms?.toString()||"",suites:tenant.suites?.toString()||"",
@@ -1732,7 +1748,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
     }
     try{
       const r=kind==="edit"
-        ? await updateLead(tenant.id,fields as {name:string;phone:string;email:string;notes:string})
+        ? await updateLead(tenant.id,fields as {name:string;phone:string;email:string;notes:string;dadosContratuais:DadosContratuais})
         : await updateLeadCharacteristics(tenant.profileId,fields as Parameters<typeof updateLeadCharacteristics>[1],tenant.id);
       if(r.error){setError(r.error);return;}
       closeForm();haptic(8);celebrate();
@@ -2219,6 +2235,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
         style={{left:menuPos.left,top:menuPos.top,bottom:menuPos.bottom,maxHeight:menuPos.maxHeight,transformOrigin:`${menuPos.ox}px ${menuPos.oy}`}}><span className="swipe-dismiss-handle" aria-hidden="true"/>
         <button type="button" onClick={()=>{closeMenu();markMessage(tenant);}}><IconCheck/>Marcar que eu respondi agora</button>
         <button type="button" onClick={()=>openForm("edit",tenant)}><IconPencil/>Editar o lead</button>
+        <button type="button" onClick={()=>openForm("edit",tenant,true)}>{ico(<><path d="M7 3h7l4 4v14a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z"/><path d="M14 3v4h4M9.5 12h5M9.5 16h5"/></>)}Dados contratuais{temDadosContratuais(tenant.dadosContratuais)?" ✓":""}</button>
         {wa&&<button type="button" role="menuitem" onClick={()=>openWaBriefing(tenant)}><IconWhatsApp/>Conversar no WhatsApp</button>}
         <button type="button" onClick={()=>openForm("features",tenant)}><IconSliders/>Adicionar características</button>
         <button type="button" disabled={busy} onClick={()=>toggleFinished(tenant)}>{tenant.finished?<><IconReopen/>Reabrir pedido</>:<><IconCheck/>Pedido finalizado</>}</button>
@@ -2370,6 +2387,37 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
           <label>Telefone / WhatsApp<input type="tel" autoComplete="tel" inputMode="tel" value={String(form.phone??"")} onChange={e=>setForm({...form,phone:e.target.value})}/></label>
           <label>E-mail<input type="email" autoComplete="email" inputMode="email" value={String(form.email??"")} onChange={e=>setForm({...form,email:e.target.value})}/></label>
           <label className="wide">Observações<textarea rows={3} value={String(form.notes??"")} onChange={e=>setForm({...form,notes:e.target.value})}/></label>
+          <div className="wide contratual-fold">
+            <button type="button" className="contratual-fold-head" aria-expanded={contratualOpen}
+              onClick={()=>setContratualOpen(!contratualOpen)}>
+              <span>Dados contratuais</span>
+              <span className="contratual-fold-status">{temDadosContratuais(normalizeDadosContratuais({
+                nome:String(form.dc_nome??""),estadoCivil:String(form.dc_estadoCivil??""),profissao:String(form.dc_profissao??""),
+                endereco:String(form.dc_endereco??""),rg:String(form.dc_rg??""),cpf:String(form.dc_cpf??""),
+                bairro:String(form.dc_bairro??""),cep:String(form.dc_cep??""),email:String(form.dc_email??""),
+              }))?"preenchido ✓":""}</span>
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"
+                style={{transform:contratualOpen?"rotate(180deg)":"none",transition:"transform .2s"}}><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+            {contratualOpen&&<div className="lead-form-grid contratual-grid">
+              {DADOS_CONTRATUAIS_CAMPOS.map(({key,label})=>{
+                const formKey="dc_"+key;
+                const value=String(form[formKey]??"");
+                const aviso=key==="cpf"&&value.trim()&&!cpfValido(value)
+                  ?"CPF inválido — a Clicksign recusa. Confira antes de gerar o contrato."
+                  :key==="email"&&value.trim()&&!emailValido(value)
+                    ?"E-mail inválido — confira antes de gerar o contrato.":null;
+                return <label key={key} className={key==="nome"||key==="endereco"||key==="email"?"wide":""}>{label}
+                  <input value={value}
+                    autoComplete={key==="nome"?"name":key==="email"?"email":key==="cep"?"postal-code":undefined}
+                    inputMode={key==="cpf"||key==="cep"?"numeric":key==="email"?"email":undefined}
+                    type={key==="email"?"email":"text"}
+                    onChange={e=>setForm({...form,[formKey]:e.target.value})}/>
+                  {aviso&&<span className="contratual-aviso" role="alert">{aviso}</span>}
+                </label>;
+              })}
+            </div>}
+          </div>
         </div>:<div className="lead-form-grid">
           <label className="wide">Praias / localização (separadas por vírgula)<input value={String(form.locations??"")} onChange={e=>setForm({...form,locations:e.target.value})} placeholder="Juquehy, Barra do Una"/></label>
           <div className="wide people-field"><span className="field-label">Quantidade de pessoas</span>
