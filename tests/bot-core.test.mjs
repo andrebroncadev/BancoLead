@@ -148,3 +148,42 @@ test('formatos reais do grupo e correção atualizam o total', () => {
   assert.ok(!/quantos adultos/i.test(balloons.join(' ')));
   assert.match(balloons.join(' '), /período/);
 });
+
+test('atendimento fixo aprovado: sem gíria, sem sátira, decoy/ancoragem, ele é o corretor', () => {
+  const fixo = core.FIXED_ATTENDANCE_PROMPT;
+  assert.match(fixo, /Evite gírias e escreva corretamente/);
+  assert.match(fixo, /Nunca satírico nem irônico/);
+  assert.match(fixo, /efeito decoy e ancoragem de preço honestos/);
+  assert.match(fixo, /se passa por ele até a última mensagem/);
+  assert.match(fixo, /Qualifique com naturalidade/);
+  const qual = core.extractQualification(conversa, null, now);
+  const search = core.searchCatalog(catalogo, qual);
+  const text = core.presentationBalloons(qual, search).join('\n');
+  assert.ok(!/\b(boaa|beleza|mano|show de bola)\b/i.test(text), 'apresentação sem gíria');
+  assert.match(text, /facilita o vai e volta/, 'venda personalizada sem comentar a família');
+  const guarded = core.guardReply('Boaa, beleza! Mano, essa casa é show de bola.');
+  assert.ok(guarded.violations.includes('giria'));
+  assert.ok(!/\b(boaa|beleza|mano|show de bola)\b/i.test(guarded.reply));
+});
+
+test('ancoragem de preço honesta: âncora real mais cara valoriza a principal', () => {
+  const catalogoAncora = catalogo.map((i) => i.id === 'b'
+    ? { ...i, precos: [{ tipo: 'pacote', inicio: '2027-02-01', fim: '2027-02-28', valor: 42000 }] }
+    : i);
+  const qual = core.extractQualification(conversa, null, now);
+  const search = core.searchCatalog(catalogoAncora, qual);
+  assert.equal(search.principal.item.id, 'a');
+  assert.equal(search.decoy.item.id, 'b');
+  const balloons = core.priceAnchorBalloons(qual, search);
+  assert.match(balloons.join(' '), /R\$ 42\.000/);
+  assert.match(balloons.join(' '), /R\$ 30\.000/);
+  assert.equal(core.priceAnchorBalloons(qual, { principal: { estimate: null }, decoy: null }), null);
+});
+
+test('12 adultos e 3 crianças: total calculado, sem reperguntar', () => {
+  const qual = core.extractQualification(['Serão 12 adultos e 3 crianças'], null, now);
+  assert.equal(qual.guests, 15);
+  assert.equal(core.asksKnownPeople('Legal. O grupo tem quantas pessoas no total?', qual), true);
+  const enforced = core.enforceKnownState('Legal. O grupo tem quantas pessoas no total?', qual, null);
+  assert.deepEqual(enforced, ['Legal.', 'Qual período vocês estão pensando?']);
+});

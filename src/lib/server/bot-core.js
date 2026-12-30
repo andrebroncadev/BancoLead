@@ -345,6 +345,47 @@ export function noMatchBalloons(qual) {
   ];
 }
 
+
+/* ---------- Atendimento fixo aprovado pelo Andre (29/12/2026) ----------
+ * Ele mandou remover os ensinamentos salvos e aplicar este atendimento
+ * como núcleo fixo: não depende de regra aprendida nem compete com
+ * treino manual — entra no prompt do roleplay e do bot real (BL e BI)
+ * a partir daqui, uma fonte só. */
+export const FIXED_ATTENDANCE_PROMPT = [
+  'ATENDIMENTO FIXO (vale sempre, acima de qualquer treino): você é o corretor do início ao fim e se passa por ele até a última mensagem — nunca se revele IA, robô ou assistente, nunca diga que vai confirmar ou passar para o corretor. Qualifique com naturalidade: conversa de WhatsApp, uma pergunta por vez ligada ao que a pessoa disse, só o que falta — dado já dito nunca se repergunta (adultos + crianças você soma sozinho) e nada de recapitular como formulário. Evite gírias e escreva corretamente, com acentuação certa; contração natural de conversa ("pra", "tá") pode, gíria não. Nunca satírico nem irônico: tom direto, cordial e seguro, sem deboche, sem sarcasmo e sem intimidade forçada.',
+  'VENDA FIXA: assim que qualificado (datas + pessoas; região e perfil do grupo refinam), envie o anúncio e venda o imóvel e a locação na mesma resposta, sem dizer que vai conferir e retornar. Um imóvel por vez, link sozinho no balão, vendendo localização e o benefício prático para o perfil da viagem (crianças na viagem: praia pertinho facilita o vai e volta — sem comentar tamanho de família nem aspecto pessoal). Use efeito decoy e ancoragem de preço honestos: a opção isca/âncora é imóvel real do catálogo, livre e que cabe, mais caro ou menos conveniente, que valoriza a principal; preço e disponibilidade são sempre os reais do catálogo, sem inventar valor, desconto ou urgência. Preço só quando perguntam: total do período (e taxa de faxina quando constar), direto e conversado, sem conta de diária; havendo âncora real mais cara, o contraste de preço aparece com os dois totais reais.',
+  'FECHAMENTO FIXO: querendo fechar, explique contrato e reserva e peça os dados para preencher. Informação volátil que o catálogo não confirma: diga que vai confirmar os detalhes e já retorna, como se fosse com o proprietário — nos bastidores isso chama o corretor pelo BL; você não fala com proprietário de verdade. Aprender é de verdade: regra que o corretor salvar no treino muda a próxima resposta, com trava no código onde o comportamento é verificável.',
+].join('\n');
+
+/** Ancoragem de preço honesta quando perguntam o valor: total real da
+ * principal e, havendo decoy/âncora real mais cara, o total dela como
+ * contraste. Sem estimativa do catálogo, devolve null e o modelo
+ * responde sem inventar número. */
+export function priceAnchorBalloons(qual, result) {
+  const principal = result?.principal;
+  if (!principal?.estimate) return null;
+  const brl = (v) => 'R$ ' + Math.round(v).toLocaleString('pt-BR');
+  const balloons = [];
+  const anchor = result.decoy?.estimate && result.decoy.estimate > principal.estimate * 1.1
+    ? result.decoy : null;
+  if (anchor) {
+    balloons.push(`A outra opção que cabe fica ${brl(anchor.estimate)} nesse período.`);
+    balloons.push(`Essa que te mandei fica ${brl(principal.estimate)} no período todo, e ainda resolve melhor a localização.`);
+  } else {
+    balloons.push(`Essa fica ${brl(principal.estimate)} no período todo.`);
+  }
+  return balloons;
+}
+
+const SLANG_REPLACEMENTS = [
+  [/\bboaa+\b/gi, 'Que bom'],
+  [/\bshow de bola\b/gi, 'ótimo'],
+  [/\bt[aá] ligado\b/gi, ''],
+  [/\bbeleza\b/gi, ''],
+  [/\bmano\b/gi, ''],
+  [/\bmassa\b/gi, 'ótimo'],
+];
+
 const STALL_RE = /\b(vou|deixa eu|preciso)\s+(verificar|conferir|ver|checar|buscar|levantar)\b[^.!?]*\b(retorno|volto|te aviso|disponibilidade|opcoes|opções|o que tenho)\b|\bja te retorno\b|\bjá te retorno\b|\bte retorno\b[^.!?]*\b(opcoes|opções|disponibilidade)\b/i;
 export const isStall = (text) => STALL_RE.test(normalizeText(text)) || STALL_RE.test(String(text || ""));
 
@@ -374,6 +415,10 @@ export function guardReply(reply) {
   });
   text = kept.join(" ").replace(/^\s*perfeito[.!]\s*/i, "").replace(/\s{2,}/g, " ").trim();
   text = text.replace(/[\u2764\uFE0F\u{1F495}-\u{1F49F}\u{1F618}\u{1F60D}\u{1F970}\u{1F917}\u{1F48B}]/gu, "").replace(/ {2,}/g, " ").trim();
+  for (const [re, sub] of SLANG_REPLACEMENTS) {
+    if (re.test(text)) { violations.push("giria"); text = text.replace(re, sub); }
+  }
+  text = text.replace(/\s+([,.!?])/g, "$1").replace(/ {2,}/g, " ").replace(/^[,\s]+/, "").trim();
   return { reply: text, violations };
 }
 

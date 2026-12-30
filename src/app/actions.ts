@@ -689,9 +689,11 @@ export async function saveIaTreino(treinoRaw: IaTreino): Promise<{ success?: boo
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return { error: "Sua sessão expirou. Entre novamente." };
   const parsed = parseIaTreino(treinoRaw);
-  /* Regras aprendidas no chat nunca somem num salvar do formulário. */
+  /* Regras aprendidas moram só no servidor: salvar o formulário nem
+   * apaga nem ressuscita regra (página velha aberta não traz de volta
+   * ensinamento removido). Quem mexe nelas é o chat Ensinar. */
   const atuais = parseIaTreino(user.user_metadata?.ia_treino).regras_aprendidas;
-  const treino = { ...parsed, regras_aprendidas: parsed.regras_aprendidas.length ? parsed.regras_aprendidas : atuais, atualizado_em: new Date().toISOString() };
+  const treino = { ...parsed, regras_aprendidas: atuais, atualizado_em: new Date().toISOString() };
   const { error } = await supabase.auth.updateUser({ data: { ia_treino: treino } });
   if (error) return { error: "Não foi possível salvar o treino da sua IA. Tente de novo." };
   revalidatePath("/");
