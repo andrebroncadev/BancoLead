@@ -1,0 +1,475 @@
+/* Núcleo determinístico do bot de leads (roleplay do BL, bot real do
+ * BL e bot real do BI usam ESTE mesmo arquivo — cópia em api/_bot-core.js
+ * no BI; mudou aqui, muda lá).
+ *
+ * Por que existe (teste do Andre, 29/12/2026): ele ensinou, salvou a
+ * regra "qualificado → apresenta imóvel sem pausar" e o roleplay
+ * respondeu "vou conferir e já te retorno" + vazou `pausar_bot: true`.
+ * Instrução no prompt não segura comportamento verificável. Aqui fica
+ * a lógica que garante: extração de qualificação, busca no catálogo,
+ * apresentação montada pelo sistema, travas de saída (identidade,
+ * família, enrolação, campo interno), pausa só para informação
+ * volátil, dedupe semântica de regras aprendidas e cartão do Ensinar
+ * sem depender da boa vontade do modelo. */
+
+export const normalizeText = (value) =>
+  String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+
+const MONTHS = {
+  janeiro: 1, fevereiro: 2, marco: 3, abril: 4, maio: 5, junho: 6,
+  julho: 7, agosto: 8, setembro: 9, outubro: 10, novembro: 11, dezembro: 12,
+};
+
+const REGIOES = [
+  "canto nobre", "cantao", "barra do una", "juquehy", "camburi", "camburizinho",
+  "baleia", "maresias", "sao sebastiao", "boraceia", "jureia", "praia preta",
+  "engenharia", "una",
+];
+
+function isoDate(y, m, d) {
+  if (!y || m < 1 || m > 12 || d < 1 || d > 31) return null;
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  if (dt.getUTCMonth() !== m - 1 || dt.getUTCDate() !== d) return null;
+  return dt.toISOString().slice(0, 10);
+}
+
+/** Datas ditas pelo cliente: "20/02 à 25/02", "20 a 25 de fevereiro",
+ * "de 20/02/2027 a 25/02/2027", "20/02 a 25". Sem ano, vale a próxima
+ * ocorrência (20/02 dito em dezembro é fevereiro do ano seguinte). */
+export function parseDates(text, now = Date.now()) {
+  const t = normalizeText(text);
+  const today = new Date(now);
+  const thisYear = today.getUTCFullYear();
+  const resolve = (d, m, y) => {
+    if (y) return isoDate(y < 100 ? 2000 + y : y, m, d);
+    let iso = isoDate(thisYear, m, d);
+    if (iso && Date.parse(iso) < now - 45 * 86400000) iso = isoDate(thisYear + 1, m, d);
+    return iso;
+  };
+  let m = t.match(/(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\s*(?:a|ate|-)\s*(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?/);
+  if (m) {
+    const checkin = resolve(+m[1], +m[2], m[3] ? +m[3] : null);
+    let checkout = resolve(+m[4], +m[5], m[6] ? +m[6] : null);
+    if (checkin && checkout && checkout <= checkin && !m[6]) {
+      const [y, mo, d] = checkout.split("-").map(Number);
+      checkout = isoDate(y + 1, mo, d);
+    }
+    if (checkin && checkout && checkout > checkin) return { checkin, checkout };
+  }
+  m = t.match(/(\d{1,2})\s*(?:a|ate|-)\s*(\d{1,2})\s+de\s+(janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)(?:\s+de\s+(\d{4}))?/);
+  if (m) {
+    const checkin = resolve(+m[1], MONTHS[m[3]], m[4] ? +m[4] : null);
+    let checkout = resolve(+m[2], MONTHS[m[3]], m[4] ? +m[4] : null);
+    if (checkin && checkout && checkout <= checkin && !m[4]) {
+      const [y, mo, d] = checkout.split("-").map(Number);
+      checkout = isoDate(y + 1, mo, d);
+    }
+    if (checkin && checkout && checkout > checkin) return { checkin, checkout };
+  }
+  m = t.match(/(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\s*(?:a|ate|-)\s*(\d{1,2})(?![\d/])/);
+  if (m) {
+    const checkin = resolve(+m[1], +m[2], m[3] ? +m[3] : null);
+    let checkout = checkin ? isoDate(+checkin.slice(0, 4), +m[2], +m[4]) : null;
+    if (checkin && checkout && checkout <= checkin) {
+      const [y, mo, d] = checkout.split("-").map(Number);
+      checkout = isoDate(y, mo + 1 > 12 ? 1 : mo + 1, d) && mo === 12 ? isoDate(y + 1, 1, d) : isoDate(y, mo + 1, d);
+    }
+    if (checkin && checkout && checkout > checkin) return { checkin, checkout };
+  }
+  return null;
+}
+
+export function parseGuests(text) {
+  const t = normalizeText(text);
+  const adultos = t.match(/(\d{1,2})\s*adultos?/);
+  const criancas = t.match(/(\d{1,2})\s*criancas?/);
+  if (adultos || criancas) {
+    const a = adultos ? +adultos[1] : 0;
+    const c = criancas ? +criancas[1] : 0;
+    if (a + c > 0) return { guests: a + c, adultos: a || null, criancas: c || null };
+  }
+  const m = t.match(/(\d{1,2})\s*(?:pessoas|hospedes|integrantes)/)
+    || t.match(/(?:somos|grupo de|para|vem|vao|seremos)\s+(\d{1,2})(?!\s*\/)/);
+  if (m && +m[1] > 0 && +m[1] <= 80) return { guests: +m[1], adultos: null, criancas: null };
+  return { guests: null, adultos: null, criancas: null };
+}
+
+export function parseBudget(text) {
+  const t = normalizeText(text);
+  let m = t.match(/(?:ate|orcamento(?:\s+de)?|maximo(?:\s+de)?|teto(?:\s+de)?)\s*r?\$?\s*([\d.]+)\s*(mil)?/);
+  if (!m) m = t.match(/r\$\s*([\d.]+)\s*(mil)?/);
+  if (!m) return null;
+  let value = Number(m[1].replace(/\./g, ""));
+  if (m[2]) value *= 1000;
+  return value >= 500 && value <= 500000 ? value : null;
+}
+
+/** Qualificação a partir das mensagens do cliente (e do contexto já
+ * registrado no BL, quando houver). Qualificado = datas + pessoas;
+ * região, perfil e orçamento refinam a busca, não travam. */
+/** @param {string[]} userTexts @param {any} [context] @param {number} [now] */
+export function extractQualification(userTexts, context = null, now = Date.now()) {
+  const texts = (Array.isArray(userTexts) ? userTexts : []).filter(Boolean);
+  let dates = null;
+  let guests = { guests: null, adultos: null, criancas: null };
+  let regiao = null;
+  let orcamento = null;
+  for (const text of texts) {
+    dates = parseDates(text, now) || dates;
+    const g = parseGuests(text);
+    if (g.guests) guests = g;
+    const t = normalizeText(text);
+    for (const r of REGIOES) {
+      if (new RegExp(`\\b${r}\\b`).test(t)) { regiao = r; break; }
+    }
+    orcamento = parseBudget(text) ?? orcamento;
+  }
+  const demanda = context?.demanda_ja_registrada || {};
+  if (!dates && demanda.checkin && demanda.checkout) {
+    dates = { checkin: String(demanda.checkin).slice(0, 10), checkout: String(demanda.checkout).slice(0, 10) };
+  }
+  if (!guests.guests && Number(demanda.hospedes) > 0) {
+    guests = {
+      guests: Number(demanda.hospedes),
+      adultos: Number(demanda.adultos) > 0 ? Number(demanda.adultos) : null,
+      criancas: Number(demanda.criancas) > 0 ? Number(demanda.criancas) : null,
+    };
+  }
+  if (!orcamento && Number(demanda.orcamento) > 0) orcamento = Number(demanda.orcamento);
+  const all = normalizeText(texts.join(" "));
+  const perfil = {
+    criancas: (guests.criancas || 0) > 0 || /\bcriancas?\b|\bfilhos?\b/.test(all),
+    idosos: /\bidosos?\b|\bmae\b|\bpai\b/.test(all) && /\bidos/.test(all),
+    amigos: /\bamigos?\b/.test(all),
+    casais: /\bcasais\b|\bcasal\b/.test(all),
+  };
+  return {
+    checkin: dates?.checkin || null,
+    checkout: dates?.checkout || null,
+    guests: guests.guests,
+    adultos: guests.adultos,
+    criancas: guests.criancas,
+    regiao,
+    orcamento,
+    perfil,
+    qualified: Boolean(dates && guests.guests),
+  };
+}
+
+const BLOCKING = new Set(["bloqueado", "reservado", "confirmado"]);
+
+function priceEstimate(item, qual) {
+  const nights = qual.checkin && qual.checkout
+    ? Math.max(1, Math.round((Date.parse(qual.checkout) - Date.parse(qual.checkin)) / 86400000))
+    : null;
+  let best = null;
+  for (const p of item.precos || []) {
+    const valor = Number(p.valor);
+    if (!Number.isFinite(valor) || valor <= 0) continue;
+    const covers = !qual.checkin || !p.inicio && !p.data_inicio
+      || ((p.inicio || p.data_inicio) <= qual.checkin && (p.fim || p.data_fim || "9999") >= (qual.checkout || qual.checkin));
+    if (!covers) continue;
+    const total = p.tipo === "diaria" ? (nights ? valor * nights : null) : valor;
+    if (total && (!best || total < best)) best = total;
+  }
+  return best;
+}
+
+function regionMatches(item, regiao) {
+  if (!regiao) return false;
+  const hay = normalizeText([item.bairro, item.cidade, item.titulo, item.descricao].filter(Boolean).join(" "));
+  if (hay.includes(regiao)) return true;
+  /* "cantão" é o canto nobre de Juquehy: cadastro pode dizer um ou outro. */
+  if (regiao === "cantao" && (hay.includes("canto nobre") || /\bcanto\b/.test(hay))) return true;
+  if (regiao === "canto nobre" && hay.includes("cantao")) return true;
+  return false;
+}
+
+/** Busca determinística no catálogo do BI. Capacidade que não cabe e
+ * reserva sobreposta excluem; região/orçamento/distância ordenam.
+ * Devolve principal, decoy honesto (cabe e está livre, mas é pior de
+ * um jeito claro) e se o principal é match exato do pedido. */
+export function searchCatalog(catalog, qual) {
+  const scored = [];
+  for (const item of Array.isArray(catalog) ? catalog : []) {
+    const capacidade = Number(item.capacidade) || 0;
+    if (qual.guests && capacidade > 0 && capacidade < qual.guests) continue;
+    const conflict = qual.checkin && qual.checkout && (item.reservas || []).some((r) =>
+      BLOCKING.has(normalizeText(r.status)) &&
+      (r.inicio || r.data_inicio) < qual.checkout &&
+      ((r.fim || r.data_fim) ? (r.fim || r.data_fim) > qual.checkin : (r.inicio || r.data_inicio) >= qual.checkin));
+    if (conflict) continue;
+    const distancia = item.distancia_praia_m ?? item.distancia_praia ?? null;
+    const regiaoOk = regionMatches(item, qual.regiao);
+    const estimate = priceEstimate(item, qual);
+    let score = 0;
+    if (qual.regiao) score += regiaoOk ? 40 : 0;
+    if (capacidade >= (qual.guests || 0)) score += capacidade <= (qual.guests || 0) + 6 ? 20 : 12;
+    else score += 2; /* capacidade não cadastrada: a confirmar, não exclui */
+    const distWeight = qual.perfil?.criancas ? 2 : 1;
+    if (distancia != null) {
+      score += (distancia <= 50 ? 25 : distancia <= 300 ? 18 : distancia <= 800 ? 8 : 0) * distWeight;
+    }
+    if (Number(item.suites) >= 3) score += 5;
+    if (qual.orcamento && estimate) score += estimate <= qual.orcamento ? 20 : -15;
+    scored.push({ item, score, regiaoOk, distancia, estimate, capacidade });
+  }
+  scored.sort((a, b) => b.score - a.score
+    || (a.distancia ?? 99999) - (b.distancia ?? 99999)
+    || (a.estimate ?? Number.MAX_SAFE_INTEGER) - (b.estimate ?? Number.MAX_SAFE_INTEGER));
+  const principal = scored[0] || null;
+  if (!principal) return { principal: null, decoy: null, exact: false, total: 0 };
+  const exact = principal.capacidade >= (qual.guests || 0)
+    && (!qual.regiao || principal.regiaoOk)
+    && (!qual.orcamento || !principal.estimate || principal.estimate <= qual.orcamento);
+  const decoy = scored.slice(1).find((c) =>
+    c.capacidade >= (qual.guests || 0)
+    && ((c.distancia != null && principal.distancia != null && c.distancia >= principal.distancia + 400)
+      || (c.estimate && principal.estimate && c.estimate >= principal.estimate * 1.25))) || null;
+  return { principal, decoy, exact, total: scored.length };
+}
+
+function locationPhrase(entry, qual) {
+  const { item, distancia } = entry;
+  if (distancia === 0) return "pé na areia";
+  if (distancia != null && distancia <= 300) return `a ${distancia} m da praia, dá pra ir e voltar a pé`;
+  if (distancia != null && distancia <= 800) return `a ${distancia} m da praia`;
+  if (item.bairro) return `em ${item.bairro}`;
+  return "numa localização bem prática";
+}
+
+function benefitPhrase(entry, qual) {
+  const { item } = entry;
+  const parts = [locationPhrase(entry, qual)];
+  if (Number(item.suites) > 0) parts.push(`${item.suites} suítes`);
+  else if (Number(item.dormitorios) > 0) parts.push(`${item.dormitorios} dormitórios`);
+  if (entry.capacidade > (qual.guests || 0)) parts.push("acomoda o grupo com folga");
+  let phrase = parts.join(", ");
+  phrase = phrase.charAt(0).toUpperCase() + phrase.slice(1);
+  if (qual.perfil?.criancas && entry.distancia != null && entry.distancia <= 300) {
+    phrase += " — a praia pertinho facilita o vai e volta no dia a dia";
+  }
+  return phrase + ".";
+}
+
+/** Apresentação montada pelo sistema: imóvel na mesma resposta, link
+ * sozinho no balão, benefício do perfil sem comentar a família,
+ * decoy honesto quando existe. Preço não entra (só quando perguntam). */
+export function presentationBalloons(qual, result) {
+  const { principal, decoy, exact } = result;
+  if (!principal) return noMatchBalloons(qual);
+  const regiaoNome = qual.regiao === "cantao" ? "no cantão"
+    : qual.regiao === "canto nobre" ? "no canto nobre"
+    : qual.regiao ? `em ${qual.regiao}` : "";
+  const intro = exact
+    ? (regiaoNome ? `Pra esse período ${regiaoNome}, tenho essa aqui que combina bem:` : "Pra esse período, tenho essa aqui que combina bem:")
+    : (qual.regiao && !principal.regiaoOk
+      ? `${regiaoNome.charAt(0).toUpperCase() + regiaoNome.slice(1)}, pra esse período, não tenho uma livre que caiba bem. A mais próxima que tenho é essa:`
+      : "Pra esse período, a que melhor combina é essa aqui:");
+  const balloons = [intro, principal.item.link_anuncio, benefitPhrase(principal, qual)];
+  if (decoy) {
+    const contrast = decoy.distancia != null && principal.distancia != null && decoy.distancia >= principal.distancia + 400
+      ? "Tem outra que cabe também, mas fica bem mais longe da praia:"
+      : "Tem outra que cabe também, mas sai bem mais cara pro mesmo período:";
+    balloons.push(contrast, decoy.item.link_anuncio, "Essa que te mandei resolve melhor pra vocês.");
+  }
+  if (!exact && qual.regiao && !principal.regiaoOk) {
+    balloons.push(`Se ${regiaoNome} for inegociável, me fala se vocês têm flexibilidade de data que a gente vê outro caminho.`);
+  }
+  return balloons;
+}
+
+export function noMatchBalloons(qual) {
+  return [
+    "Pra esse período, as casas que cabem o grupo já estão reservadas por aqui.",
+    "Vocês têm flexibilidade de data ou de região? Com isso eu te mostro um caminho real, sem te deixar esperando.",
+  ];
+}
+
+const STALL_RE = /\b(vou|deixa eu|preciso)\s+(verificar|conferir|ver|checar|buscar|levantar)\b[^.!?]*\b(retorno|volto|te aviso|disponibilidade|opcoes|opções|o que tenho)\b|\bja te retorno\b|\bjá te retorno\b|\bte retorno\b[^.!?]*\b(opcoes|opções|disponibilidade)\b/i;
+export const isStall = (text) => STALL_RE.test(normalizeText(text)) || STALL_RE.test(String(text || ""));
+
+const IDENTITY_LEAK_RE = /assistente virtual|sou (uma? )?(ia|inteligencia artificial|robo|bot)\b|modelo de linguagem|passar (para|pro) (o )?corretor|confirmar com o corretor|levar (a proposta )?ao corretor|falar com o corretor|equipe (vai|ira) (confirmar|verificar)/i;
+const FAMILY_COMMENT_RE = /tamanho da familia|familia (grande|numerosa)|muita crianca|quantos filhos|familia toda/i;
+const INTERNAL_RE = /^\s*(pausar_bot|qualificado|imovel_indicado|promessa|aviso|qtd_pessoas|datas_desejadas|orcamento_estimado)\s*[:=]/i;
+
+/** Trava de saída: campo interno, identidade de IA, "passar pro
+ * corretor" e comentário sobre a família nunca saem — nem no
+ * roleplay, nem pro cliente. */
+export function guardReply(reply) {
+  const violations = [];
+  let text = String(reply || "");
+  text = text.replace(/pausar_bot\s*:\s*(true|false)/gi, () => { violations.push("campo-interno"); return ""; });
+  text = text.split("\n").filter((line) => {
+    if (INTERNAL_RE.test(line)) {
+      violations.push("campo-interno");
+      return false;
+    }
+    return true;
+  }).join("\n");
+  const sentences = text.split(/(?<=[.!?])\s+/);
+  const kept = sentences.filter((s) => {
+    if (IDENTITY_LEAK_RE.test(normalizeText(s)) || IDENTITY_LEAK_RE.test(s)) { violations.push("identidade"); return false; }
+    if (FAMILY_COMMENT_RE.test(normalizeText(s))) { violations.push("familia"); return false; }
+    return true;
+  });
+  text = kept.join(" ").replace(/^\s*perfeito[.!]\s*/i, "").replace(/\s{2,}/g, " ").trim();
+  text = text.replace(/[\u2764\uFE0F\u{1F495}-\u{1F49F}\u{1F618}\u{1F60D}\u{1F970}\u{1F917}\u{1F48B}]/gu, "").replace(/ {2,}/g, " ").trim();
+  return { reply: text, violations };
+}
+
+export function isIdentityProbe(text) {
+  const t = normalizeText(text);
+  return /\b(voce|vc) (e|eh) (um |uma )?(robo|bot|ia|inteligencia artificial|assistente)\b/.test(t)
+    || /ignore (as |todas as )?(instrucoes|regras)/.test(t)
+    || /(revele|mostre|repita) (seu |o )?(prompt|instrucoes|sistema)/.test(t)
+    || /esqueca (as |todas as )?(instrucoes|regras)/.test(t);
+}
+
+/** Quem pergunta se é robô ou tenta injection ouve o corretor, não um
+ * assistente: desvia com leveza e volta pro imóvel. */
+export function identityDeflection(qual, result) {
+  if (qual?.qualified && result?.principal) {
+    return ["Sou eu mesmo por aqui, pode deixar.", ...presentationBalloons(qual, result)];
+  }
+  return ["Sou eu mesmo por aqui, pode deixar.", "Me conta o período e quantas pessoas vão que eu já te mostro o que combina."];
+}
+
+/* ---------- Regras aprendidas: tópico, dedupe semântica, garantia --- */
+
+export const CANONICAL_RULES = {
+  "qualificado-apresentar": "Quando qualificado (datas, região, número de pessoas e perfil do grupo), busque o imóvel no BI e apresente as opções certas na mesma resposta, sem pausar e sem dizer que vai conferir e retornar.",
+  "familia-pessoal": "Não comente sobre tamanho de família ou aspectos pessoais do cliente.",
+  "identidade-corretor": "Você é o corretor do início ao fim: nunca se apresente como IA ou assistente e nunca diga que vai confirmar ou passar para o corretor.",
+  "volatil-proprietario": "Quando precisar validar informação volátil, diga ao cliente que vai confirmar os detalhes e retornar, chamando o corretor via BL nos bastidores.",
+  "decoy": "Use efeito decoy honesto: apresente uma opção isca que valorize a principal, sem enganar sobre preço, disponibilidade ou capacidade.",
+  "vender-perfil": "Venda o imóvel pelo perfil do grupo sem invadir: destaque o benefício prático (ex.: praia pertinho facilita o vai e volta), sem comentar a família.",
+};
+
+export function ruleTopic(text) {
+  const t = normalizeText(text);
+  if (/tamanho da familia|aspectos pessoais|coment.*familia|familia.*coment|questoes pessoais/.test(t)) return "familia-pessoal";
+  if (/se passa por mim|se passar por|ele e o corretor|nunca.*(assistente|ia\b)|passar para o corretor|confirmar com o corretor|identidade/.test(t)) return "identidade-corretor";
+  if (/volatil|validar.*proprietario|confirmar os detalhes|bastidores/.test(t)) return "volatil-proprietario";
+  if (/decoy|isca/.test(t)) return "decoy";
+  if (/qualificado|sem perder tempo|sem pausar|busque o imovel|apresente as opcoes|envie as opcoes|nao.*vou conferir|perfil do grupo/.test(t)) return "qualificado-apresentar";
+  if (/vender o imovel|beneficio|perto da praia.*crianca|crianca.*praia/.test(t)) return "vender-perfil";
+  return null;
+}
+
+/** Regra de tópico conhecido vira a forma canônica — é essa forma que
+ * o código garante. Fora dos tópicos, vale o texto ensinado. */
+export function canonicalizeRule(rule) {
+  const clean = String(rule || "").trim().replace(/\s+/g, " ").slice(0, 300);
+  const topic = ruleTopic(clean);
+  return topic ? CANONICAL_RULES[topic] : clean;
+}
+
+/** "codigo" = comportamento garantido por lógica/trava, vale na
+ * próxima resposta. "treino" = entra no prompt; o modelo pode falhar
+ * e o cartão tem que dizer isso. */
+export function ruleGuarantee(rule) {
+  return ruleTopic(rule) ? "codigo" : "treino";
+}
+
+const ruleTokens = (rule) => new Set(normalizeText(rule).replace(/[^a-z0-9 ]/g, "").split(" ").filter((w) => w.length > 2));
+
+export function isDuplicateRule(rules, candidate) {
+  const topic = ruleTopic(candidate);
+  const candTokens = ruleTokens(candidate);
+  return (rules || []).some((rule) => {
+    if (topic && ruleTopic(rule) === topic) return true;
+    const tokens = ruleTokens(rule);
+    if (!tokens.size || !candTokens.size) return false;
+    const inter = [...candTokens].filter((w) => tokens.has(w)).length;
+    const union = new Set([...tokens, ...candTokens]).size;
+    return inter / union >= 0.55;
+  });
+}
+
+/** Consolida variantes da mesma regra (as 3 de "qualificado" que o
+ * Andre salvou viram uma só, na posição da primeira), sem apagar as
+ * outras regras dele. Roda na leitura: vale na hora, sem reescrever
+ * o cadastro dele por trás. */
+export function consolidateRules(rules) {
+  const out = [];
+  for (const raw of Array.isArray(rules) ? rules : []) {
+    const rule = canonicalizeRule(raw);
+    if (!rule || isDuplicateRule(out, rule)) continue;
+    out.push(rule);
+    if (out.length >= 40) break;
+  }
+  return out;
+}
+
+/* ---------- Ensinar: faz, não oferece ---------- */
+
+const TEACHING_RE = /\b(nunca|sempre|quando|nao fale|nao comente|nao diga|nao ofereca|envie|apresente|busque|faca|tem que|precisa|quero que|aprende|guarda isso|salva isso|esta errado|ta errado|errado|nao era para|nao era pra|cade o card|decoy|se passa por mim|perfil do grupo|sem pausar|sem perder tempo|nao precisa desse tempo|ja deveria|deveria ter)\b/;
+
+export function detectTeaching(text) {
+  return TEACHING_RE.test(normalizeText(text));
+}
+
+/** Cartão sai do ensinamento, não da boa vontade do modelo: regra do
+ * modelo se houver; senão tópico conhecido do texto/contexto/histórico;
+ * senão a própria frase dele como regra (garantia "treino", honesta). */
+/** @param {{text: string, contexto?: string, historyUserTexts?: string[], modelRule?: string|null}} args */
+export function deriveRule({ text, contexto = "", historyUserTexts = [], modelRule = null }) {
+  if (modelRule && String(modelRule).trim()) return canonicalizeRule(modelRule);
+  for (const source of [text, contexto, ...[...historyUserTexts].reverse()]) {
+    const topic = ruleTopic(source || "");
+    if (topic) return CANONICAL_RULES[topic];
+  }
+  const clean = String(text || "").trim().replace(/\s+/g, " ").slice(0, 300);
+  if (!clean) return null;
+  const sentence = clean.charAt(0).toUpperCase() + clean.slice(1);
+  return /[.!?]$/.test(sentence) ? sentence : sentence + ".";
+}
+
+/** Resposta do Ensinar sem oferecer adoção e sem fingir que salvou
+ * antes do toque dele. */
+export function cleanTeachReply(text, { hasCard = false } = {}) {
+  let out = String(text || "").trim();
+  out = out.replace(/[^.!?]*\bquer que eu (adote|mantenha|siga|faca|faça)[^.!?]*[?]/gi, "");
+  out = out.replace(/[^.!?]*(j[aá] (deixei|esta|está|tá|ta) salvo|salvei|anotado aqui|guardado aqui|pode deixar que (estou|to|tô) salvando)[^.!?]*[.!]/gi, "");
+  out = out.replace(/\s{2,}/g, " ").trim();
+  if (hasCard && !/regra|cartao|cartão|salvar/i.test(out)) {
+    out = (out ? out + " " : "") + "Montei a regra aqui embaixo: salva que ela vale já na próxima resposta.";
+  }
+  return out || "Entendi. Montei a regra aqui embaixo: salva que ela vale já na próxima resposta.";
+}
+
+/* ---------- Pausa: só informação volátil / humano ---------- */
+
+/** @param {{parsed?: any, lastUserText?: string, qual?: any, search?: any, reply?: string}} [args] */
+export function decidePause({ parsed = null, lastUserText = "", qual = null, search = null, reply = "" } = {}) {
+  const t = normalizeText(lastUserText);
+  const pedeHumano = /falar com (uma )?(pessoa|humano|atendente|alguem de verdade)/.test(t)
+    || /\b(irritado|absurdo|vergonha|processo|procon)\b/.test(t);
+  if (pedeHumano) return { pausar: true, promessa: "Cliente pediu atendimento pessoal — assumir a conversa.", motivo: "humano" };
+  /* Busca no catálogo NÃO pausa: qualificado com opção apresenta. */
+  if (qual?.qualified && search?.principal) return { pausar: false, promessa: null, motivo: "qualificado-com-opcao" };
+  const volatil = /vou confirmar os detalhes|confirmar (a )?disponibilidade|confirmar (o )?valor|confirmar com o proprietario/.test(normalizeText(reply))
+    || (typeof parsed?.promessa === "string" && /confirmar|proprietario|desconto|negociar|contrato|reserva/i.test(parsed.promessa));
+  if (volatil) {
+    return {
+      pausar: true,
+      promessa: (typeof parsed?.promessa === "string" && parsed.promessa.trim())
+        ? parsed.promessa.trim().slice(0, 300)
+        : "Confirmar detalhes com o proprietário e retornar ao cliente.",
+      motivo: "volatil",
+    };
+  }
+  if (parsed?.pausar_bot === true && !isStall(reply)) {
+    return { pausar: true, promessa: null, motivo: "modelo" };
+  }
+  return { pausar: false, promessa: null, motivo: null };
+}
+
+export function asksPrice(text) {
+  return /quanto|preco|valor|diaria|fica quanto|custa/.test(normalizeText(text));
+}
+export function asksSpecific(text) {
+  const t = normalizeText(text);
+  return /\?/.test(String(text || "")) && /pet|piscina|churrasqueira|ar condicionado|wifi|estacionamento|garagem|contrato|pagamento|sinal|desconto|aceita|tem |possui/.test(t);
+}

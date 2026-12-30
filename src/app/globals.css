@@ -2060,6 +2060,8 @@ html[data-theme="dark"] .bot-chat-bubble.user{background:#23402e;color:#e7f2e4}
 .bot-chat-learned strong{color:var(--theme-gold,#a8842f)}
 .bot-chat-learned p{margin:6px 0 10px;line-height:1.5}
 .bot-chat-learned-actions{display:flex;gap:8px;flex-wrap:wrap}
+.bot-chat-garantia{font-size:.82em;opacity:.75;margin:0 0 10px}
+.bot-chat-bastidor{font-size:.78em;opacity:.65;margin:4px 0 0;max-width:92%}
 .bot-chat-learned-actions .btn{min-height:48px}
 .bot-chat-saved{font-weight:800;color:#3d7a4a}
 .bot-chat-context{display:flex;gap:8px;align-items:flex-start;margin-top:10px;padding:10px 12px;border:1px dashed var(--theme-line);border-radius:10px;color:var(--theme-muted);font-size:13px;line-height:1.45}

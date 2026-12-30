@@ -11,6 +11,10 @@ type Msg = {
   balloons: string[];
   regra?: string | null;
   regraEstado?: "pendente" | "salvando" | "salva" | "descartada";
+  /** "codigo" = garantido por lógica; "treino" = entra no prompt. */
+  garantia?: "codigo" | "treino" | null;
+  /** Selo discreto de bastidor (roleplay), nunca balão do cliente. */
+  bastidor?: string | null;
 };
 
 let nextId = 1;
@@ -63,13 +67,14 @@ export function BotChat({ initialRules }: { initialRules: string[] }) {
       if (m === "roleplay") {
         const balloons = (Array.isArray(payload.balloons) ? payload.balloons : []).map(String).filter(Boolean);
         if (!balloons.length) throw new Error("O bot não respondeu. Tente de novo.");
-        push(m, { role: "bot", balloons });
+        push(m, { role: "bot", balloons, bastidor: typeof payload.bastidor === "string" ? payload.bastidor : null });
       } else {
         push(m, {
           role: "bot",
           balloons: [String(payload.resposta || "")],
           regra: typeof payload.regra === "string" && payload.regra.trim() ? payload.regra.trim() : null,
           regraEstado: "pendente",
+          garantia: payload.garantia === "codigo" || payload.garantia === "treino" ? payload.garantia : null,
         });
         setContexto("");
       }
@@ -166,15 +171,23 @@ export function BotChat({ initialRules }: { initialRules: string[] }) {
             {msg.balloons.map((b, i) => (
               <div key={i} className={`bot-chat-bubble ${msg.role}`}><p>{b}</p></div>
             ))}
+            {mode === "roleplay" && msg.role === "bot" && msg.bastidor && (
+              <p className="bot-chat-bastidor">{msg.bastidor}</p>
+            )}
             {mode === "roleplay" && msg.role === "bot" && (
               <button type="button" className="bot-chat-fix" onClick={() => corrigir(msg)}>Corrigir</button>
             )}
             {mode === "ensinar" && msg.role === "bot" && msg.regra && msg.regraEstado !== "descartada" && (
               <div className="bot-chat-learned">
-                <strong>Aprendi:</strong>
+                <strong>{msg.regraEstado === "salva" ? "Aprendi ✓" : "Regra nova:"}</strong>
                 <p>{msg.regra}</p>
+                <p className="bot-chat-garantia">
+                  {msg.garantia === "codigo"
+                    ? "Garantido no código: salvou, vale já na próxima resposta."
+                    : "Entra no treino do bot: ele segue como instrução, sem trava de código — pode falhar."}
+                </p>
                 {msg.regraEstado === "salva" ? (
-                  <span className="bot-chat-saved">Salvo no treino ✓</span>
+                  <span className="bot-chat-saved">Salvo e valendo na próxima resposta ✓</span>
                 ) : (
                   <div className="bot-chat-learned-actions">
                     <button type="button" className="btn wa-main" disabled={msg.regraEstado === "salvando"}
