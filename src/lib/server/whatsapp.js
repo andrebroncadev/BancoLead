@@ -23,7 +23,7 @@
 import { timingSafeEqual } from 'node:crypto';
 import {
   asksPrice, asksSpecific, consolidateRules, decidePause,
-  extractQualification, guardReply, identityDeflection,
+  enforceKnownState, extractQualification, guardReply, identityDeflection,
   isIdentityProbe, isStall, presentationBalloons, searchCatalog
 } from './bot-core.js';
 import { notifyBancoLead } from './push-notify.js';
@@ -895,6 +895,11 @@ async function handler(req, res) {
     // afetivo nunca saem. Enrolação com opção conveniente encontrada
     // é substituída pela apresentação do sistema.
     reply = guardReply(reply).reply;
+    // Estado já sabido: grupo dito (total calculado) nunca é
+    // reperguntado; a continuação certa entra no lugar.
+    const enforcedState = enforceKnownState(reply, qual, search);
+    if (enforcedState) reply = enforcedState.join(' || ');
+    if (parsed && qual.guests) parsed.qtd_pessoas = qual.guests;
     if (qual.qualified && search?.principal && (isStall(reply) || !reply.includes(search.principal.item.link_anuncio))) {
       reply = presentationBalloons(qual, search).join(' || ');
       parsed = { ...(parsed || {}), qualificado: true, imovel_indicado: search.principal.item.titulo, pausar_bot: false };

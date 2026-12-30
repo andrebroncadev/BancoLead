@@ -6,7 +6,7 @@ import { ensureWorkspaceId } from "@/lib/workspace";
 import { normalizeRule, trainingPromptBlock } from "@/lib/bot-treino";
 import {
   asksPrice, asksSpecific, cleanTeachReply, decidePause, deriveRule,
-  detectTeaching, extractQualification, guardReply, identityDeflection,
+  detectTeaching, enforceKnownState, extractQualification, guardReply, identityDeflection,
   isDuplicateRule, isIdentityProbe, isStall, presentationBalloons,
   ruleGuarantee, searchCatalog,
 } from "@/lib/server/bot-core";
@@ -181,6 +181,11 @@ export async function POST(request: Request) {
         if (titulo.length >= 5) reply = reply.split(titulo).join("essa opção");
       }
       reply = guardReply(reply).reply;
+      /* Estado já sabido: grupo dito (total calculado) nunca é
+       * reperguntado — "12 adultos e 3 crianças" não vira "quantas
+       * pessoas no total?". A continuação certa entra no lugar. */
+      const enforced = enforceKnownState(reply, qual, search);
+      if (enforced) return NextResponse.json({ balloons: enforced, bastidor });
       /* Trava anti-enrolação: havendo opção conveniente, "vou conferir
        * e retorno" não sai — a apresentação do sistema entra no lugar. */
       if (qual.qualified && search?.principal && (isStall(reply) || !reply.includes(search.principal.item.link_anuncio))) {

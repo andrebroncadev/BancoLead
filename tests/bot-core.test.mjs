@@ -106,3 +106,45 @@ test('regras salvas dele consolidam: variantes de qualificado viram uma só', ()
   assert.ok(consolidadas.some((r) => r.startsWith('Quando o cliente demonstrar interesse em fechar')));
   assert.ok(consolidadas.some((r) => r.startsWith('Não comente sobre tamanho de família')));
 });
+
+test('grupo dito não se repergunta: 12 adultos e 3 crianças é 15', () => {
+  // Sem datas: pergunta só o período, nunca o total.
+  const semDatas = core.extractQualification(['Serão 12 adultos e 3 crianças'], null, now);
+  assert.equal(semDatas.guests, 15);
+  assert.equal(semDatas.adultos, 12);
+  assert.equal(semDatas.criancas, 3);
+  const corrigida = core.enforceKnownState('Legal. O grupo tem quantas pessoas no total?', semDatas, null);
+  assert.deepEqual(corrigida, ['Legal.', 'Qual período vocês estão pensando?']);
+  assert.ok(!/quantas pessoas|no total/i.test(corrigida.join(' ')));
+
+  // Com datas: qualificado apresenta imóvel que comporta 15 na mesma
+  // resposta, sem perguntar total (capacidade 10 e reservada fora).
+  const comDatas = core.extractQualification(['Tem algo no cantão?', '20/02 à 25/02', 'Serão 12 adultos e 3 crianças'], null, now);
+  assert.equal(comDatas.qualified, true);
+  assert.equal(comDatas.guests, 15);
+  const search = core.searchCatalog(catalogo, comDatas);
+  assert.equal(search.principal.item.id, 'a');
+  const balloons = core.enforceKnownState('Legal. O grupo tem quantas pessoas no total?', comDatas, search);
+  assert.ok(balloons.includes('https://bancoimob-bronca.vercel.app/imovel/a'));
+  assert.ok(!/quantas pessoas|no total|vou conferir/i.test(balloons.join(' ')));
+});
+
+test('formatos reais do grupo e correção atualizam o total', () => {
+  assert.equal(core.parseGuests('somos 15').guests, 15);
+  const composto = core.parseGuests('15 pessoas, sendo 3 crianças');
+  assert.deepEqual([composto.guests, composto.adultos, composto.criancas], [15, 12, 3]);
+  assert.equal(core.parseGuests('12 adultos').guests, 12);
+  assert.equal(core.parseGuests('um casal e duas crianças').guests, 4);
+  assert.equal(core.parseGuests('somos doze adultos e três crianças').guests, 15);
+  // Parcial em mensagens separadas completa o estado.
+  assert.equal(core.extractQualification(['12 adultos', 'e 3 crianças'], null, now).guests, 15);
+  // Correção de total substitui; correção de adultos recalcula.
+  assert.equal(core.extractQualification(['12 adultos e 3 crianças', 'na verdade são 14'], null, now).guests, 14);
+  assert.equal(core.extractQualification(['12 adultos e 3 crianças', 'na verdade são 13 adultos'], null, now).guests, 16);
+  // "somos 15, 3 crianças": não pergunta adultos.
+  const q = core.extractQualification(['somos 15, 3 crianças'], null, now);
+  assert.equal(q.adultos, 12);
+  const balloons = core.enforceKnownState('Boa. E quantos adultos vão?', q, null);
+  assert.ok(!/quantos adultos/i.test(balloons.join(' ')));
+  assert.match(balloons.join(' '), /período/);
+});

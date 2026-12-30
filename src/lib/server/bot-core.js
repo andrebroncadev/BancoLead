@@ -79,19 +79,78 @@ export function parseDates(text, now = Date.now()) {
   return null;
 }
 
+/* Números por extenso comuns em conversa de WhatsApp. */
+const NUM_WORDS = {
+  um: 1, uma: 1, dois: 2, duas: 2, tres: 3, quatro: 4, cinco: 5, seis: 6,
+  sete: 7, oito: 8, nove: 9, dez: 10, onze: 11, doze: 12, treze: 13,
+  quatorze: 14, catorze: 14, quinze: 15, dezesseis: 16, dezessete: 17,
+  dezoito: 18, dezenove: 19, vinte: 20,
+};
+const NUM = "(\\d{1,2}|" + Object.keys(NUM_WORDS).join("|") + ")";
+const numValue = (token) => (/^\d+$/.test(token) ? +token : NUM_WORDS[token] || null);
+
+/** Grupo dito pelo cliente, com total CALCULADO pelo sistema:
+ * "12 adultos e 3 crianças" é 15 — perguntar o total depois disso é
+ * robô burro. Formatos: adultos+crianças (qualquer ordem), total com
+ * composição ("15 pessoas, sendo 3 crianças"), só adultos, só
+ * crianças, casal, extenso e correção ("na verdade são 14").
+ * `partial` marca dado que completa o estado anterior (adultos ditos
+ * numa mensagem, crianças na outra); `totalExplicit` marca total
+ * dito/corrigido, que substitui o total anterior. */
 export function parseGuests(text) {
   const t = normalizeText(text);
-  const adultos = t.match(/(\d{1,2})\s*adultos?/);
-  const criancas = t.match(/(\d{1,2})\s*criancas?/);
-  if (adultos || criancas) {
-    const a = adultos ? +adultos[1] : 0;
-    const c = criancas ? +criancas[1] : 0;
-    if (a + c > 0) return { guests: a + c, adultos: a || null, criancas: c || null };
+  const adultosM = t.match(new RegExp(NUM + "\\s*adultos?\\b"));
+  const criancasM = t.match(new RegExp(NUM + "\\s*(?:criancas?|filhos?)\\b"));
+  const adultos = adultosM ? numValue(adultosM[1]) : null;
+  const criancas = criancasM ? numValue(criancasM[1]) : null;
+  const casal = /\b(?:um\s+)?casal\b/.test(t) ? 2 : null;
+  const totalM = t.match(new RegExp(NUM + "\\s*(?:pessoas|hospedes|integrantes)\\b"))
+    || t.match(new RegExp("(?:somos|seremos|grupo de|para|vem|vao|sao)\\s+" + NUM + "(?![\\d/])(?!\\s*(?:adultos?|criancas?|filhos?))"));
+  const total = totalM ? numValue(totalM[1]) : null;
+  const sane = (n) => (n != null && n > 0 && n <= 80 ? n : null);
+  if (sane(total) && (criancas != null || adultos != null) && total >= (adultos || 0) + (criancas || 0)) {
+    const c = criancas != null && criancas < total ? criancas : null;
+    const a = adultos != null && adultos < total ? adultos : (c != null ? total - c : null);
+    return { guests: total, adultos: a, criancas: c ?? (a != null ? total - a : null), totalExplicit: true, partial: null };
   }
-  const m = t.match(/(\d{1,2})\s*(?:pessoas|hospedes|integrantes)/)
-    || t.match(/(?:somos|grupo de|para|vem|vao|seremos)\s+(\d{1,2})(?!\s*\/)/);
-  if (m && +m[1] > 0 && +m[1] <= 80) return { guests: +m[1], adultos: null, criancas: null };
-  return { guests: null, adultos: null, criancas: null };
+  const a = adultos ?? casal;
+  if (a != null && criancas != null && sane(a + criancas)) {
+    return { guests: a + criancas, adultos: a, criancas, totalExplicit: false, partial: null };
+  }
+  if (sane(total)) return { guests: total, adultos: null, criancas: null, totalExplicit: true, partial: null };
+  if (a != null && sane(a)) return { guests: a, adultos: a, criancas: null, totalExplicit: false, partial: "adultos" };
+  if (criancas != null && sane(criancas)) {
+    return { guests: criancas, adultos: null, criancas, totalExplicit: false, partial: "criancas" };
+  }
+  return { guests: null, adultos: null, criancas: null, totalExplicit: false, partial: null };
+}
+
+/** Estado do grupo ao longo da conversa: dado parcial completa o
+ * anterior ("12 adultos" depois "e 3 crianças" = 15), total dito ou
+ * corrigido substitui ("na verdade são 14" = 14, mantendo a
+ * composição conhecida quando ela ainda cabe). */
+function mergeGuests(prev, next) {
+  if (!next?.guests) return prev;
+  if (next.adultos != null && next.criancas != null) return next;
+  if (next.totalExplicit) {
+    const criancas = next.criancas
+      ?? (prev.criancas != null && prev.criancas < next.guests ? prev.criancas : null);
+    return {
+      guests: next.guests,
+      adultos: criancas != null ? next.guests - criancas : next.adultos,
+      criancas,
+      totalExplicit: true, partial: null,
+    };
+  }
+  if (next.partial === "adultos") {
+    const criancas = prev.criancas;
+    return { guests: next.adultos + (criancas || 0), adultos: next.adultos, criancas, totalExplicit: false, partial: null };
+  }
+  if (next.partial === "criancas") {
+    const adultos = prev.adultos;
+    return { guests: (adultos || 0) + next.criancas, adultos, criancas: next.criancas, totalExplicit: false, partial: null };
+  }
+  return next;
 }
 
 export function parseBudget(text) {
@@ -117,7 +176,7 @@ export function extractQualification(userTexts, context = null, now = Date.now()
   for (const text of texts) {
     dates = parseDates(text, now) || dates;
     const g = parseGuests(text);
-    if (g.guests) guests = g;
+    if (g.guests) guests = mergeGuests(guests, g);
     const t = normalizeText(text);
     for (const r of REGIOES) {
       if (new RegExp(`\\b${r}\\b`).test(t)) { regiao = r; break; }
@@ -332,7 +391,52 @@ export function identityDeflection(qual, result) {
   if (qual?.qualified && result?.principal) {
     return ["Sou eu mesmo por aqui, pode deixar.", ...presentationBalloons(qual, result)];
   }
+  if (qual?.guests && !qual.checkin) {
+    return ["Sou eu mesmo por aqui, pode deixar.", "Qual período vocês estão pensando?"];
+  }
+  if (qual?.checkin && !qual.guests) {
+    return ["Sou eu mesmo por aqui, pode deixar.", "Quantas pessoas vão?"];
+  }
   return ["Sou eu mesmo por aqui, pode deixar.", "Me conta o período e quantas pessoas vão que eu já te mostro o que combina."];
+}
+
+/* ---------- Estado já sabido: nunca reperguntar pessoas ---------- */
+
+const PEOPLE_QUESTION_RE = /quantas pessoas|quantos (no total|adultos|criancas|hospedes|vao|vem|sao|serao)|quantas criancas|total de pessoas|grupo (tem|e de) quantas|vao ser quantos|serao quantos|quantas vao|quantos vao/;
+
+/** O cliente já disse o grupo (total calculado no estado) e o modelo
+ * mesmo assim perguntou quantas pessoas/total/adultos/crianças. */
+export function asksKnownPeople(reply, qual) {
+  if (!qual?.guests) return false;
+  return PEOPLE_QUESTION_RE.test(normalizeText(reply));
+}
+
+/** Continuação certa a partir do estado: qualificado apresenta
+ * imóvel; faltando data, pergunta só o período — sem recapitular a
+ * soma como formulário para provar que entendeu. */
+export function nextStepBalloons(qual, search) {
+  if (qual?.qualified && search) return presentationBalloons(qual, search);
+  if (qual?.guests && !qual.checkin) return ["Legal.", "Qual período vocês estão pensando?"];
+  if (qual?.checkin && !qual.guests) return ["Legal.", "Quantas pessoas vão?"];
+  return ["Legal."];
+}
+
+/** Trava de saída do estado: pergunta redundante de pessoas não sai.
+ * Se o resto da resposta é substancial (preço, dúvida respondida),
+ * só a pergunta cai; se sobrou só reação ("Legal."), entra a
+ * continuação certa — apresentação quando qualificado, período
+ * quando falta data. Devolve balões ou null (nada a corrigir). */
+export function enforceKnownState(reply, qual, search) {
+  if (!asksKnownPeople(reply, qual)) return null;
+  const kept = String(reply || "")
+    .split(/(?<=[.!?])\s+|\s*\|\|\s*/)
+    .map((s) => s.trim())
+    .filter((s) => s && !PEOPLE_QUESTION_RE.test(normalizeText(s)));
+  const cleaned = kept.join(" ").trim();
+  if (cleaned.length > 40) return kept;
+  if (qual.qualified && search) return presentationBalloons(qual, search);
+  if (!qual.checkin) return [...(cleaned ? [cleaned] : []), "Qual período vocês estão pensando?"];
+  return cleaned ? kept : nextStepBalloons(qual, search);
 }
 
 /* ---------- Regras aprendidas: tópico, dedupe semântica, garantia --- */
