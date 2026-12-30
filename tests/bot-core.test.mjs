@@ -153,9 +153,11 @@ test('atendimento fixo aprovado: sem gíria, sem sátira, decoy/ancoragem, ele �
   const fixo = core.FIXED_ATTENDANCE_PROMPT;
   assert.match(fixo, /Evite gírias e escreva corretamente/);
   assert.match(fixo, /Nunca satírico nem irônico/);
-  assert.match(fixo, /efeito decoy e ancoragem de preço honestos/);
+  assert.match(fixo, /[Ee]feito decoy e ancoragem de preço honestos/);
   assert.match(fixo, /se passa por ele até a última mensagem/);
-  assert.match(fixo, /Qualifique com naturalidade/);
+  assert.match(fixo, /qualifica entendendo o que o cliente quer e precisa enquanto cria conexão/);
+  assert.match(fixo, /vai ministrando até ele gostar, e só depois entra negociação, preço e ajustes/);
+  assert.match(fixo, /bate com o que o cliente busca\/quer\/precisa E está disponível/);
   const qual = core.extractQualification(conversa, null, now);
   const search = core.searchCatalog(catalogo, qual);
   const text = core.presentationBalloons(qual, search).join('\n');
@@ -186,4 +188,112 @@ test('12 adultos e 3 crianças: total calculado, sem reperguntar', () => {
   assert.equal(core.asksKnownPeople('Legal. O grupo tem quantas pessoas no total?', qual), true);
   const enforced = core.enforceKnownState('Legal. O grupo tem quantas pessoas no total?', qual, null);
   assert.deepEqual(enforced, ['Legal.', 'Qual período vocês estão pensando?']);
+});
+
+test('carnaval 05-10/02 com 8 pessoas: livre apresenta, nunca "reservadas"', () => {
+  const catalogoCarnaval = [
+    { id: 'e', titulo: 'Casa E', link_anuncio: 'https://bancoimob-bronca.vercel.app/imovel/e', bairro: 'Juquehy', capacidade: 10, suites: 4, distancia_praia_m: 150, descricao: 'perto da praia', precos: [], reservas: [{ inicio: '2026-12-27', fim: '2027-01-03', status: 'reservado' }] },
+    { id: 'f', titulo: 'Casa F', link_anuncio: 'https://bancoimob-bronca.vercel.app/imovel/f', bairro: 'Juquehy', capacidade: 6, suites: 3, distancia_praia_m: 0, descricao: 'pe na areia', precos: [], reservas: [] },
+  ];
+  const qual = core.extractQualification(['Carnaval, de 05/02 à 10/02, com 8 pessoas (2 crianças)'], null, now);
+  assert.equal(qual.checkin, '2027-02-05'); // fevereiro seguinte, dito em dezembro
+  assert.equal(qual.checkout, '2027-02-10');
+  assert.equal(qual.guests, 8);
+  assert.equal(qual.qualified, true);
+  const search = core.searchCatalog(catalogoCarnaval, qual);
+  assert.equal(search.principal.item.id, 'e'); // cabe e livre; sem diária não vira reservado
+  const balloons = core.presentationBalloons(qual, search);
+  assert.ok(balloons.includes('https://bancoimob-bronca.vercel.app/imovel/e'));
+  assert.ok(!/reservad|esgotad|indispon/i.test(balloons.join(' ')));
+  // Frase inventada pelo modelo é barrada e vira apresentação.
+  const inventada = 'Pra esse período, as casas que cabem o grupo já estão reservadas por aqui. Vocês têm flexibilidade de data ou de região?';
+  const enforced = core.enforceAvailability(inventada, qual, search);
+  assert.ok(enforced.includes('https://bancoimob-bronca.vercel.app/imovel/e'));
+  assert.ok(!/reservad/i.test(enforced.join(' ')));
+});
+
+test('réveillon realmente esgotado: avisa com prova, alternativa e flexibilidade', () => {
+  const catalogoReveillon = [
+    { id: 'g', titulo: 'Casa G', link_anuncio: 'https://bancoimob-bronca.vercel.app/imovel/g', bairro: 'Juquehy', capacidade: 12, suites: 5, distancia_praia_m: 100, descricao: 'ampla', precos: [], reservas: [{ inicio: '2026-12-27', fim: '2027-01-03', status: 'reservado' }] },
+    { id: 'h', titulo: 'Casa H', link_anuncio: 'https://bancoimob-bronca.vercel.app/imovel/h', bairro: 'Juquehy', capacidade: 6, suites: 3, distancia_praia_m: 50, descricao: 'compacta', precos: [], reservas: [] },
+  ];
+  const qual = core.extractQualification(['Réveillon, de 28/12 à 02/01, com 8 pessoas'], null, now);
+  assert.equal(qual.checkin, '2026-12-28');
+  assert.equal(qual.checkout, '2027-01-02');
+  const search = core.searchCatalog(catalogoReveillon, qual);
+  assert.equal(search.principal, null);
+  assert.equal(search.provenNoMatch, true);
+  assert.equal(search.noMatchReason, 'reservado');
+  const balloons = core.presentationBalloons(qual, search);
+  assert.match(balloons.join(' '), /já estão reservadas/);
+  assert.match(balloons.join(' '), /flexibilidade/);
+  assert.ok(balloons.some((b) => b.includes('/imovel/g')), 'alternativa real em datas vizinhas');
+  assert.equal(core.enforceAvailability(balloons.join(' '), qual, search), null, 'com prova, pode avisar');
+});
+
+test('catálogo vazio não prova indisponibilidade: vira volátil, não reservado', () => {
+  const qual = core.extractQualification(['Carnaval, de 05/02 à 10/02, com 8 pessoas (2 crianças)'], null, now);
+  const search = core.searchCatalog([], qual);
+  assert.equal(search.principal, null);
+  assert.equal(search.provenNoMatch, false);
+  assert.equal(search.catalogUnavailable, true);
+  const balloons = core.presentationBalloons(qual, search);
+  assert.ok(!/reservad|esgotad/i.test(balloons.join(' ')));
+  assert.match(balloons.join(' '), /confirmar os detalhes/);
+  const pause = core.decidePause({ lastUserText: 'Carnaval, de 05/02 à 10/02, com 8 pessoas', qual, search, reply: balloons.join(' ') });
+  assert.equal(pause.pausar, true);
+  assert.equal(pause.motivo, 'volatil');
+  const enforced = core.enforceAvailability('As casas já estão reservadas por aqui.', qual, search);
+  assert.ok(!/reservad/i.test(enforced.join(' ')));
+});
+
+/* Papel de corretor (30/12/2026): qualifica criando conexão, mostra
+ * um imóvel que bate e está livre, lê a reação, ministra até gostar
+ * e só depois entra negociação/preço. */
+const catalogoCorretor = [
+  { id: 'longe', titulo: 'Casa Longe', link_anuncio: 'https://bancoimob-bronca.vercel.app/imovel/longe', bairro: 'Juquehy', capacidade: 10, suites: 4, distancia_praia_m: 900, descricao: 'Casa ampla com piscina', precos: [{ tipo: 'pacote', inicio: '2027-02-01', fim: '2027-02-28', valor: 20000 }], reservas: [] },
+  { id: 'perto', titulo: 'Casa Perto', link_anuncio: 'https://bancoimob-bronca.vercel.app/imovel/perto', bairro: 'Juquehy', capacidade: 10, suites: 4, distancia_praia_m: 60, descricao: 'Casa com piscina', precos: [{ tipo: 'pacote', inicio: '2027-02-01', fim: '2027-02-28', valor: 26000 }], reservas: [] },
+  { id: 'reservada', titulo: 'Casa Reservada', link_anuncio: 'https://bancoimob-bronca.vercel.app/imovel/reservada', bairro: 'Juquehy', capacidade: 12, suites: 5, distancia_praia_m: 0, descricao: 'Pé na areia com piscina', precos: [{ tipo: 'pacote', inicio: '2027-02-01', fim: '2027-02-28', valor: 30000 }], reservas: [{ inicio: '2027-02-06', fim: '2027-02-09', status: 'reservado' }] },
+  { id: 'pequena', titulo: 'Casa Pequena', link_anuncio: 'https://bancoimob-bronca.vercel.app/imovel/pequena', bairro: 'Juquehy', capacidade: 4, suites: 2, distancia_praia_m: 0, descricao: 'Pé na areia com piscina', precos: [], reservas: [] },
+];
+
+test('corretor: não gostou porque é longe → próximo mais perto, sem repetir o rejeitado', () => {
+  const qual = core.extractQualification(['Carnaval, de 05/02 à 10/02, com 8 pessoas (2 crianças)'], null, now);
+  const botTexts = ['Pra esse período, tenho essa aqui que combina bem: || https://bancoimob-bronca.vercel.app/imovel/longe'];
+  const next = core.nextAfterRejection(catalogoCorretor, qual, botTexts, 'Não gostei, achei muito longe da praia');
+  assert.ok(next);
+  assert.equal(next.search.principal.item.id, 'perto');
+  assert.ok(next.balloons.includes('https://bancoimob-bronca.vercel.app/imovel/perto'));
+  assert.ok(!next.balloons.join(' ').includes('/imovel/longe'), 'rejeitado não volta');
+  assert.ok(!/R\$/.test(next.balloons.join(' ')), 'preço não entra antes de gostar/perguntar');
+});
+
+test('corretor: gostou → aí entra preço e negociação', () => {
+  const qual = core.extractQualification(['05/02 à 10/02', '8 pessoas'], null, now);
+  const search = core.searchCatalog(catalogoCorretor, qual);
+  assert.equal(core.detectReaction('Gostei dessa!'), 'gostou');
+  assert.equal(core.detectReaction('Não gostei'), 'nao-gostou');
+  const balloons = core.likedBalloons(qual, search);
+  assert.match(balloons.join(' '), /R\$/);
+  assert.match(balloons.join(' '), /reserva|contrato/);
+});
+
+test('corretor: indisponível ou que não bate não é apresentado como opção', () => {
+  const qual = core.extractQualification(['05/02 à 10/02', '8 pessoas', 'queremos piscina'], null, now);
+  const search = core.searchCatalog(catalogoCorretor, qual);
+  assert.ok(search.principal);
+  assert.notEqual(search.principal.item.id, 'reservada');
+  assert.notEqual(search.principal.item.id, 'pequena');
+  assert.ok(search.principal.capacidade >= 8);
+  assert.equal(search.principal.wantsOk, true);
+  const semPiscina = core.searchCatalog(
+    catalogoCorretor.map((i) => ({ ...i, descricao: 'Casa simples' })), qual);
+  assert.equal(semPiscina.exact, false);
+  assert.match(core.presentationBalloons(qual, semPiscina).join(' '), /Do jeitinho que você pediu/);
+});
+
+test('corretor: preço do modelo antes da hora é barrado', () => {
+  assert.deepEqual(core.enforcePriceTiming('Essa fica R$ 26.000 no período. || Olha o link dela.', false),
+    ['Olha o link dela.']);
+  assert.equal(core.enforcePriceTiming('Essa fica R$ 26.000 no período.', true), null);
 });

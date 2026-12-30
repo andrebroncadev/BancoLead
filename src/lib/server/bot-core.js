@@ -196,6 +196,15 @@ export function extractQualification(userTexts, context = null, now = Date.now()
   }
   if (!orcamento && Number(demanda.orcamento) > 0) orcamento = Number(demanda.orcamento);
   const all = normalizeText(texts.join(" "));
+  /* O que o cliente quer/precisa além de datas e pessoas: entra no
+   * match (imóvel que não bate não é apresentado como se servisse). */
+  const wants = [];
+  if (/\bpiscina\b/.test(all)) wants.push("piscina");
+  if (/churrasqueira/.test(all)) wants.push("churrasqueira");
+  if (/ar condicionado/.test(all)) wants.push("ar condicionado");
+  if (/pe na areia/.test(all)) wants.push("pe na areia");
+  const suitesM = all.match(new RegExp(NUM + "\\s*suites?\\b"));
+  const suitesMin = suitesM ? numValue(suitesM[1]) : null;
   const perfil = {
     criancas: (guests.criancas || 0) > 0 || /\bcriancas?\b|\bfilhos?\b/.test(all),
     idosos: /\bidosos?\b|\bmae\b|\bpai\b/.test(all) && /\bidos/.test(all),
@@ -209,6 +218,8 @@ export function extractQualification(userTexts, context = null, now = Date.now()
     adultos: guests.adultos,
     criancas: guests.criancas,
     regiao,
+    wants,
+    suitesMin,
     orcamento,
     perfil,
     qualified: Boolean(dates && guests.guests),
@@ -248,15 +259,44 @@ function regionMatches(item, regiao) {
  * reserva sobreposta excluem; região/orçamento/distância ordenam.
  * Devolve principal, decoy honesto (cabe e está livre, mas é pior de
  * um jeito claro) e se o principal é match exato do pedido. */
-export function searchCatalog(catalog, qual) {
+function wantMatches(item, distancia, qual) {
+  const hay = normalizeText([item.titulo, item.descricao].filter(Boolean).join(" "));
+  for (const want of qual.wants || []) {
+    if (want === "pe na areia") { if (distancia == null || distancia > 50) return false; }
+    else if (!hay.includes(want)) return false;
+  }
+  if (qual.suitesMin && Number(item.suites || 0) < qual.suitesMin) return false;
+  return true;
+}
+
+export function searchCatalog(catalog, qual, opts = {}) {
+  const items = Array.isArray(catalog) ? catalog : [];
+  const excludeLinks = new Set(opts.excludeLinks || []);
   const scored = [];
-  for (const item of Array.isArray(catalog) ? catalog : []) {
+  const smallerFree = [];
+  let fitting = 0;
+  let fittingConflict = 0;
+  for (const item of items) {
+    if (excludeLinks.has(item.link_anuncio)) continue;
     const capacidade = Number(item.capacidade) || 0;
-    if (qual.guests && capacidade > 0 && capacidade < qual.guests) continue;
     const conflict = qual.checkin && qual.checkout && (item.reservas || []).some((r) =>
       BLOCKING.has(normalizeText(r.status)) &&
       (r.inicio || r.data_inicio) < qual.checkout &&
       ((r.fim || r.data_fim) ? (r.fim || r.data_fim) > qual.checkin : (r.inicio || r.data_inicio) >= qual.checkin));
+    if (qual.guests && capacidade >= qual.guests) {
+      fitting += 1;
+      if (conflict) fittingConflict += 1;
+    }
+    if (qual.guests && capacidade < qual.guests) {
+      if (!conflict) {
+        smallerFree.push({
+          item, capacidade,
+          distancia: item.distancia_praia_m ?? item.distancia_praia ?? null,
+          estimate: priceEstimate(item, qual),
+        });
+      }
+      continue;
+    }
     if (conflict) continue;
     const distancia = item.distancia_praia_m ?? item.distancia_praia ?? null;
     const regiaoOk = regionMatches(item, qual.regiao);
@@ -264,28 +304,70 @@ export function searchCatalog(catalog, qual) {
     let score = 0;
     if (qual.regiao) score += regiaoOk ? 40 : 0;
     if (capacidade >= (qual.guests || 0)) score += capacidade <= (qual.guests || 0) + 6 ? 20 : 12;
-    else score += 2; /* capacidade não cadastrada: a confirmar, não exclui */
     const distWeight = qual.perfil?.criancas ? 2 : 1;
     if (distancia != null) {
       score += (distancia <= 50 ? 25 : distancia <= 300 ? 18 : distancia <= 800 ? 8 : 0) * distWeight;
     }
     if (Number(item.suites) >= 3) score += 5;
     if (qual.orcamento && estimate) score += estimate <= qual.orcamento ? 20 : -15;
-    scored.push({ item, score, regiaoOk, distancia, estimate, capacidade });
+    const wantsOk = wantMatches(item, distancia, qual);
+    if ((qual.wants?.length || qual.suitesMin)) score += wantsOk ? 35 : -35;
+    scored.push({ item, score, regiaoOk, distancia, estimate, capacidade, wantsOk });
   }
-  scored.sort((a, b) => b.score - a.score
+  /* Depois de uma rejeição, o próximo ajusta pelo motivo: longe →
+   * mais perto; pequeno → maior; caro → mais barato. */
+  if (opts.prefer === "perto") scored.sort((a, b) => (a.distancia ?? 99999) - (b.distancia ?? 99999) || b.score - a.score);
+  else if (opts.prefer === "barato") scored.sort((a, b) => (a.estimate ?? Number.MAX_SAFE_INTEGER) - (b.estimate ?? Number.MAX_SAFE_INTEGER) || b.score - a.score);
+  else if (opts.prefer === "maior") scored.sort((a, b) => b.capacidade - a.capacidade || (Number(b.item.suites || 0) - Number(a.item.suites || 0)) || b.score - a.score);
+  else scored.sort((a, b) => b.score - a.score
     || (a.distancia ?? 99999) - (b.distancia ?? 99999)
     || (a.estimate ?? Number.MAX_SAFE_INTEGER) - (b.estimate ?? Number.MAX_SAFE_INTEGER));
   const principal = scored[0] || null;
-  if (!principal) return { principal: null, decoy: null, exact: false, total: 0 };
+  if (!principal) {
+    /* Sem match só é fato quando o catálogo carregou e a busca
+     * excluiu tudo por capacidade/conflito. Catálogo vazio ou leitura
+     * que falhou NÃO prova indisponibilidade (réveillon esgotado não
+     * é padrão para outro feriado). */
+    const provenNoMatch = items.length > 0;
+    let alternative = null;
+    if (provenNoMatch && !opts.skipAlternative && qual.checkin && qual.checkout) {
+      const nights = Math.max(1, Math.round((Date.parse(qual.checkout) - Date.parse(qual.checkin)) / 86400000));
+      for (const shift of [3, 7, 14, -3, -7, -14]) {
+        const checkin = new Date(Date.parse(qual.checkin) + shift * 86400000).toISOString().slice(0, 10);
+        const checkout = new Date(Date.parse(checkin) + nights * 86400000).toISOString().slice(0, 10);
+        const shifted = searchCatalog(items, { ...qual, checkin, checkout }, { skipAlternative: true, excludeLinks: [...excludeLinks] });
+        if (shifted.principal && shifted.principal.capacidade >= (qual.guests || 0)) {
+          alternative = { kind: "datas", entry: shifted.principal, checkin, checkout };
+          break;
+        }
+      }
+      if (!alternative && smallerFree.length) {
+        smallerFree.sort((a, b) => b.capacidade - a.capacidade
+          || (a.distancia ?? 99999) - (b.distancia ?? 99999));
+        alternative = { kind: "capacidade", entry: smallerFree[0] };
+      }
+    }
+    return {
+      principal: null, decoy: null, exact: false, total: 0,
+      catalogSize: items.length, catalogUnavailable: items.length === 0,
+      provenNoMatch,
+      noMatchReason: fitting > 0 && fittingConflict === fitting ? "reservado" : "capacidade",
+      alternative,
+    };
+  }
   const exact = principal.capacidade >= (qual.guests || 0)
+    && principal.wantsOk !== false
     && (!qual.regiao || principal.regiaoOk)
     && (!qual.orcamento || !principal.estimate || principal.estimate <= qual.orcamento);
   const decoy = scored.slice(1).find((c) =>
     c.capacidade >= (qual.guests || 0)
     && ((c.distancia != null && principal.distancia != null && c.distancia >= principal.distancia + 400)
       || (c.estimate && principal.estimate && c.estimate >= principal.estimate * 1.25))) || null;
-  return { principal, decoy, exact, total: scored.length };
+  return {
+    principal, decoy, exact, total: scored.length,
+    catalogSize: items.length, catalogUnavailable: false,
+    provenNoMatch: false, noMatchReason: null, alternative: null,
+  };
 }
 
 function locationPhrase(entry, qual) {
@@ -316,7 +398,7 @@ function benefitPhrase(entry, qual) {
  * decoy honesto quando existe. Preço não entra (só quando perguntam). */
 export function presentationBalloons(qual, result) {
   const { principal, decoy, exact } = result;
-  if (!principal) return noMatchBalloons(qual);
+  if (!principal) return noMatchBalloons(qual, result);
   const regiaoNome = qual.regiao === "cantao" ? "no cantão"
     : qual.regiao === "canto nobre" ? "no canto nobre"
     : qual.regiao ? `em ${qual.regiao}` : "";
@@ -324,7 +406,9 @@ export function presentationBalloons(qual, result) {
     ? (regiaoNome ? `Pra esse período ${regiaoNome}, tenho essa aqui que combina bem:` : "Pra esse período, tenho essa aqui que combina bem:")
     : (qual.regiao && !principal.regiaoOk
       ? `${regiaoNome.charAt(0).toUpperCase() + regiaoNome.slice(1)}, pra esse período, não tenho uma livre que caiba bem. A mais próxima que tenho é essa:`
-      : "Pra esse período, a que melhor combina é essa aqui:");
+      : principal.wantsOk === false
+        ? "Do jeitinho que você pediu, pra esse período, não tenho uma livre. A mais próxima que tenho é essa:"
+        : "Pra esse período, a que melhor combina é essa aqui:");
   const balloons = [intro, principal.item.link_anuncio, benefitPhrase(principal, qual)];
   if (decoy) {
     const contrast = decoy.distancia != null && principal.distancia != null && decoy.distancia >= principal.distancia + 400
@@ -338,11 +422,47 @@ export function presentationBalloons(qual, result) {
   return balloons;
 }
 
-export function noMatchBalloons(qual) {
-  return [
-    "Pra esse período, as casas que cabem o grupo já estão reservadas por aqui.",
-    "Vocês têm flexibilidade de data ou de região? Com isso eu te mostro um caminho real, sem te deixar esperando.",
-  ];
+const fmtDayMonth = (iso) => iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}` : "";
+
+/** Indisponibilidade só com prova da busca para aquelas datas e
+ * aquele grupo. Catálogo vazio/falha de leitura é informação
+ * volátil (confirmar detalhes + bastidor), nunca "reservado".
+ * Sem match provado: diz só o que a busca provou, apresenta a
+ * alternativa real mais próxima e aí pergunta flexibilidade. */
+export function noMatchBalloons(qual, result = null) {
+  if (!result?.provenNoMatch) {
+    return ["Vou confirmar os detalhes desse período e já te retorno."];
+  }
+  const balloons = [result.noMatchReason === "reservado"
+    ? "Pra esse período, as casas que cabem o grupo já estão reservadas por aqui."
+    : "Pra esse período, não tenho casa que acomode o grupo todo por aqui."];
+  const alt = result.alternative;
+  if (alt?.kind === "datas" && alt.entry?.item?.link_anuncio) {
+    balloons.push(`O caminho real mais próximo é de ${fmtDayMonth(alt.checkin)} a ${fmtDayMonth(alt.checkout)}, com essa aqui:`);
+    balloons.push(alt.entry.item.link_anuncio, benefitPhrase(alt.entry, qual));
+  } else if (alt?.kind === "capacidade" && alt.entry?.item?.link_anuncio) {
+    balloons.push(`A maior livre nesse período acomoda ${alt.entry.capacidade} pessoas:`);
+    balloons.push(alt.entry.item.link_anuncio, benefitPhrase(alt.entry, qual));
+  }
+  balloons.push("Vocês têm flexibilidade de data ou de região? Com isso eu te mostro um caminho real, sem te deixar esperando.");
+  return balloons;
+}
+
+const UNAVAILABLE_CLAIM_RE = /ja estao reservadas|estao reservadas|tudo reservado|esgotad|indisponivel|sem disponibilidade|ja sairam todas|nao tenho[^.!?]*(livre|disponivel)|nao ha[^.!?]*(livre|disponivel)|nenhuma casa[^.!?]*(livre|disponivel)/;
+export const claimsUnavailable = (text) => UNAVAILABLE_CLAIM_RE.test(normalizeText(text));
+
+/** Trava de saída: frase de indisponibilidade sem busca provando
+ * para as datas/capacidade exatas não sai. Havendo imóvel livre,
+ * entra a apresentação; catálogo indisponível vira volátil. */
+export function enforceAvailability(reply, qual, search) {
+  if (!claimsUnavailable(reply)) return null;
+  if (search?.provenNoMatch && !search.principal) return null;
+  if (qual?.qualified && search) return presentationBalloons(qual, search);
+  const kept = String(reply || "")
+    .split(/(?<=[.!?])\s+|\s*\|\|\s*/)
+    .map((s) => s.trim())
+    .filter((s) => s && !claimsUnavailable(s));
+  return kept.length ? kept : nextStepBalloons(qual, search);
 }
 
 
@@ -352,9 +472,11 @@ export function noMatchBalloons(qual) {
  * treino manual — entra no prompt do roleplay e do bot real (BL e BI)
  * a partir daqui, uma fonte só. */
 export const FIXED_ATTENDANCE_PROMPT = [
-  'ATENDIMENTO FIXO (vale sempre, acima de qualquer treino): você é o corretor do início ao fim e se passa por ele até a última mensagem — nunca se revele IA, robô ou assistente, nunca diga que vai confirmar ou passar para o corretor. Qualifique com naturalidade: conversa de WhatsApp, uma pergunta por vez ligada ao que a pessoa disse, só o que falta — dado já dito nunca se repergunta (adultos + crianças você soma sozinho) e nada de recapitular como formulário. Evite gírias e escreva corretamente, com acentuação certa; contração natural de conversa ("pra", "tá") pode, gíria não. Nunca satírico nem irônico: tom direto, cordial e seguro, sem deboche, sem sarcasmo e sem intimidade forçada.',
-  'VENDA FIXA: assim que qualificado (datas + pessoas; região e perfil do grupo refinam), envie o anúncio e venda o imóvel e a locação na mesma resposta, sem dizer que vai conferir e retornar. Um imóvel por vez, link sozinho no balão, vendendo localização e o benefício prático para o perfil da viagem (crianças na viagem: praia pertinho facilita o vai e volta — sem comentar tamanho de família nem aspecto pessoal). Use efeito decoy e ancoragem de preço honestos: a opção isca/âncora é imóvel real do catálogo, livre e que cabe, mais caro ou menos conveniente, que valoriza a principal; preço e disponibilidade são sempre os reais do catálogo, sem inventar valor, desconto ou urgência. Preço só quando perguntam: total do período (e taxa de faxina quando constar), direto e conversado, sem conta de diária; havendo âncora real mais cara, o contraste de preço aparece com os dois totais reais.',
-  'FECHAMENTO FIXO: querendo fechar, explique contrato e reserva e peça os dados para preencher. Informação volátil que o catálogo não confirma: diga que vai confirmar os detalhes e já retorna, como se fosse com o proprietário — nos bastidores isso chama o corretor pelo BL; você não fala com proprietário de verdade. Aprender é de verdade: regra que o corretor salvar no treino muda a próxima resposta, com trava no código onde o comportamento é verificável.',
+  'PAPEL FIXO — CORRETOR (vale sempre, acima de qualquer treino): você é o corretor do início ao fim e se passa por ele até a última mensagem — nunca se revele IA, robô ou assistente, nunca diga que vai confirmar ou passar para o corretor. O trabalho é simples: entra o lead, você qualifica entendendo o que o cliente quer e precisa enquanto cria conexão, mostra um imóvel, lê se ele gostou, vai ministrando até ele gostar, e só depois entra negociação, preço e ajustes.',
+  'QUALIFICAR COM CONEXÃO: conversa de WhatsApp, reação ao que a pessoa disse e uma pergunta natural por vez, só o que falta — dado já dito nunca se repergunta (adultos + crianças você soma sozinho) e nada de recapitular como formulário. Entenda o que ele busca, quer e precisa (datas, pessoas, região, jeito da casa, perfil da viagem) sem comentar tamanho de família nem aspecto pessoal. Evite gírias e escreva corretamente, com acentuação certa; contração natural de conversa ("pra", "tá") pode, gíria não. Nunca satírico nem irônico: tom direto, cordial e seguro, sem deboche, sem sarcasmo e sem intimidade forçada.',
+  'ENVIAR IMÓVEL — A DECISÃO É SÓ ESTA: o imóvel bate com o que o cliente busca/quer/precisa E está disponível nas datas. Batendo e livre, envie na mesma resposta, um por vez, link sozinho no balão, vendendo localização e o benefício prático para o perfil da viagem (crianças na viagem: praia pertinho facilita o vai e volta). Não bate ou não está livre: não envie como se servisse. Disponibilidade é fato da busca naquelas datas para aquele grupo, nunca comportamento aprendido: réveillon esgotado não é padrão para outro feriado, e só se diz reservado/esgotado quando a busca provar; sem imóvel que bate e está livre, apresente a alternativa real mais próxima e pergunte flexibilidade.',
+  'MINISTRAR ATÉ GOSTAR: depois de mostrar, leia a reação. Gostou: avance. Não gostou ou achou um porém: entenda o motivo, ajuste e mostre o próximo que bate melhor — sem repetir o rejeitado e sem despejar lista. Preço e negociação não entram antes de ele gostar ou perguntar o valor.',
+  'NEGOCIAÇÃO E FECHAMENTO: ele gostou ou perguntou preço, aí sim: total do período (e taxa de faxina quando constar), direto e conversado, sem conta de diária. Efeito decoy e ancoragem de preço honestos: a opção isca/âncora é imóvel real do catálogo, livre e que cabe, mais caro ou menos conveniente, que valoriza a principal; preço e disponibilidade sempre reais, sem inventar valor, desconto ou urgência. Ajuste que depende do proprietário é informação volátil: diga que vai confirmar os detalhes e já retorna, como se fosse com o proprietário — nos bastidores isso chama o corretor pelo BL; você não fala com proprietário de verdade. Querendo fechar, explique contrato e reserva e peça os dados para preencher. Aprender é de verdade: regra que o corretor salvar no treino muda a próxima resposta, com trava no código onde o comportamento é verificável.',
 ].join('\n');
 
 /** Ancoragem de preço honesta quando perguntam o valor: total real da
@@ -598,6 +720,11 @@ export function decidePause({ parsed = null, lastUserText = "", qual = null, sea
   if (pedeHumano) return { pausar: true, promessa: "Cliente pediu atendimento pessoal — assumir a conversa.", motivo: "humano" };
   /* Busca no catálogo NÃO pausa: qualificado com opção apresenta. */
   if (qual?.qualified && search?.principal) return { pausar: false, promessa: null, motivo: "qualificado-com-opcao" };
+  /* Catálogo vazio/falha de leitura não prova indisponibilidade:
+   * é volátil, chama o corretor no bastidor. */
+  if (qual?.qualified && search?.catalogUnavailable) {
+    return { pausar: true, promessa: "Confirmar disponibilidade no catálogo e retornar ao cliente.", motivo: "volatil" };
+  }
   const volatil = /vou confirmar os detalhes|confirmar (a )?disponibilidade|confirmar (o )?valor|confirmar com o proprietario/.test(normalizeText(reply))
     || (typeof parsed?.promessa === "string" && /confirmar|proprietario|desconto|negociar|contrato|reserva/i.test(parsed.promessa));
   if (volatil) {
@@ -613,6 +740,88 @@ export function decidePause({ parsed = null, lastUserText = "", qual = null, sea
     return { pausar: true, promessa: null, motivo: "modelo" };
   }
   return { pausar: false, promessa: null, motivo: null };
+}
+
+/* ---------- Fluxo de corretor: reação, próximo imóvel, negociação -- */
+
+const REJECTION_RE = /nao gostei|nao curti|nao e isso|nao serve|nao combina|nao atende|muito longe|longe da praia|longe demais|muito pequeno|pequeno demais|apertado|muito caro|caro demais|fora do (meu )?orcamento|acima do (meu )?orcamento|tem outra|outra opcao|outras opcoes|prefiro outra|nao tem piscina|sem piscina|nao gostamos|nao agradou/;
+const POSITIVE_RE = /\bgostei\b|\bgostamos\b|adorei|amei|perfeita|perfeito pra|essa mesma|quero essa|vamos fechar|fechou|curti|boa essa|essa serve|essa combina|gostei dessa|interessou/;
+
+export function detectReaction(text) {
+  const t = normalizeText(text);
+  if (REJECTION_RE.test(t)) return "nao-gostou";
+  if (POSITIVE_RE.test(t)) return "gostou";
+  return null;
+}
+
+export function rejectionReason(text) {
+  const t = normalizeText(text);
+  if (/longe/.test(t)) return "longe";
+  if (/pequeno|apertado/.test(t)) return "pequeno";
+  if (/caro|orcamento/.test(t)) return "caro";
+  return "geral";
+}
+
+/** Links já apresentados nesta conversa (balões do bot). Imóvel
+ * rejeitado não volta na mesma conversa. */
+export function presentedLinks(botTexts) {
+  const links = [];
+  for (const text of botTexts || []) {
+    for (const m of String(text || "").matchAll(/https?:\/\/[^\s|]+/g)) links.push(m[0]);
+  }
+  return [...new Set(links)];
+}
+
+const REJECTION_ACK = {
+  longe: "Entendi, essa fica longe mesmo pra vocês. Olha essa outra:",
+  pequeno: "Entendi, vocês precisam de mais espaço. Olha essa outra:",
+  caro: "Entendi. Tem essa outra que cabe e sai mais em conta:",
+  geral: "Entendi, sem problema. Olha essa outra que combina melhor:",
+};
+
+/** Cliente não gostou: o próximo apresentado ajusta pelo motivo e
+ * nunca repete o rejeitado. Sem próximo que bate e está livre, diz
+ * com franqueza e pergunta o que ajustar — sem despejar lista. */
+export function nextAfterRejection(catalog, qual, botTexts, lastUserText) {
+  if (detectReaction(lastUserText) !== "nao-gostou") return null;
+  const reason = rejectionReason(lastUserText);
+  const presented = presentedLinks(botTexts);
+  const prefer = reason === "longe" ? "perto" : reason === "pequeno" ? "maior" : reason === "caro" ? "barato" : null;
+  const search = searchCatalog(catalog, qual, { excludeLinks: presented, prefer });
+  if (!search.principal) {
+    if (reason === "caro") {
+      return { search, reason, balloons: ["Entendi. Qual valor você está buscando pra esse período? Aí eu te mostro o caminho certo, sem te fazer perder tempo."] };
+    }
+    return {
+      search, reason,
+      balloons: ["Entendi. Pra esse período, outra que caiba e esteja livre eu não tenho por aqui.",
+        "O que pesa mais pra ajustar: a data, a região ou o jeito da casa?"],
+    };
+  }
+  const balloons = [REJECTION_ACK[reason], search.principal.item.link_anuncio, benefitPhrase(search.principal, qual)];
+  return { search, reason, balloons };
+}
+
+/** Cliente gostou: agora entra negociação e preço — total real do
+ * período com ancoragem honesta; sem valor no catálogo, é volátil. */
+export function likedBalloons(qual, search) {
+  const price = priceAnchorBalloons(qual, search);
+  if (!price) {
+    return ["Que bom que gostou dessa.", "Vou confirmar os detalhes do valor desse período e já te retorno."];
+  }
+  return ["Que bom que gostou dessa.", ...price,
+    "Se fizer sentido pra vocês, eu já encaminho a reserva e te peço os dados pra preencher o contrato."];
+}
+
+/** Preço não entra antes de reação positiva ou pergunta de preço:
+ * frase com valor sai da resposta do modelo nesses casos. */
+export function enforcePriceTiming(reply, allowed) {
+  if (allowed || !/R\$/.test(String(reply || ""))) return null;
+  const kept = String(reply || "")
+    .split(/(?<=[.!?])\s+|\s*\|\|\s*/)
+    .map((s) => s.trim())
+    .filter((s) => s && !/R\$/.test(s));
+  return kept.length ? kept : [];
 }
 
 export function asksPrice(text) {
