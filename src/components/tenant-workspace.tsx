@@ -11,6 +11,7 @@ import { useRouter } from "next/navigation";
 import { haptic } from "@/components/elastic";
 import { getBotActive, getBotStatesVerified, markLastMessageSent, getWahaTunnelUrl, saveWahaTunnelUrl, getPending7d, markPromiseDone, sendBroadcast, startBroadcastJob, getBroadcastJobProgress, registrarTransmissao, ultimaTransmissao, type UltimaTransmissao, getWhatsappChats, type BroadcastJobProgress, setBotActive, setBotAll, setLeadFinished, updateLead, updateLeadCharacteristics, ensureLeadProfile, type WhatsappChatsDiagnostics } from "@/app/actions";
 import { BudgetInput, PeoplePicker } from "@/components/people-budget-inputs";
+import { EnviarLeadModal } from "@/components/enviar-lead";
 import { anuncioUrl, budgetLabel, formatDateBR, formatPeriodBR, relativeActivity, stripAnnouncementLink, whatsappUrl } from "@/lib/consulta";
 import { OFFLINE_QUEUE_EVENT, enqueueOfflineOp, getOfflineSnapshot, listOfflineOps, saveOfflineSnapshot, type OfflineOp } from "@/lib/offline";
 import { DADOS_CONTRATUAIS_CAMPOS, cpfValido, emailValido, normalizeDadosContratuais, temDadosContratuais, type DadosContratuais } from "@/lib/dados-contratuais";
@@ -349,6 +350,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
   },[baseTenants,pendingOps,view]);
   const [selectedId,setSelectedId]=useState("");
   const [previewImage,setPreviewImage]=useState<string|null>(null);
+  const [enviarLeadOpen,setEnviarLeadOpen]=useState(false);
   useEffect(()=>{if(!previewImage)return;const close=(e:KeyboardEvent)=>{if(e.key==="Escape")setPreviewImage(null);};window.addEventListener("keydown",close);return()=>window.removeEventListener("keydown",close);},[previewImage]);
   /* Toque na notificação push abre direto o lead (/?lead=<id>): abre o
    * detalhe uma vez e limpa o parâmetro da URL. */
@@ -2269,6 +2271,10 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
                 label={botState[selected.id]?`Desligar o bot de ${selected.name}`:`Ligar o bot de ${selected.name}`}
                 onToggle={()=>toggleBot(selected)}/>
             </span>
+            <button type="button" className="btn primary enviar-lead-btn" onClick={()=>setEnviarLeadOpen(true)}>
+              <svg className="menu-ico" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="6" cy="12" r="2.5"/><circle cx="17" cy="5.5" r="2.5"/><circle cx="17" cy="18.5" r="2.5"/><path d="m8.2 10.8 6.6-4M8.2 13.2l6.6 4"/></svg>
+              Enviar lead
+            </button>
           </div>
         </div>
         {selected.aviso&&<div className="notice aviso-qualificado" role="status">⚑ <strong>Cliente qualificado.</strong> {selected.aviso.texto}</div>}
@@ -2336,6 +2342,19 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
       </>
     </section>
     </div>}
+
+    {enviarLeadOpen&&selected&&<EnviarLeadModal
+      lead={{
+        nome: selected.name,
+        checkin: selected.checkin,
+        checkout: selected.checkout,
+        pessoas: selected.guests ?? (whatsapp?.adultos!=null?whatsapp.adultos+(whatsapp.criancas||0):null),
+        adultos: selected.people?.adultos ?? whatsapp?.adultos ?? null,
+        criancas: selected.people?.criancas ?? whatsapp?.criancas ?? null,
+        orcamento: tenantBudget(selected),
+      }}
+      recomendados={current.map(item=>({propertyId:item.property_id,availability:item.availability}))}
+      onClose={()=>setEnviarLeadOpen(false)} />}
 
     {previewImage&&<div className="property-photo-backdrop" role="dialog" aria-modal="true" aria-label="Foto do imóvel ampliada" onClick={()=>setPreviewImage(null)}><div className="property-photo-dialog" onClick={e=>e.stopPropagation()}><button type="button" className="property-photo-close" aria-label="Fechar foto" onClick={()=>setPreviewImage(null)}>×</button><img src={previewImage} alt="Foto do imóvel" /></div></div>}
 

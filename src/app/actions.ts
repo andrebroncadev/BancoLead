@@ -1197,3 +1197,51 @@ export async function ultimaTransmissao(): Promise<{ transmissao?: UltimaTransmi
     },
   };
 }
+
+/** Catálogo interno para o botão "Enviar lead" (Andre, 01/01/2027):
+ * imóveis ativos com apelido interno, proprietário e WhatsApp do
+ * proprietário, para montar o card do lead. Apelido/proprietário são
+ * internos — a leitura vai com a sessão de quem está logado e as
+ * policies de equipe/escopo de mare_imoveis travam as linhas (fora da
+ * equipe lê 0); o WhatsApp vem da função mare_owner_whatsapp, que só
+ * devolve nome + número de quem a conta já pode ver no BancoImob. */
+export type EnviarLeadImovel = {
+  id: string; codigo: string | null; titulo: string;
+  bairro: string | null; cidade: string | null;
+  capacidade: number | null; suites: number | null; distanciaPraia: number | null;
+  apelido: string | null; proprietario: string | null; proprietarioWhatsapp: string | null;
+};
+
+export async function getEnviarLeadCatalogo(): Promise<{ imoveis?: EnviarLeadImovel[]; error?: string }> {
+  const supabase = await createSupabaseServerClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return { error: "Sua sessão expirou. Entre novamente." };
+  const [imoveisResult, ownersResult] = await Promise.all([
+    supabase.from("mare_imoveis")
+      .select("id,codigo,titulo,bairro,cidade,capacidade,suites,distancia_praia,apelido_privado,proprietario")
+      .eq("ativo", true).order("codigo"),
+    supabase.rpc("mare_owner_whatsapp"),
+  ]);
+  if (imoveisResult.error) return { error: "Não consegui ler o catálogo agora. Tente de novo." };
+  const whatsappPorProprietario = new Map<string, string>();
+  ((ownersResult.data || []) as { owner_name: string; whatsapp: string }[]).forEach((owner) => {
+    whatsappPorProprietario.set(owner.owner_name.trim().toLowerCase(), owner.whatsapp);
+  });
+  const imoveis = ((imoveisResult.data || []) as Record<string, unknown>[]).map((row) => {
+    const proprietario = typeof row.proprietario === "string" && row.proprietario.trim() ? row.proprietario.trim() : null;
+    return {
+      id: String(row.id),
+      codigo: typeof row.codigo === "string" ? row.codigo : null,
+      titulo: String(row.titulo || "Imóvel do catálogo"),
+      bairro: typeof row.bairro === "string" ? row.bairro : null,
+      cidade: typeof row.cidade === "string" ? row.cidade : null,
+      capacidade: typeof row.capacidade === "number" ? row.capacidade : null,
+      suites: typeof row.suites === "number" ? row.suites : null,
+      distanciaPraia: typeof row.distancia_praia === "number" ? row.distancia_praia : null,
+      apelido: typeof row.apelido_privado === "string" && row.apelido_privado.trim() ? row.apelido_privado.trim() : null,
+      proprietario,
+      proprietarioWhatsapp: proprietario ? whatsappPorProprietario.get(proprietario.toLowerCase()) || null : null,
+    };
+  });
+  return { imoveis };
+}
