@@ -64,6 +64,8 @@ const ico = (path: React.ReactNode) => (
 const IconWhatsApp = () => (
   <svg className="menu-ico wa" viewBox="0 0 24 24" width="17" height="17" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm5.2 14.2c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .2-3.4-.7-2.9-1.2-4.7-4.1-4.9-4.3-.1-.2-1.1-1.5-1.1-2.9s.7-2 1-2.3c.2-.3.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.9 2.1c.1.2.1.4 0 .6l-.4.6-.4.5c-.1.1-.3.3-.1.6.2.3.8 1.4 1.8 2.2 1.2 1.1 2.3 1.5 2.6 1.6.3.1.5.1.7-.1l1-1.2c.2-.3.4-.2.7-.1l2.1 1c.3.2.5.3.6.4 0 .1 0 .7-.2 1.2Z"/></svg>
 );
+/* Compartilhar: 3 pontos conectados (Andre, 01/01/2027), desenhado. */
+const IconShare = () => ico(<><circle cx="6" cy="12" r="2.5"/><circle cx="17" cy="5.5" r="2.5"/><circle cx="17" cy="18.5" r="2.5"/><path d="m8.2 10.8 6.6-4M8.2 13.2l6.6 4"/></>);
 const IconPencil = () => ico(<><path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></>);
 const IconSliders = () => ico(<><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h13M21 18h-1"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="19" cy="18" r="2"/></>);
 const IconCheck = () => ico(<><circle cx="12" cy="12" r="9"/><path d="m8.5 12.5 2.5 2.5 4.5-5"/></>);
@@ -500,6 +502,10 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
     window.clearTimeout(closeTimerRef.current);setDetailClosing(false);
     setSelectedId(id);setError("");setNotice("");closeMenu();setSwipeOpen(null);setDetailOpen(true);
   };
+  /* Atalho "Enviar lead" (compartilhar ao lado do WhatsApp no card e
+   * no menu): seleciona o lead e abre o mesmo modal do detalhe, sem
+   * abrir o detalhe antes. */
+  const openEnviarLead=(tenant:Tenant)=>{setSelectedId(tenant.id);closeMenu();setSwipeOpen(null);setEnviarLeadOpen(true);};
   /* Slide options (igual e-mail): arrastar o lead para a DIREITA revela
    * Pedido finalizado/Reabrir; para a ESQUERDA revela WhatsApp. Deslize
    * curto assenta aberto (ação tocável); deslize longo executa (finalizar
@@ -2200,6 +2206,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
               onToggle={()=>toggleBot(tenant)}/>
             <small>{!botStatesLoaded?"lendo…":tenant.finished?"finalizado":!validBotPhone(tenantPhone(tenant))?"tel. incompleto":botState[tenant.id]?"Bot ativo":"Bot inativo"}</small>
           </span>
+          {wa&&validBotPhone(tenantPhone(tenant))&&<button type="button" className="tenant-share-btn" aria-label={`Enviar lead ${tenant.name}`} title="Enviar lead" onClick={e=>{e.stopPropagation();openEnviarLead(tenant);}}><IconShare/></button>}
           {wa&&validBotPhone(tenantPhone(tenant))&&<a className="tenant-wa-btn" href={wa} target="_blank" rel="noreferrer" aria-label={`Conversar com ${tenant.name} no WhatsApp`} title="WhatsApp" onClick={e=>e.stopPropagation()}><IconWhatsApp/></a>}
           <span className="tenant-menu-wrap">
             <button className="tenant-menu-btn" type="button" aria-label={`Opções de ${tenant.name}`} aria-haspopup="menu" aria-expanded={menuId===tenant.id} onClick={(e)=>openMenu(tenant,e.currentTarget)}>⋯</button>
@@ -2239,6 +2246,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
         <button type="button" onClick={()=>openForm("edit",tenant)}><IconPencil/>Editar o lead</button>
         <button type="button" onClick={()=>openForm("edit",tenant,true)}>{ico(<><path d="M7 3h7l4 4v14a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z"/><path d="M14 3v4h4M9.5 12h5M9.5 16h5"/></>)}Dados contratuais{temDadosContratuais(tenant.dadosContratuais)?" ✓":""}</button>
         {wa&&<button type="button" role="menuitem" onClick={()=>openWaBriefing(tenant)}><IconWhatsApp/>Conversar no WhatsApp</button>}
+        <button type="button" role="menuitem" onClick={()=>openEnviarLead(tenant)}><IconShare/>Enviar lead</button>
         <button type="button" onClick={()=>openForm("features",tenant)}><IconSliders/>Adicionar características</button>
         <button type="button" disabled={busy} onClick={()=>toggleFinished(tenant)}>{tenant.finished?<><IconReopen/>Reabrir pedido</>:<><IconCheck/>Pedido finalizado</>}</button>
       </span>
@@ -2272,7 +2280,7 @@ export function TenantWorkspace({ tenants: serverTenants, initialRecommendations
                 onToggle={()=>toggleBot(selected)}/>
             </span>
             <button type="button" className="btn primary enviar-lead-btn" onClick={()=>setEnviarLeadOpen(true)}>
-              <svg className="menu-ico" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="6" cy="12" r="2.5"/><circle cx="17" cy="5.5" r="2.5"/><circle cx="17" cy="18.5" r="2.5"/><path d="m8.2 10.8 6.6-4M8.2 13.2l6.6 4"/></svg>
+              <IconShare/>
               Enviar lead
             </button>
           </div>

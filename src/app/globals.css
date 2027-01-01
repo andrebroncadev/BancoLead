@@ -1947,6 +1947,12 @@ html[data-theme="dark"] .atribuicao-undo{color:var(--theme-gold)}
 .tenant-wa-btn .menu-ico{width:24px;height:24px}
 .tenant-wa-btn:active{transform:scale(.95)}
 html[data-theme="dark"] .tenant-wa-btn{background:#123324;border-color:#1e4d36;color:#4ade80}
+/* Compartilhar (Enviar lead) ao lado do WhatsApp no card: mesmo
+ * tamanho e zona do polegar, à esquerda dele (Andre, 01/01/2027). */
+.tenant-share-btn{position:absolute;right:66px;bottom:10px;z-index:2;width:48px;height:48px;border:1px solid var(--theme-line);border-radius:999px;display:grid;place-items:center;background:var(--theme-surface-2);color:var(--theme-navy);box-shadow:0 4px 12px rgba(20,40,30,.14);cursor:pointer}
+.tenant-share-btn .menu-ico{width:24px;height:24px}
+.tenant-share-btn:active{transform:scale(.95)}
+html[data-theme="dark"] .tenant-share-btn{color:var(--theme-gold)}
 .dash-list{display:grid}
 .dash-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 2px;border-top:1px solid var(--theme-line);color:inherit;text-decoration:none;min-height:44px}
 .dash-row:first-child{border-top:0}
