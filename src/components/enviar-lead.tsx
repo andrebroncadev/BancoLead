@@ -13,7 +13,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { getEnviarLeadCatalogo, type EnviarLeadImovel } from "@/app/actions";
 import { whatsappUrl } from "@/lib/consulta";
-import { nomeImovelEnviarLead, textoEnviarLead, type EnviarLeadDados } from "@/lib/enviar-lead-texto";
+import { rotuloItemEnviarLead, textoEnviarLead, type EnviarLeadDados } from "@/lib/enviar-lead-texto";
 
 export type { EnviarLeadDados };
 
@@ -160,7 +160,7 @@ export function EnviarLeadModal({ lead, recomendados, onClose }: {
                   onClick={() => setSelecionadoId(imovel.id)}>
                   <span className="enviar-lead-radio" aria-hidden="true" />
                   <span className="enviar-lead-item-texto">
-                    <strong>{imovel.codigo ? `Cód. ${imovel.codigo} · ` : ""}{nomeImovelEnviarLead(imovel)}</strong>
+                    <strong>{rotuloItemEnviarLead(imovel)}</strong>
                     <small>{[imovel.bairro || imovel.cidade,
                       imovel.capacidade != null ? `${imovel.capacidade} pessoas` : null,
                       imovel.suites != null ? `${imovel.suites} suítes` : null,

@@ -15,7 +15,7 @@ export async function resolve(specifier, context, next) {
   }
 }`));
 
-const { textoEnviarLead } = await import('../src/lib/enviar-lead-texto.ts');
+const { textoEnviarLead, rotuloItemEnviarLead } = await import('../src/lib/enviar-lead-texto.ts');
 
 test('card formatadinho em linhas, com apelido, proprietário e WhatsApp', () => {
   const texto = textoEnviarLead(
@@ -107,4 +107,12 @@ test('apelido + proprietário + WhatsApp: nome nas duas linhas', () => {
   );
   assert.ok(texto.includes('*Imóvel:* Areias Cantantes — Patricia Franchi (cód. 21)'));
   assert.ok(texto.includes('*Proprietário:* Patricia Franchi — https://wa.me/5512999998888'));
+});
+
+test('rótulo da lista: apelido interno — proprietário, nunca o título público', () => {
+  const base = { id: '21', codigo: '21', titulo: '5 dormitórios a aprox. 600m do mar', apelido: 'Areias Cantantes', proprietario: 'Patricia Franchi', proprietarioWhatsapp: null };
+  assert.equal(rotuloItemEnviarLead(base), 'Cód. 21 · Areias Cantantes — Patricia Franchi');
+  assert.equal(rotuloItemEnviarLead({ ...base, proprietario: null }), 'Cód. 21 · Areias Cantantes');
+  assert.equal(rotuloItemEnviarLead({ ...base, apelido: null }), 'Cód. 21 · 5 dormitórios a aprox. 600m do mar — Patricia Franchi');
+  assert.equal(rotuloItemEnviarLead({ ...base, apelido: null, proprietario: null, codigo: null }), '5 dormitórios a aprox. 600m do mar');
 });

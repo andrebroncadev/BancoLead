@@ -43,6 +43,15 @@ export function nomeImovelEnviarLead(imovel: EnviarLeadImovelTexto): string {
   return imovel.proprietario ? `${base} — ${imovel.proprietario}` : base;
 }
 
+/** Rótulo do item na lista de seleção do modal (recomendados e
+ * "Todos"): código + apelido interno — proprietário, mesma regra
+ * do card; sem apelido usa o título, sem proprietário omite o nome.
+ * Nunca o título público quando há apelido cadastrado. */
+export function rotuloItemEnviarLead(imovel: EnviarLeadImovelTexto): string {
+  const nome = nomeImovelEnviarLead(imovel);
+  return imovel.codigo ? `Cód. ${imovel.codigo} · ${nome}` : nome;
+}
+
 /** Card em texto puro, negrito de WhatsApp com *asterisco*. */
 export function textoEnviarLead(lead: EnviarLeadDados, imovel: EnviarLeadImovelTexto | null): string {
   const linhas: string[] = ["*Lead — locação de temporada*", ""];
