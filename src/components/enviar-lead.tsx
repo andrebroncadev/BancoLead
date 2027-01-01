@@ -12,17 +12,10 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { getEnviarLeadCatalogo, type EnviarLeadImovel } from "@/app/actions";
-import { anuncioUrl, formatDateBR, whatsappUrl } from "@/lib/consulta";
+import { whatsappUrl } from "@/lib/consulta";
+import { nomeImovelEnviarLead, textoEnviarLead, type EnviarLeadDados } from "@/lib/enviar-lead-texto";
 
-export type EnviarLeadDados = {
-  nome: string;
-  checkin: string | null;
-  checkout: string | null;
-  pessoas: number | null;
-  adultos: number | null;
-  criancas: number | null;
-  orcamento: string | null;
-};
+export type { EnviarLeadDados };
 
 export type EnviarLeadRecomendado = {
   propertyId: string;
@@ -35,49 +28,6 @@ const AVAIL_LABEL: Record<string, string> = {
   indisponivel: "Indisponível no período",
 };
 const AVAIL_ORDEM: Record<string, number> = { disponivel: 0, a_confirmar: 1, indisponivel: 2 };
-
-function noites(checkin: string | null, checkout: string | null): number | null {
-  if (!checkin || !checkout) return null;
-  const inicio = Date.parse(checkin.slice(0, 10) + "T00:00:00Z");
-  const fim = Date.parse(checkout.slice(0, 10) + "T00:00:00Z");
-  if (Number.isNaN(inicio) || Number.isNaN(fim) || fim <= inicio) return null;
-  return Math.round((fim - inicio) / 86400000);
-}
-
-function nomeImovel(imovel: EnviarLeadImovel): string {
-  const base = imovel.apelido || imovel.titulo;
-  return imovel.proprietario ? `${base} — ${imovel.proprietario}` : base;
-}
-
-/** Card em texto puro, negrito de WhatsApp com *asterisco*. */
-export function textoEnviarLead(lead: EnviarLeadDados, imovel: EnviarLeadImovel | null): string {
-  const linhas: string[] = ["*Lead — locação de temporada*", ""];
-  linhas.push(`*Cliente:* ${lead.nome}`);
-  const de = formatDateBR(lead.checkin);
-  const ate = formatDateBR(lead.checkout);
-  if (de || ate) {
-    const n = noites(lead.checkin, lead.checkout);
-    const periodo = de && ate ? `${de} a ${ate}` : de ? `a partir de ${de}` : `até ${ate}`;
-    linhas.push(`*Período:* ${periodo}${n ? ` · ${n} noite${n === 1 ? "" : "s"}` : ""}`);
-  }
-  if (lead.pessoas != null) {
-    const detalhe = lead.adultos != null
-      ? ` (${lead.adultos} adulto${lead.adultos === 1 ? "" : "s"}${lead.criancas ? ` + ${lead.criancas} criança${lead.criancas === 1 ? "" : "s"}` : ""})`
-      : "";
-    linhas.push(`*Pessoas:* ${lead.pessoas} pessoa${lead.pessoas === 1 ? "" : "s"}${detalhe}`);
-  }
-  if (lead.orcamento) linhas.push(`*Orçamento:* ${lead.orcamento}`);
-  if (imovel) {
-    linhas.push("", `*Imóvel:* ${nomeImovel(imovel)}${imovel.codigo ? ` (cód. ${imovel.codigo})` : ""}`);
-    linhas.push(`*Anúncio:* ${anuncioUrl(imovel.id)}`);
-    const waProprietario = whatsappUrl(imovel.proprietarioWhatsapp);
-    if (imovel.proprietario && waProprietario) {
-      linhas.push(`*Proprietário:* ${imovel.proprietario} — ${waProprietario}`);
-    }
-  }
-  linhas.push("", "Você tem disponibilidade nesse período?");
-  return linhas.join("\n");
-}
 
 const IconWhatsApp = () => (
   <svg className="menu-ico wa" viewBox="0 0 24 24" width="17" height="17" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm5.2 14.2c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .2-3.4-.7-2.9-1.2-4.7-4.1-4.9-4.3-.1-.2-1.1-1.5-1.1-2.9s.7-2 1-2.3c.2-.3.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.9 2.1c.1.2.1.4 0 .6l-.4.6-.4.5c-.1.1-.3.3-.1.6.2.3.8 1.4 1.8 2.2 1.2 1.1 2.3 1.5 2.6 1.6.3.1.5.1.7-.1l1-1.2c.2-.3.4-.2.7-.1l2.1 1c.3.2.5.3.6.4 0 .1 0 .7-.2 1.2Z"/></svg>
@@ -210,7 +160,7 @@ export function EnviarLeadModal({ lead, recomendados, onClose }: {
                   onClick={() => setSelecionadoId(imovel.id)}>
                   <span className="enviar-lead-radio" aria-hidden="true" />
                   <span className="enviar-lead-item-texto">
-                    <strong>{imovel.codigo ? `Cód. ${imovel.codigo} · ` : ""}{nomeImovel(imovel)}</strong>
+                    <strong>{imovel.codigo ? `Cód. ${imovel.codigo} · ` : ""}{nomeImovelEnviarLead(imovel)}</strong>
                     <small>{[imovel.bairro || imovel.cidade,
                       imovel.capacidade != null ? `${imovel.capacidade} pessoas` : null,
                       imovel.suites != null ? `${imovel.suites} suítes` : null,
