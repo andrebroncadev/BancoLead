@@ -1,14 +1,18 @@
 "use client";
 
-/* Botão "Enviar lead" (Andre, 01/01/2027): monta o card do lead em
- * texto puro formatado para WhatsApp. Ao tocar, o modal mostra os
- * imóveis recomendados daquele lead para selecionar 1 (o card sai com
- * o link do anúncio dele); o checkbox "Todos" amplia para o catálogo
- * ativo inteiro, com busca. A prévia é editável e nada sai sozinho:
- * "WhatsApp" abre o WhatsApp dele com o texto pronto para escolher o
- * destino (grupo ou quem for), "Proprietário" abre direto a conversa
- * do proprietário quando há número cadastrado, e "Copiar" copia.
- * Sem telefone/contato do lead no texto; campo faltante omite a linha. */
+/* Botão "Enviar lead" (Andre, 01/01/2027): monta o card curto do
+ * lead em texto puro para WhatsApp (Nome, Data, _feriado_ se
+ * houver, Quantidade de pessoas, Orçamento, Link). Ao tocar, o
+ * modal mostra os imóveis recomendados daquele lead para
+ * selecionar 1 (o card sai com o link do anúncio dele); o
+ * checkbox "Todos" amplia para o catálogo ativo inteiro, com
+ * busca. Toggles desligam as linhas de nome e orçamento, com o
+ * estado lembrado no aparelho. A prévia é editável e nada sai
+ * sozinho: "WhatsApp" abre o WhatsApp dele com o texto pronto
+ * para escolher o destino (grupo ou quem for), "Proprietário"
+ * abre direto a conversa do proprietário quando há número
+ * cadastrado, e "Copiar" copia. Sem telefone/contato do lead no
+ * texto; campo faltante omite a linha. */
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { getEnviarLeadCatalogo, type EnviarLeadImovel } from "@/app/actions";
@@ -29,6 +33,36 @@ const AVAIL_LABEL: Record<string, string> = {
 };
 const AVAIL_ORDEM: Record<string, number> = { disponivel: 0, a_confirmar: 1, indisponivel: 2 };
 
+/* Toggles do card (nome/orçamento): padrão ligado, estado
+ * lembrado no aparelho para não desligar toda vez. */
+const OPCOES_KEY = "enviar-lead-opcoes";
+
+function lerOpcoes(): { mostrarNome: boolean; mostrarOrcamento: boolean } {
+  if (typeof window === "undefined") return { mostrarNome: true, mostrarOrcamento: true };
+  try {
+    const salvo = JSON.parse(window.localStorage.getItem(OPCOES_KEY) || "{}") as Record<string, unknown>;
+    return { mostrarNome: salvo.mostrarNome !== false, mostrarOrcamento: salvo.mostrarOrcamento !== false };
+  } catch {
+    return { mostrarNome: true, mostrarOrcamento: true };
+  }
+}
+
+function ToggleCard({ rotulo, ligado, onToggle }: { rotulo: string; ligado: boolean; onToggle: () => void }) {
+  return (
+    <span className="enviar-lead-toggle">
+      <span>{rotulo}</span>
+      <button type="button" role="switch" aria-checked={ligado} aria-label={rotulo}
+        className={`bot-switch${ligado ? " on" : " off"}`} onClick={onToggle}>
+        <span className="bot-switch-track" aria-hidden="true">
+          <span className="bot-switch-io io-on">I</span>
+          <span className="bot-switch-knob" />
+          <span className="bot-switch-io io-off">O</span>
+        </span>
+      </button>
+    </span>
+  );
+}
+
 const IconWhatsApp = () => (
   <svg className="menu-ico wa" viewBox="0 0 24 24" width="17" height="17" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm5.2 14.2c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .2-3.4-.7-2.9-1.2-4.7-4.1-4.9-4.3-.1-.2-1.1-1.5-1.1-2.9s.7-2 1-2.3c.2-.3.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.9 2.1c.1.2.1.4 0 .6l-.4.6-.4.5c-.1.1-.3.3-.1.6.2.3.8 1.4 1.8 2.2 1.2 1.1 2.3 1.5 2.6 1.6.3.1.5.1.7-.1l1-1.2c.2-.3.4-.2.7-.1l2.1 1c.3.2.5.3.6.4 0 .1 0 .7-.2 1.2Z"/></svg>
 );
@@ -45,6 +79,7 @@ export function EnviarLeadModal({ lead, recomendados, onClose }: {
   const [selecionadoId, setSelecionadoId] = useState<string | null>(null);
   const [texto, setTexto] = useState("");
   const [copiado, setCopiado] = useState(false);
+  const [opcoes, setOpcoes] = useState(lerOpcoes);
   const textoRef = useRef<HTMLTextAreaElement | null>(null);
 
   useEffect(() => {
@@ -87,14 +122,22 @@ export function EnviarLeadModal({ lead, recomendados, onClose }: {
     [catalogo, selecionadoId],
   );
 
-  /* Trocar o imóvel regenera o card (o link precisa acompanhar);
-   * edição manual vale até a próxima troca de imóvel. */
+  /* Trocar o imóvel ou um toggle regenera o card (o link precisa
+   * acompanhar); edição manual vale até a próxima troca. */
   useEffect(() => {
     if (!catalogo) return;
-    setTexto(textoEnviarLead(lead, selecionado));
+    setTexto(textoEnviarLead(lead, selecionado, opcoes));
     setCopiado(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [catalogo, selecionadoId]);
+  }, [catalogo, selecionadoId, opcoes]);
+
+  function alternarOpcao(chave: "mostrarNome" | "mostrarOrcamento") {
+    setOpcoes((atual) => {
+      const proxima = { ...atual, [chave]: !atual[chave] };
+      try { window.localStorage.setItem(OPCOES_KEY, JSON.stringify(proxima)); } catch { /* sem memória, vale nesta abertura */ }
+      return proxima;
+    });
+  }
 
   const lista = useMemo(() => {
     if (!catalogo) return [];
@@ -179,11 +222,15 @@ export function EnviarLeadModal({ lead, recomendados, onClose }: {
           </div>
         )}
 
-        <label className="enviar-lead-texto">
-          <span>Texto</span>
-          <textarea ref={textoRef} rows={11} value={texto}
+        <div className="enviar-lead-texto">
+          <div className="enviar-lead-texto-topo">
+            <span>Texto</span>
+            <ToggleCard rotulo="Nome" ligado={opcoes.mostrarNome} onToggle={() => alternarOpcao("mostrarNome")} />
+            <ToggleCard rotulo="Orçamento" ligado={opcoes.mostrarOrcamento} onToggle={() => alternarOpcao("mostrarOrcamento")} />
+          </div>
+          <textarea ref={textoRef} rows={7} aria-label="Texto do card" value={texto}
             onChange={(e) => { setTexto(e.currentTarget.value); setCopiado(false); }} />
-        </label>
+        </div>
 
         <div className="enviar-lead-acoes">
           <a className="btn primary" href={`https://wa.me/?text=${textoCodificado}`} target="_blank" rel="noreferrer">

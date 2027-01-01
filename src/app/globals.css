@@ -2102,7 +2102,9 @@ html[data-theme="dark"] .bot-chat-bubble.user{background:#23402e;color:#e7f2e4}
 .enviar-lead-item-texto strong{font-size:14px}
 .enviar-lead-item-texto small{font-size:12px;color:var(--theme-muted);margin-top:2px}
 .enviar-lead-texto{display:block;margin-top:14px}
-.enviar-lead-texto>span{display:block;font-size:11px;font-weight:800;letter-spacing:.8px;color:var(--theme-muted);margin-bottom:6px}
+.enviar-lead-texto-topo{display:flex;align-items:center;gap:14px;margin-bottom:6px}
+.enviar-lead-texto-topo>span:first-child{flex:1;font-size:11px;font-weight:800;letter-spacing:.8px;color:var(--theme-muted);text-transform:uppercase}
+.enviar-lead-toggle{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:700;color:var(--theme-text)}
 .enviar-lead-texto textarea{width:100%;padding:12px 14px;border:1px solid var(--theme-line);border-radius:12px;background:var(--theme-surface-2);color:var(--theme-text);font:inherit;font-size:16px;line-height:1.55;resize:vertical}
 .enviar-lead-acoes{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
 .enviar-lead-acoes .btn{flex:1;min-height:52px;text-decoration:none}
