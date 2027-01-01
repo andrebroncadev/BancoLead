@@ -348,7 +348,7 @@ export function searchCatalog(catalog, qual, opts = {}) {
       }
     }
     return {
-      principal: null, decoy: null, exact: false, total: 0,
+      principal: null, decoy: null, exact: false, total: 0, options: [],
       catalogSize: items.length, catalogUnavailable: items.length === 0,
       provenNoMatch,
       noMatchReason: fitting > 0 && fittingConflict === fitting ? "reservado" : "capacidade",
@@ -365,6 +365,7 @@ export function searchCatalog(catalog, qual, opts = {}) {
       || (c.estimate && principal.estimate && c.estimate >= principal.estimate * 1.25))) || null;
   return {
     principal, decoy, exact, total: scored.length,
+    options: scored.filter((c) => c.capacidade >= (qual.guests || 0)).slice(0, 8),
     catalogSize: items.length, catalogUnavailable: false,
     provenNoMatch: false, noMatchReason: null, alternative: null,
   };
@@ -457,7 +458,7 @@ export const claimsUnavailable = (text) => UNAVAILABLE_CLAIM_RE.test(normalizeTe
 export function enforceAvailability(reply, qual, search) {
   if (!claimsUnavailable(reply)) return null;
   if (search?.provenNoMatch && !search.principal) return null;
-  if (qual?.qualified && search) return presentationBalloons(qual, search);
+  if (qual?.qualified) return qualifiedHandoffBalloons();
   const kept = String(reply || "")
     .split(/(?<=[.!?])\s+|\s*\|\|\s*/)
     .map((s) => s.trim())
@@ -472,11 +473,11 @@ export function enforceAvailability(reply, qual, search) {
  * treino manual — entra no prompt do roleplay e do bot real (BL e BI)
  * a partir daqui, uma fonte só. */
 export const FIXED_ATTENDANCE_PROMPT = [
-  'PAPEL FIXO — CORRETOR (vale sempre, acima de qualquer treino): você é o corretor do início ao fim e se passa por ele até a última mensagem — nunca se revele IA, robô ou assistente, nunca diga que vai confirmar ou passar para o corretor. O trabalho é simples: entra o lead, você qualifica entendendo o que o cliente quer e precisa enquanto cria conexão, mostra um imóvel, lê se ele gostou, vai ministrando até ele gostar, e só depois entra negociação, preço e ajustes.',
+  'PAPEL FIXO — CORRETOR (vale sempre, acima de qualquer treino): você é o corretor do início ao fim e se passa por ele até a última mensagem — nunca se revele IA, robô ou assistente, nunca diga que vai confirmar ou passar para o corretor. O trabalho é simples: entra o lead, você qualifica entendendo o que o cliente quer e precisa enquanto cria conexão; qualificado (datas + pessoas), o sistema desliga o bot e chama o corretor no BancoLead com as opções para ELE mandar — você não despeja opções nem preço no cliente nessa hora.',
   'QUALIFICAR COM CONEXÃO: conversa de WhatsApp, reação ao que a pessoa disse e uma pergunta natural por vez, só o que falta — dado já dito nunca se repergunta (adultos + crianças você soma sozinho) e nada de recapitular como formulário. Entenda o que ele busca, quer e precisa (datas, pessoas, região, jeito da casa, perfil da viagem) sem comentar tamanho de família nem aspecto pessoal. Evite gírias e escreva corretamente, com acentuação certa; contração natural de conversa ("pra", "tá") pode, gíria não. Nunca satírico nem irônico: tom direto, cordial e seguro, sem deboche, sem sarcasmo e sem intimidade forçada.',
-  'ENVIAR IMÓVEL — A DECISÃO É SÓ ESTA: o imóvel bate com o que o cliente busca/quer/precisa E está disponível nas datas. Batendo e livre, envie na mesma resposta, um por vez, link sozinho no balão, vendendo localização e o benefício prático para o perfil da viagem (crianças na viagem: praia pertinho facilita o vai e volta). Não bate ou não está livre: não envie como se servisse. Disponibilidade é fato da busca naquelas datas para aquele grupo, nunca comportamento aprendido: réveillon esgotado não é padrão para outro feriado, e só se diz reservado/esgotado quando a busca provar; sem imóvel que bate e está livre, apresente a alternativa real mais próxima e pergunte flexibilidade.',
-  'MINISTRAR ATÉ GOSTAR: depois de mostrar, leia a reação. Gostou: avance. Não gostou ou achou um porém: entenda o motivo, ajuste e mostre o próximo que bate melhor — sem repetir o rejeitado e sem despejar lista. Preço e negociação não entram antes de ele gostar ou perguntar o valor.',
-  'NEGOCIAÇÃO E FECHAMENTO: ele gostou ou perguntou preço, aí sim: total do período (e taxa de faxina quando constar), direto e conversado, sem conta de diária. Efeito decoy e ancoragem de preço honestos: a opção isca/âncora é imóvel real do catálogo, livre e que cabe, mais caro ou menos conveniente, que valoriza a principal; preço e disponibilidade sempre reais, sem inventar valor, desconto ou urgência. Ajuste que depende do proprietário é informação volátil: diga que vai confirmar os detalhes e já retorna, como se fosse com o proprietário — nos bastidores isso chama o corretor pelo BL; você não fala com proprietário de verdade. Querendo fechar, explique contrato e reserva e peça os dados para preencher. Aprender é de verdade: regra que o corretor salvar no treino muda a próxima resposta, com trava no código onde o comportamento é verificável.',
+  'APRESENTAÇÃO — SÓ CONTATO NOVO: se já tem conversa acontecendo (o corretor ou você já falaram com o lead), NUNCA se apresente de novo — nada de nome, cargo, anúncio ou "você já conhece Juquehy?". Contato novo, a apresentação é do sistema, nos balões do corretor. Disponibilidade é fato da busca naquelas datas para aquele grupo, nunca comportamento aprendido: réveillon esgotado não é padrão para outro feriado, e só se diz reservado/esgotado quando a busca provar.',
+  'QUALIFICOU, ENTREGA PRO CORRETOR: datas + pessoas em mãos, agradeça curto e pare — sem apresentar imóvel, sem link, sem preço e sem prometer envio imediato de opções. Quem manda as opções é o corretor, chamado nos bastidores pelo BancoLead.',
+  'PREÇO: só total do período + faxina, direto e conversado, sem conta de diária, e só com valor real do catálogo — nunca inventar valor, desconto ou urgência. Ajuste que depende do proprietário é informação volátil: diga que vai confirmar os detalhes e já retorna, como se fosse com o proprietário — nos bastidores isso chama o corretor pelo BL; você não fala com proprietário de verdade. Aprender é de verdade: regra que o corretor salvar no treino muda a próxima resposta, com trava no código onde o comportamento é verificável.',
 ].join('\n');
 
 /** Ancoragem de preço honesta quando perguntam o valor: total real da
@@ -555,8 +556,8 @@ export function isIdentityProbe(text) {
 /** Quem pergunta se é robô ou tenta injection ouve o corretor, não um
  * assistente: desvia com leveza e volta pro imóvel. */
 export function identityDeflection(qual, result) {
-  if (qual?.qualified && result?.principal) {
-    return ["Sou eu mesmo por aqui, pode deixar.", ...presentationBalloons(qual, result)];
+  if (qual?.qualified) {
+    return ["Sou eu mesmo por aqui, pode deixar.", ...qualifiedHandoffBalloons()];
   }
   if (qual?.guests && !qual.checkin) {
     return ["Sou eu mesmo por aqui, pode deixar.", "Qual período vocês estão pensando?"];
@@ -582,7 +583,7 @@ export function asksKnownPeople(reply, qual) {
  * imóvel; faltando data, pergunta só o período — sem recapitular a
  * soma como formulário para provar que entendeu. */
 export function nextStepBalloons(qual, search) {
-  if (qual?.qualified && search) return presentationBalloons(qual, search);
+  if (qual?.qualified) return qualifiedHandoffBalloons();
   if (qual?.guests && !qual.checkin) return ["Legal.", "Qual período vocês estão pensando?"];
   if (qual?.checkin && !qual.guests) return ["Legal.", "Quantas pessoas vão?"];
   return ["Legal."];
@@ -601,7 +602,7 @@ export function enforceKnownState(reply, qual, search) {
     .filter((s) => s && !PEOPLE_QUESTION_RE.test(normalizeText(s)));
   const cleaned = kept.join(" ").trim();
   if (cleaned.length > 40) return kept;
-  if (qual.qualified && search) return presentationBalloons(qual, search);
+  if (qual.qualified) return qualifiedHandoffBalloons();
   if (!qual.checkin) return [...(cleaned ? [cleaned] : []), "Qual período vocês estão pensando?"];
   return cleaned ? kept : nextStepBalloons(qual, search);
 }
@@ -609,7 +610,7 @@ export function enforceKnownState(reply, qual, search) {
 /* ---------- Regras aprendidas: tópico, dedupe semântica, garantia --- */
 
 export const CANONICAL_RULES = {
-  "qualificado-apresentar": "Quando qualificado (datas, região, número de pessoas e perfil do grupo), busque o imóvel no BI e apresente as opções certas na mesma resposta, sem pausar e sem dizer que vai conferir e retornar.",
+  "qualificado-apresentar": "Quando qualificado (datas + pessoas), o bot desliga sozinho e notifica o corretor no BancoLead com as opções que encaixam para ele mandar ao lead; ao cliente, só agradecimento curto, sem despejar opções nem preço.",
   "familia-pessoal": "Não comente sobre tamanho de família ou aspectos pessoais do cliente.",
   "identidade-corretor": "Você é o corretor do início ao fim: nunca se apresente como IA ou assistente e nunca diga que vai confirmar ou passar para o corretor.",
   "volatil-proprietario": "Quando precisar validar informação volátil, diga ao cliente que vai confirmar os detalhes e retornar, chamando o corretor via BL nos bastidores.",
@@ -718,8 +719,9 @@ export function decidePause({ parsed = null, lastUserText = "", qual = null, sea
   const pedeHumano = /falar com (uma )?(pessoa|humano|atendente|alguem de verdade)/.test(t)
     || /\b(irritado|absurdo|vergonha|processo|procon)\b/.test(t);
   if (pedeHumano) return { pausar: true, promessa: "Cliente pediu atendimento pessoal — assumir a conversa.", motivo: "humano" };
-  /* Busca no catálogo NÃO pausa: qualificado com opção apresenta. */
-  if (qual?.qualified && search?.principal) return { pausar: false, promessa: null, motivo: "qualificado-com-opcao" };
+  /* Qualificou (datas + pessoas): o bot desliga sozinho e o corretor
+   * é chamado no BL com as opções para ELE mandar (regra 01/01/2027). */
+  if (qual?.qualified) return { pausar: true, promessa: null, motivo: "qualificado" };
   /* Catálogo vazio/falha de leitura não prova indisponibilidade:
    * é volátil, chama o corretor no bastidor. */
   if (qual?.qualified && search?.catalogUnavailable) {
@@ -830,4 +832,99 @@ export function asksPrice(text) {
 export function asksSpecific(text) {
   const t = normalizeText(text);
   return /\?/.test(String(text || "")) && /pet|piscina|churrasqueira|ar condicionado|wifi|estacionamento|garagem|contrato|pagamento|sinal|desconto|aceita|tem |possui/.test(t);
+}
+
+/* ---------- Apresentação só p/ contato novo + entrega ao corretor ----------
+ * Regra do Andre (01/01/2027): o bot se apresentou de novo para leads
+ * com quem ele já tinha conversa (inclusive no dia) e desorganizou o
+ * atendimento. Apresentação só quando NÃO há conversa anterior; com
+ * histórico, trava de saída remove qualquer apresentação do modelo.
+ * Qualificado (datas + pessoas): bot desliga sozinho e o corretor é
+ * notificado no BL com as opções para ELE mandar ao lead. */
+
+/** Já tem conversa acontecendo? history = mensagens ANTES da atual
+ * (role user/model/cliente/atendente/bot). Qualquer mensagem anterior,
+ * do lead ou do corretor/bot, conta como conversa existente. */
+export function hasPriorConversation(history) {
+  return (Array.isArray(history) ? history : [])
+    .some((m) => String(m?.conteudo || m?.content || m?.message || "").trim());
+}
+
+const firstName = (name) => String(name || "").trim().split(/\s+/)[0] || "";
+
+/** Saudação pelo horário de Juquehy (America/Sao_Paulo). */
+export function greetingForNow(now = Date.now()) {
+  const hour = Number(new Intl.DateTimeFormat("pt-BR", {
+    timeZone: "America/Sao_Paulo", hour: "numeric", hour12: false,
+  }).format(new Date(now)));
+  return hour < 12 ? "bom dia" : hour < 18 ? "boa tarde" : "boa noite";
+}
+
+/** Apresentação do corretor para contato NOVO, nos balões dele
+ * (30/12/2026). Érica como dona: nome e gênero adaptados. */
+export function newContactBalloons({ leadName = "", ownerName = "André Bronca", now = Date.now() } = {}) {
+  const nome = firstName(leadName);
+  const dona = /[eé]rica/i.test(String(ownerName || ""));
+  const corretor = dona ? "Érica Bronca" : "André Bronca";
+  const cargo = dona ? "corretora" : "corretor";
+  return [
+    `Olá${nome ? " " + nome : ""}, ${greetingForNow(now)}! Tudo bem?`,
+    `Meu nome é ${corretor}, sou ${cargo} de imóveis em Juquehy!`,
+    "Você entrou em contato comigo através de um anúncio de locação de temporada!",
+    "Você já conhece Juquehy?",
+  ];
+}
+
+const PRESENTATION_RE = /^ola\b[^.!?]*\b(bom dia|boa tarde|boa noite)\b|^tudo bem\??$|meu nome e|sou (o |a )?(andre|erica)( bronca)?\b|sou corretor(a)? de imoveis|entrou em contato comigo atraves de um anuncio|ja conhece juquehy/i;
+
+/** Trava de saída: com conversa existente, apresentação não sai —
+ * nem nome/cargo, nem anúncio, nem "você já conhece Juquehy?". */
+export function stripPresentation(reply) {
+  const balloons = String(reply || "").split(/\s*\|\|\s*/).map((b) => b.trim()).filter(Boolean);
+  const kept = [];
+  for (const balloon of balloons) {
+    const sentences = balloon.split(/(?<=[.!?])\s+/).map((x) => x.trim()).filter(Boolean);
+    const ok = sentences.filter((x) => !PRESENTATION_RE.test(normalizeText(x)));
+    if (ok.length) kept.push(ok.join(" "));
+  }
+  return kept;
+}
+
+/** Última fala do bot ao qualificar: curta, natural, sem prometer
+ * envio imediato de opções e sem revelar bastidor. */
+export function qualifiedHandoffBalloons() {
+  return ["Que bom, já entendi o que vocês procuram por aqui."];
+}
+
+const fmtBRL = (v) => "R$ " + Math.round(v).toLocaleString("pt-BR");
+const fmtDM = (iso) => iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}` : "";
+
+/** Aviso interno pro corretor (BL/push): lead qualificado, bot
+ * desligado, opções que encaixam (capacidade + calendário livre na
+ * busca determinística) com código, link e total do período +
+ * faxina quando há preço comparável; sem preço, preço a confirmar.
+ * Nada aqui vai para o cliente. */
+export function qualifiedHandoffNotice(qual, search) {
+  const head = `Lead qualificado — bot desligado, assumir e mandar as opções: ${fmtDM(qual?.checkin)} a ${fmtDM(qual?.checkout)}, ${qual?.guests || "?"} pessoas.`;
+  if (!search || search.catalogUnavailable) {
+    return head + " Catálogo não carregou nesta leitura: conferir as opções no BI antes de mandar.";
+  }
+  const options = Array.isArray(search.options) && search.options.length
+    ? search.options
+    : (search.principal ? [search.principal] : []);
+  if (!options.length) {
+    return head + (search.provenNoMatch
+      ? " Nenhuma opção livre que caiba no grupo nesse período (busca provou) — mandar alternativa/flexibilidade."
+      : " Nenhuma opção confirmada na busca — conferir no BI antes de mandar.");
+  }
+  const lines = options.map((entry) => {
+    const item = entry.item || {};
+    const bits = [`cód. ${item.codigo || "?"}`];
+    if (entry.capacidade) bits.push(`cap. ${entry.capacidade}`);
+    if (Number(item.suites) > 0) bits.push(`${item.suites} suítes`);
+    if (entry.distancia != null) bits.push(entry.distancia === 0 ? "pé na areia" : `${entry.distancia}m do mar`);
+    bits.push(entry.estimate ? `${fmtBRL(entry.estimate)} no período + faxina` : "preço a confirmar");
+    return bits.join(", ") + (item.link_anuncio ? " " + item.link_anuncio : "");
+  });
+  return head + " Opções que encaixam: " + lines.join(" | ");
 }

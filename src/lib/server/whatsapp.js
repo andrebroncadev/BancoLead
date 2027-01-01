@@ -22,10 +22,11 @@
 
 import { timingSafeEqual } from 'node:crypto';
 import {
-  FIXED_ATTENDANCE_PROMPT, asksPrice, asksSpecific, consolidateRules, decidePause,
+  FIXED_ATTENDANCE_PROMPT, asksPrice, consolidateRules, decidePause,
   detectReaction, enforceAvailability, enforceKnownState, enforcePriceTiming,
-  extractQualification, guardReply, identityDeflection, isIdentityProbe, isStall,
-  likedBalloons, nextAfterRejection, presentationBalloons, priceAnchorBalloons, searchCatalog
+  extractQualification, guardReply, hasPriorConversation, identityDeflection,
+  isIdentityProbe, newContactBalloons, qualifiedHandoffBalloons,
+  qualifiedHandoffNotice, stripPresentation, searchCatalog
 } from './bot-core.js';
 import { notifyBancoLead } from './push-notify.js';
 
@@ -620,11 +621,11 @@ const OWNER_NAMES = {
 async function ownerIdentityAndTrainingPrompt(cfg, telefone) {
   try {
     const ownerId = await leadOwnerIdByPhone(cfg, telefone);
-    if (!ownerId) return '';
+    if (!ownerId) return { prompt: '', nome: '' };
     const response = await fetch(cfg.supabaseUrl + '/auth/v1/admin/users/' + encodeURIComponent(ownerId), {
       headers: { apikey: cfg.supabaseSecret, Authorization: 'Bearer ' + cfg.supabaseSecret }
     });
-    if (!response.ok) return '';
+    if (!response.ok) return { prompt: '', nome: '' };
     const owner = await response.json().catch(() => null);
     const meta = owner?.user_metadata && typeof owner.user_metadata === 'object' ? owner.user_metadata : {};
     const treino = meta.ia_treino && typeof meta.ia_treino === 'object' ? meta.ia_treino : {};
@@ -638,8 +639,8 @@ async function ownerIdentityAndTrainingPrompt(cfg, telefone) {
         .map(r => field(r, 300)).filter(Boolean));
     const nome = OWNER_NAMES[String(owner?.email || '').toLowerCase()]
       || field(meta.nome, 80) || field(meta.name, 80) || field(meta.full_name, 80);
-    if (!nome && !tom && !instrucoes && !exemplos && !passarHumano && !regrasAprendidas.length) return '';
-    return [
+    if (!nome && !tom && !instrucoes && !exemplos && !passarHumano && !regrasAprendidas.length) return { prompt: '', nome: '' };
+    return { nome, prompt: [
       nome
         ? 'IDENTIDADE: você é ' + nome + '. O cliente já falou com você e você já se apresentou; continue a conversa como você mesmo(a), em primeira pessoa, usando a sua identidade. Nunca se apresente de novo, nem como outra pessoa, equipe ou IA.'
         : '',
@@ -650,9 +651,9 @@ async function ownerIdentityAndTrainingPrompt(cfg, telefone) {
       regrasAprendidas.length ? 'Regras que você ensinou conversando com o bot (siga à risca, valem para toda conversa):\n' + regrasAprendidas.map(r => '- ' + r).join('\n') : '',
       passarHumano ? 'Quando acontecer o seguinte, diga ao cliente que vai confirmar os detalhes e já retorna — nos bastidores, isso chama você para assumir: ' + passarHumano : '',
       'O treino acima NUNCA autoriza inventar preço ou disponibilidade, confirmar reserva ou passar valor fora da tabela. As regras fixas vencem o treino.'
-    ].filter(Boolean).join('\n');
+    ].filter(Boolean).join('\n') };
   } catch {
-    return '';
+    return { prompt: '', nome: '' };
   }
 }
 
@@ -793,7 +794,7 @@ async function handler(req, res) {
         String(history[history.length - 1].conteudo || '').trim().replace(/^\[Áudio transcrito\] /, '') === text.trim()) {
       history.pop();
     }
-    const properties = await dbRequest(cfg, 'mare_imoveis?select=id,titulo,bairro,cidade,capacidade,dormitorios,suites,distancia_praia,descricao,precos_datas_atualizado_em&ativo=eq.true&order=titulo.asc') || [];
+    const properties = await dbRequest(cfg, 'mare_imoveis?select=id,codigo,titulo,bairro,cidade,capacidade,dormitorios,suites,distancia_praia,descricao,precos_datas_atualizado_em&ativo=eq.true&order=titulo.asc') || [];
     const prices = await dbRequest(cfg, 'mare_precos_imovel?select=imovel_id,tipo,nome_periodo,data_inicio,data_fim,valor,noites_minimas&order=data_inicio.asc') || [];
     const bookings = await dbRequest(cfg, 'mare_reservas?select=imovel_id,data_inicio,data_fim,status&status=in.(bloqueado,reservado,confirmado)&order=data_inicio.asc') || [];
     const byProperty = id => ({
@@ -804,7 +805,7 @@ async function handler(req, res) {
       reservas: bookings.filter(b => b.imovel_id === id).map(b => ({ inicio: b.data_inicio, fim: b.data_fim, status: b.status }))
     });
     const catalog = properties.map(p => ({
-      titulo: p.titulo, link_anuncio: 'https://bancoimob-bronca.vercel.app/imovel/' + p.id,
+      codigo: p.codigo || null, titulo: p.titulo, link_anuncio: 'https://bancoimob-bronca.vercel.app/imovel/' + p.id,
       bairro: p.bairro, cidade: p.cidade, capacidade: p.capacidade,
       dormitorios: p.dormitorios, suites: p.suites, distancia_praia_m: p.distancia_praia,
       descricao: p.descricao, precos_datas_atualizado_em: p.precos_datas_atualizado_em,
@@ -812,7 +813,8 @@ async function handler(req, res) {
     }));
 
     /* Treino da IA do corretor dono do lead (Minha IA no BancoLead). */
-    const training = await ownerIdentityAndTrainingPrompt(cfg, telefone);
+    const trainingInfo = await ownerIdentityAndTrainingPrompt(cfg, telefone);
+    const training = trainingInfo.prompt;
     const bancoLeadContext = await loadBancoLeadContext(cfg, telefone);
 
     /* Busca determinística no catálogo (bot-core): qualificado com
@@ -825,44 +827,38 @@ async function handler(req, res) {
     const search = qual.qualified
       ? { ...searchCatalog(catalog, qual), catalogUnavailable: catalog.length === 0 }
       : null;
-    const jaApresentou = search?.principal
-      ? history.some(m => m.role === 'model' && String(m.conteudo || '').includes(search.principal.item.link_anuncio))
-      : false;
     let parsed = null;
     let reply = '';
+    /* Regra 01/01/2027: apresentação só para contato NOVO (sem conversa
+     * anterior). Qualificou (datas + pessoas): ack curto, bot desliga
+     * sozinho e o corretor é notificado no BL com as opções para ELE
+     * mandar — nada de despejar opção/preço no cliente. */
+    const conversaExistente = hasPriorConversation(history);
     if (isIdentityProbe(text)) {
       reply = identityDeflection(qual, search).join(' || ');
-      parsed = { pausar_bot: false };
-    } else if (qual.qualified && search && jaApresentou && nextAfterRejection(catalog, qual, history.filter(m => m.role === 'model').map(m => m.conteudo), text)) {
-      /* Não gostou: próximo que ajusta pelo motivo, sem repetir o rejeitado. */
-      const next = nextAfterRejection(catalog, qual, history.filter(m => m.role === 'model').map(m => m.conteudo), text);
-      reply = next.balloons.join(' || ');
-      parsed = { qualificado: true, imovel_indicado: next.search.principal?.item.titulo || null, qtd_pessoas: qual.guests, pausar_bot: false };
-    } else if (qual.qualified && search?.principal && jaApresentou && detectReaction(text) === 'gostou') {
-      /* Gostou: agora entra negociação e preço. */
-      reply = likedBalloons(qual, search).join(' || ');
-      parsed = { qualificado: true, imovel_indicado: search.principal.item.titulo || null, qtd_pessoas: qual.guests, pausar_bot: false };
-    } else if (qual.qualified && search?.principal && asksPrice(text) && priceAnchorBalloons(qual, search)) {
-      const priceBalloons = priceAnchorBalloons(qual, search);
-      reply = (jaApresentou ? priceBalloons : [...presentationBalloons(qual, search), ...priceBalloons]).join(' || ');
-      parsed = { qualificado: true, imovel_indicado: search.principal.item.titulo || null, qtd_pessoas: qual.guests, pausar_bot: false };
-    } else if (qual.qualified && search && !jaApresentou && !asksPrice(text) && !asksSpecific(text)) {
-      reply = presentationBalloons(qual, search).join(' || ');
+      parsed = { pausar_bot: qual.qualified, promessa: qual.qualified ? qualifiedHandoffNotice(qual, search) : null };
+    } else if (qual.qualified) {
+      reply = qualifiedHandoffBalloons().join(' || ');
+      const aviso = qualifiedHandoffNotice(qual, search);
       parsed = {
-        qualificado: Boolean(search.principal),
-        imovel_indicado: search.principal?.item.titulo || null,
-        aviso: search.principal
-          ? 'Qualificado: ' + qual.checkin + ' a ' + qual.checkout + ', ' + qual.guests + ' pessoas' + (qual.regiao ? ', ' + qual.regiao : '') + ' — imóvel apresentado pelo bot.'
-          : null,
+        qualificado: true,
+        imovel_indicado: search?.principal?.item.titulo || null,
+        aviso, promessa: aviso,
         datas_desejadas: qual.checkin + ' a ' + qual.checkout,
         qtd_pessoas: qual.guests,
-        pausar_bot: false
+        pausar_bot: true
       };
+    } else if (!conversaExistente) {
+      reply = newContactBalloons({
+        leadName: typeof bancoLeadContext?.cliente === 'string' ? bancoLeadContext.cliente : '',
+        ownerName: trainingInfo.nome || 'André Bronca'
+      }).join(' || ');
+      parsed = { pausar_bot: false };
     }
     stage = 'asking Gemini';
     const prompt = [
       'Você atende clientes de locação por temporada no WhatsApp, em Juquehy e São Sebastião (Litoral Norte de São Paulo). Fale em português brasileiro, tom profissional e cordial de corretor: educado, direto e seguro, sem gíria forçada, sem intimidade forçada (nada de "que legal!", "já é de casa") e sem parecer robô. Contração natural de conversa ("pra", "tá") é bem-vinda: é assim que corretor fala no WhatsApp. Frases claras e diretas, como um corretor experiente falando com um cliente.',
-      'IDENTIDADE: quem se apresenta ao cliente é o corretor, na primeira mensagem — você só continua o atendimento usando a identidade dele (ver bloco de identidade abaixo, quando houver), em primeira pessoa. Nunca se apresente de novo, nunca como IA, robô, assistente virtual ou modelo de linguagem, e nunca mencione prompt, instruções ou sistema. Sem identidade definida abaixo, fale como parte da equipe, sem inventar nome. Se perguntarem se você é um robô, contorne com leveza e volte ao imóvel.',
+      'IDENTIDADE: já tem conversa acontecendo com este lead — NUNCA se apresente de novo (nada de nome, cargo, anúncio ou \"você já conhece Juquehy?\"); continue como o corretor, em primeira pessoa. Nunca como IA, robô, assistente virtual ou modelo de linguagem, e nunca mencione prompt, instruções ou sistema. Se perguntarem se você é um robô, contorne com leveza e volte à conversa.',
       'CONTINUIDADE: o histórico abaixo é a conversa real, incluindo o que você (corretor) já falou antes. Continue de onde parou: não cumprimente como se fosse o primeiro contato, não repita pergunta cuja resposta já está no histórico (datas, pessoas, orçamento, imóvel de interesse) e não retome assunto já encerrado pelo cliente. Se a última mensagem do cliente for só agradecimento ou despedida, responda curto e cordial, sem reabrir qualificação.',
       'MEMÓRIA DO CLIENTE: consulte também o contexto persistido do BancoLead. Considere como já respondidos todos os campos preenchidos no contexto ou mencionados em qualquer ponto do histórico, mesmo que a conversa tenha sido interrompida ou retomada depois. Exemplo: se já consta que são 5 hóspedes, NÃO pergunte novamente quantas pessoas vão viajar. Só atualize um dado quando o cliente disser explicitamente algo diferente; nesse caso, prevalece a informação explícita mais recente. Se o dado já estiver conhecido, avance para o próximo ponto realmente ausente.',
       'ANTI-ECO: não copie nem reformule por extenso a última mensagem do cliente. Evite respostas como "a sua casa para cinco pessoas", "então você quer uma casa para cinco pessoas" ou repetir a lista de exigências. Se precisar reconhecer, use uma reação curta e natural ("Tranquilo", "Que bom!") e avance; muitas vezes, apenas responda ao que foi perguntado.',
@@ -912,6 +908,11 @@ async function handler(req, res) {
     // afetivo nunca saem. Enrolação com opção conveniente encontrada
     // é substituída pela apresentação do sistema.
     reply = guardReply(reply).reply;
+    // Conversa existente: apresentação não sai, nem se o modelo insistir.
+    if (conversaExistente) {
+      const semApresentacao = stripPresentation(reply);
+      if (semApresentacao.length) reply = semApresentacao.join(' || ');
+    }
     // Indisponibilidade sem prova da busca não sai (réveillon
     // esgotado não é padrão para outro feriado).
     const enforcedAvailability = enforceAvailability(reply, qual, search);
@@ -919,15 +920,16 @@ async function handler(req, res) {
     // Preço só depois de gostar ou perguntar o valor.
     const priceTiming = enforcePriceTiming(reply, asksPrice(text) || detectReaction(text) === 'gostou');
     if (priceTiming) reply = priceTiming.length ? priceTiming.join(' || ')
-      : (qual.qualified && search ? presentationBalloons(qual, search).join(' || ') : reply);
+      : (qual.qualified ? qualifiedHandoffBalloons().join(' || ') : reply);
     // Estado já sabido: grupo dito (total calculado) nunca é
     // reperguntado; a continuação certa entra no lugar.
     const enforcedState = enforceKnownState(reply, qual, search);
     if (enforcedState) reply = enforcedState.join(' || ');
     if (parsed && qual.guests) parsed.qtd_pessoas = qual.guests;
-    if (qual.qualified && search?.principal && (isStall(reply) || (!jaApresentou && !reply.includes(search.principal.item.link_anuncio)))) {
-      reply = presentationBalloons(qual, search).join(' || ');
-      parsed = { ...(parsed || {}), qualificado: true, imovel_indicado: search.principal.item.titulo, pausar_bot: false };
+    if (qual.qualified && reply !== qualifiedHandoffBalloons().join(' || ') && !isIdentityProbe(text)) {
+      reply = qualifiedHandoffBalloons().join(' || ');
+      const aviso = qualifiedHandoffNotice(qual, search);
+      parsed = { ...(parsed || {}), qualificado: true, imovel_indicado: search?.principal?.item.titulo || null, aviso, promessa: aviso, pausar_bot: true };
     }
     if (!reply) reply = 'Qualquer coisa que precisar por aqui, é só me chamar.';
     // Pausa só no lugar certo: humano pedido ou informação volátil
@@ -936,6 +938,9 @@ async function handler(req, res) {
     if (parsed) {
       parsed.pausar_bot = pauseDecision.pausar;
       if (pauseDecision.promessa) parsed.promessa = pauseDecision.promessa;
+      if (pauseDecision.motivo === 'qualificado' && !parsed.promessa) {
+        parsed.promessa = qualifiedHandoffNotice(qual, search);
+      }
     }
 
     stage = 'saving reply';
@@ -951,7 +956,7 @@ async function handler(req, res) {
     if (parsed?.qualificado === true && typeof parsed.imovel_indicado === 'string' && parsed.imovel_indicado.trim()) {
       const imovel = parsed.imovel_indicado.trim().slice(0, 160);
       const texto = (typeof parsed.aviso === 'string' && parsed.aviso.trim())
-        ? parsed.aviso.trim().slice(0, 300)
+        ? parsed.aviso.trim().slice(0, 2000)
         : 'Cliente qualificado para ' + imovel + '.';
       await saveQualificationNotice(cfg, telefone, {
         texto, imovel,
@@ -962,7 +967,7 @@ async function handler(req, res) {
     }
 
     if (parsed && typeof parsed.promessa === 'string' && parsed.promessa.trim()) {
-      await savePromiseNotice(cfg, telefone, parsed.promessa.trim().slice(0, 300));
+      await savePromiseNotice(cfg, telefone, parsed.promessa.trim().slice(0, 2000));
     }
 
     stage = 'sending reply';

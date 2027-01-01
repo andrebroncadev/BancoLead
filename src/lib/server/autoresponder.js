@@ -16,7 +16,11 @@
  * ========================================================================== */
 import { timingSafeEqual } from 'node:crypto';
 import { notifyBancoLead } from './push-notify.js';
-import { FIXED_ATTENDANCE_PROMPT } from './bot-core.js';
+import {
+  FIXED_ATTENDANCE_PROMPT, extractQualification, hasPriorConversation,
+  newContactBalloons, qualifiedHandoffBalloons, qualifiedHandoffNotice,
+  searchCatalog, stripPresentation
+} from './bot-core.js';
 
 export const config = { maxDuration: 60 };
 
@@ -836,10 +840,37 @@ async function handler(req, res) {
     const bancoLeadContext = await loadBancoLeadContext(cfg, phoneDigits);
     const raw = await askGemini(cfg, promptFor(history, catalog, message, bancoLeadContext));
     const parsed = parseJson(raw);
-    const reply = clean(parsed && parsed.reply ? parsed.reply : raw, 1800) ||
+    let reply = clean(parsed && parsed.reply ? parsed.reply : raw, 1800) ||
       'Recebi sua mensagem! Vou conferir as informações e já retorno.';
-    const balloons = reply.split('||').map(part => clean(part, 900)).filter(Boolean).slice(0, 3);
-    const pause = Boolean(parsed && parsed.pause_bot === true);
+    /* Regra 01/01/2027, igual ao bot real: apresentação só para
+     * contato novo; conversa existente nunca recebe apresentação de
+     * novo; qualificou (datas + pessoas), ack curto e o bot desliga,
+     * com as opções no aviso interno para o corretor mandar. */
+    const priorHistory = history.slice(0, -1).map(m => ({ conteudo: m.message }));
+    const conversaExistente = hasPriorConversation(priorHistory)
+      || Boolean(bancoLeadContext?.demanda_ja_registrada?.ultimas_mensagens_registradas?.length);
+    const userTexts = history.filter(m => m.role === 'cliente').map(m => m.message);
+    const qual = extractQualification(userTexts, bancoLeadContext);
+    let pause = Boolean(parsed && parsed.pause_bot === true);
+    let handoffNotice = null;
+    if (qual.qualified) {
+      const searchCatalogItems = catalog.map(item => ({
+        ...item, reservas: item.reservas_ou_bloqueios || [],
+        precos: (item.precos || []).map(x => ({ ...x, inicio: x.data_inicio, fim: x.data_fim }))
+      }));
+      const search = { ...searchCatalog(searchCatalogItems, qual), catalogUnavailable: catalog.length === 0 };
+      reply = qualifiedHandoffBalloons().join(' || ');
+      handoffNotice = qualifiedHandoffNotice(qual, search);
+      pause = true;
+    } else if (!conversaExistente) {
+      reply = newContactBalloons({
+        leadName: bancoLeadContext?.cliente?.nome || sender || ''
+      }).join(' || ');
+    } else {
+      const semApresentacao = stripPresentation(reply);
+      if (semApresentacao.length) reply = semApresentacao.join(' || ');
+    }
+    const balloons = reply.split('||').map(part => clean(part, 900)).filter(Boolean).slice(0, 6);
     // A extração é só uso interno da conversa e nunca pode quebrar a resposta.
     let qualification = null;
     try { qualification = sanitizeQualification(parsed && parsed.qualificacao); } catch { qualification = null; }
@@ -861,6 +892,12 @@ async function handler(req, res) {
       );
     }
 
+    if (handoffNotice) {
+      await notifyBancoLead({
+        type: 'qualificado', leadName: sender || null,
+        body: handoffNotice.slice(0, 500)
+      }).catch(() => {});
+    }
     // Bot cadastra sozinho no BancoLead + recomendações (best-effort, teto
     // de 12s): a resposta ao cliente já está pronta e nunca muda por isso.
     // Nunca mencionar CRM/BancoLead ao cliente (regra do prompt).
