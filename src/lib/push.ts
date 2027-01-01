@@ -25,7 +25,7 @@ import { ADMIN_EMAIL, normalizeEmail } from "@/lib/equipe";
 
 export const PUSH_APP = "bancolead";
 
-export type PushEventType = "lead_novo" | "qualificado" | "mensagem" | "finalizado" | "promessa" | "teste";
+export type PushEventType = "lead_novo" | "qualificado" | "saiu_do_bot" | "aviso" | "finalizado" | "promessa" | "teste";
 
 export type PushPayload = {
   title: string;
@@ -38,14 +38,16 @@ export type PushPayload = {
 
 /** Anti-spam (regra do Andre): evento de intenção forte sempre na
  * hora, sem cooldown (lead novo, qualificado ⚑, pedido finalizado).
- * Evento repetitivo (mensagem nova) tem cooldown de 6h por
- * pessoa+lead: a primeira avisa em todos os aparelhos da pessoa, as
- * seguintes dentro de 6h não repetem. Em memória por instância
+ * Sem push de mensagem nova no WhatsApp (Andre, 01/01/2027): o
+ * próprio WhatsApp avisa; o aviso do bot é só "atendimento saiu
+ * do bot", uma vez na transição em que a chavinha desliga. Em
+ * memória por instância
  * (best effort); a tag igual também colapsa no aparelho. */
 const COOLDOWN_MS: Record<PushEventType, number> = {
   lead_novo: 0,
   qualificado: 0,
-  mensagem: 6 * 60 * 60 * 1000,
+  saiu_do_bot: 0,
+  aviso: 0,
   finalizado: 0,
   promessa: 0,
   teste: 0,
@@ -149,7 +151,8 @@ export type NotifyLeadEventInput = {
 const DEFAULT_TEXT: Record<Exclude<PushEventType, "teste">, (name: string) => { title: string; body: string }> = {
   lead_novo: (name) => ({ title: "Lead novo no BancoLead", body: `${name} acabou de ser cadastrado.` }),
   qualificado: (name) => ({ title: "⚑ Cliente qualificado", body: `${name} qualificou para um imóvel. Toque para abrir o lead.` }),
-  mensagem: (name) => ({ title: "Mensagem nova no WhatsApp", body: `${name} mandou mensagem. Toque para abrir o lead.` }),
+  saiu_do_bot: (name) => ({ title: "Atendimento saiu do bot", body: `${name} saiu do bot. Toque para abrir o lead.` }),
+  aviso: (name) => ({ title: "BancoLead", body: `${name}. Toque para abrir o lead.` }),
   promessa: (name) => ({ title: "📌 Promessa pendente", body: `O bot prometeu algo para ${name}. Toque para ver o que buscar.` }),
   finalizado: (name) => ({ title: "Pedido finalizado", body: `O pedido de ${name} foi marcado como finalizado.` }),
 };
@@ -184,7 +187,7 @@ export async function notifyLeadEvent(input: NotifyLeadEventInput): Promise<{ se
         : "/"),
       tag: `bl-${input.type}-${input.leadId || "geral"}`,
     };
-    const ttl = input.type === "mensagem" ? 4 * 60 * 60 : 24 * 60 * 60;
+    const ttl = 24 * 60 * 60;
     const cooldown = COOLDOWN_MS[input.type];
     const now = Date.now();
 
@@ -218,7 +221,7 @@ export async function sendWelcomePush(sub: { endpoint: string; p256dh: string; a
       { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
       JSON.stringify({
         title: "BancoLead",
-        body: "Notificações ativadas neste aparelho. Lead novo, qualificado e mensagem nova chegam por aqui.",
+        body: "Notificações ativadas neste aparelho. Lead novo e atendimento que sai do bot chegam por aqui.",
         url: "/",
         tag: "bl-teste",
       } satisfies PushPayload),

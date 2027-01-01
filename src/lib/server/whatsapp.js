@@ -559,7 +559,7 @@ async function leadOwnerIdByPhone(cfg, telefone) {
  * lead_search_profiles.regras.aviso_qualificado; a tela do BancoLead mostra
  * o selo. Só grava quando o aviso muda, para não reescrever a cada mensagem.
  * Falha aqui nunca derruba a resposta ao cliente. */
-async function savePromiseNotice(cfg, telefone, texto) {
+async function savePromiseNotice(cfg, telefone, texto, opts = {}) {
   try {
     const lead = await leadByPhone(cfg, telefone);
     if (!lead?.id) return;
@@ -574,6 +574,7 @@ async function savePromiseNotice(cfg, telefone, texto) {
       regras: { ...regras, promessas: promessas.slice(-20) },
       updated_at: new Date().toISOString()
     });
+    if (opts.semPush) return;
     await notifyBancoLead({
       type: 'promessa', leadId: lead.id, leadName: lead.name || null,
       ownerId: lead.created_by || null,
@@ -582,7 +583,7 @@ async function savePromiseNotice(cfg, telefone, texto) {
   } catch { /* promessa é aviso; nunca derruba o atendimento */ }
 }
 
-async function saveQualificationNotice(cfg, telefone, aviso) {
+async function saveQualificationNotice(cfg, telefone, aviso, opts = {}) {
   try {
     const lead = await leadByPhone(cfg, telefone);
     if (!lead?.id) return;
@@ -596,6 +597,7 @@ async function saveQualificationNotice(cfg, telefone, aviso) {
       regras: { ...regras, aviso_qualificado: { ...aviso, em: new Date().toISOString() } },
       updated_at: new Date().toISOString()
     });
+    if (opts.semPush) return;
     await notifyBancoLead({
       type: 'qualificado', leadId: lead.id, leadName: lead.name || null,
       ownerId: lead.created_by || null,
@@ -732,12 +734,8 @@ async function handler(req, res) {
     const leads = await dbRequest(cfg, 'whatsapp_leads?select=telefone,bot_pausado&telefone=eq.' + telefone);
     const lead = Array.isArray(leads) && leads[0] ? leads[0] : null;
     if (!lead) return res.status(200).json({ ok: true, ignored: 'not-activated-lead' });
-    /* Push no BancoLead (cooldown de 6h por lead fica do lado de lá). */
-    leadByPhone(cfg, telefone).then(bl => notifyBancoLead({
-      type: 'mensagem', leadId: bl?.id || null, leadName: bl?.name || null,
-      ownerId: bl?.created_by || null,
-      body: (bl?.name || 'Lead ativado') + ' mandou mensagem no WhatsApp.'
-    })).catch(() => {});
+    /* Sem push de mensagem nova (Andre, 01/01/2027): o WhatsApp já
+     * avisa. O BL só avisa quando o atendimento sai do bot. */
     if (lead.bot_pausado) {
       await saveMessage(cfg, telefone, 'user', text || '[Áudio recebido]').catch(() => {});
       return res.status(200).json({ ok: true, ignored: 'bot-pausado' });
@@ -963,11 +961,30 @@ async function handler(req, res) {
         datas: leadUpdate.datas_desejadas || null,
         qtd_pessoas: leadUpdate.qtd_pessoas || null,
         orcamento: leadUpdate.orcamento_estimado || null
-      });
+      }, { semPush: pauseDecision.pausar });
     }
 
     if (parsed && typeof parsed.promessa === 'string' && parsed.promessa.trim()) {
-      await savePromiseNotice(cfg, telefone, parsed.promessa.trim().slice(0, 2000));
+      await savePromiseNotice(cfg, telefone, parsed.promessa.trim().slice(0, 2000), { semPush: pauseDecision.pausar });
+    }
+
+    /* Atendimento saiu do bot (Andre, 01/01/2027): qualificou, pediu
+     * humano, informação volátil ou pausa automática — a chavinha já
+     * foi desligada acima (bot_pausado) e sai UM aviso só, nesta
+     * transição. Lead já pausado retorna antes daqui, então mensagem
+     * seguinte com o bot desligado não avisa de novo; só religa na
+     * chavinha, manualmente. Promessa/aviso de qualificado continuam
+     * gravados no BL, sem push duplicado. */
+    if (pauseDecision.pausar) {
+      const bl = await leadByPhone(cfg, telefone).catch(() => null);
+      const nomeLead = bl?.name || parsed?.nome || 'Lead';
+      const detalhe = typeof parsed?.promessa === 'string' ? parsed.promessa.trim() : '';
+      await notifyBancoLead({
+        type: 'saiu_do_bot', leadId: bl?.id || null, leadName: nomeLead,
+        ownerId: bl?.created_by || null,
+        title: 'Atendimento saiu do bot',
+        body: nomeLead + ' saiu do bot.' + (detalhe ? ' ' + detalhe.slice(0, 140) : '')
+      }).catch(() => {});
     }
 
     stage = 'sending reply';
@@ -2332,7 +2349,7 @@ async function handler(req, res) {
       if (action === 'occasion-job-done') {
         const num = v => (Number.isFinite(Number(v)) ? Math.max(0, Math.trunc(Number(v))) : 0);
         await notifyBancoLead({
-          type: 'mensagem',
+          type: 'aviso',
           title: 'Envio comemorativo terminou',
           body: num(req.body?.enviados) + ' enviada(s), ' + num(req.body?.pulados) +
             ' pulada(s), ' + num(req.body?.falhas) + ' falha(s) de ' + num(req.body?.total) + '.',

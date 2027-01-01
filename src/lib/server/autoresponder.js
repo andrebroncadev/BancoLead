@@ -892,10 +892,15 @@ async function handler(req, res) {
       );
     }
 
-    if (handoffNotice) {
+    /* Atendimento saiu do bot (Andre, 01/01/2027): pausa automática
+     * (qualificou ou pause_bot) desliga a chavinha acima e avisa uma
+     * vez só — conversa já pausada retorna antes daqui. Sem push de
+     * mensagem nova: o WhatsApp já avisa. */
+    if (pause) {
       await notifyBancoLead({
-        type: 'qualificado', leadName: sender || null,
-        body: handoffNotice.slice(0, 500)
+        type: 'saiu_do_bot', leadName: sender || null,
+        title: 'Atendimento saiu do bot',
+        body: ((sender || 'Lead') + ' saiu do bot.' + (handoffNotice ? ' ' + handoffNotice.slice(0, 140) : '')).slice(0, 500)
       }).catch(() => {});
     }
     // Bot cadastra sozinho no BancoLead + recomendações (best-effort, teto

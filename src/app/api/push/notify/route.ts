@@ -6,8 +6,9 @@ export const runtime = "nodejs";
 
 /**
  * POST /api/push/notify — eventos que nascem fora do BancoLead
- * (bot no BancoImob: lead qualificado ⚑, mensagem nova de lead
- * ativado, lead novo vindo do WhatsApp) avisam por aqui.
+ * (bot no BancoImob: atendimento saiu do bot, lead novo vindo do
+ * WhatsApp) avisam por aqui. Sem push de mensagem nova (Andre,
+ * 01/01/2027): o próprio WhatsApp já avisa.
  *
  * Protegido pelo segredo compartilhado PUSH_NOTIFY_SECRET no header
  * x-push-secret. Só gera aviso push: nunca envia WhatsApp nem mexe
@@ -18,7 +19,7 @@ export const runtime = "nodejs";
  * Sem ownerId/leadName, busca no lead (bancolead_leads) pelo leadId.
  */
 
-const TYPES: PushEventType[] = ["lead_novo", "qualificado", "mensagem", "finalizado", "promessa"];
+const TYPES: PushEventType[] = ["lead_novo", "qualificado", "saiu_do_bot", "aviso", "finalizado", "promessa"];
 
 function secretOk(request: Request): boolean {
   const expected = process.env.PUSH_NOTIFY_SECRET?.trim();

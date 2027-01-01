@@ -246,7 +246,7 @@ export async function processEmailLead({ payload, rest, notify }) {
     await insertRow(rest, 'bancolead_email_leads_processados',
       { message_id: messageId, lead_id: existente.id, resultado: 'duplicado' });
     await notify({
-      type: 'mensagem',
+      type: 'aviso',
       leadId: existente.id,
       leadName: existente.name,
       ownerId: existente.created_by,
