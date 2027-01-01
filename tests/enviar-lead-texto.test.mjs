@@ -89,3 +89,22 @@ test('sem orçamento e sem número do proprietário, as linhas somem', () => {
   assert.ok(!texto.includes('Proprietário'));
   assert.ok(!texto.includes('wa.me'));
 });
+
+test('sem apelido, título + proprietário; nome sem WhatsApp ainda aparece', () => {
+  const texto = textoEnviarLead(
+    { nome: 'Juliana Tavares', checkin: '2027-01-03', checkout: '2027-01-08', pessoas: 10, adultos: null, criancas: null, orcamento: null },
+    { id: '21', codigo: '21', titulo: '5 dormitórios a aprox. 600m do mar', apelido: null, proprietario: 'Patricia Franchi', proprietarioWhatsapp: null },
+  );
+  assert.ok(texto.includes('*Imóvel:* 5 dormitórios a aprox. 600m do mar — Patricia Franchi (cód. 21)'));
+  assert.ok(texto.includes('*Proprietário:* Patricia Franchi'));
+  assert.ok(!texto.includes('wa.me'));
+});
+
+test('apelido + proprietário + WhatsApp: nome nas duas linhas', () => {
+  const texto = textoEnviarLead(
+    { nome: 'Juliana Tavares', checkin: '2027-01-03', checkout: '2027-01-08', pessoas: 10, adultos: null, criancas: null, orcamento: null },
+    { id: '21', codigo: '21', titulo: '5 dormitórios a aprox. 600m do mar', apelido: 'Areias Cantantes', proprietario: 'Patricia Franchi', proprietarioWhatsapp: '12999998888' },
+  );
+  assert.ok(texto.includes('*Imóvel:* Areias Cantantes — Patricia Franchi (cód. 21)'));
+  assert.ok(texto.includes('*Proprietário:* Patricia Franchi — https://wa.me/5512999998888'));
+});

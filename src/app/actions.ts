@@ -1223,12 +1223,18 @@ export async function getEnviarLeadCatalogo(): Promise<{ imoveis?: EnviarLeadImo
     supabase.rpc("mare_owner_whatsapp"),
   ]);
   if (imoveisResult.error) return { error: "Não consegui ler o catálogo agora. Tente de novo." };
-  const whatsappPorProprietario = new Map<string, string>();
+  /* Nome + WhatsApp do perfil do proprietário: o nome que vai pro
+   * card é o do perfil casado (mare_owner_whatsapp), não só a grafia
+   * solta em mare_imoveis.proprietario. */
+  const perfilPorProprietario = new Map<string, { nome: string; whatsapp: string }>();
   ((ownersResult.data || []) as { owner_name: string; whatsapp: string }[]).forEach((owner) => {
-    whatsappPorProprietario.set(owner.owner_name.trim().toLowerCase(), owner.whatsapp);
+    const nome = owner.owner_name.trim();
+    if (nome) perfilPorProprietario.set(nome.toLowerCase(), { nome, whatsapp: owner.whatsapp });
   });
   const imoveis = ((imoveisResult.data || []) as Record<string, unknown>[]).map((row) => {
-    const proprietario = typeof row.proprietario === "string" && row.proprietario.trim() ? row.proprietario.trim() : null;
+    const proprietarioCadastro = typeof row.proprietario === "string" && row.proprietario.trim() ? row.proprietario.trim() : null;
+    const perfil = proprietarioCadastro ? perfilPorProprietario.get(proprietarioCadastro.toLowerCase()) : undefined;
+    const proprietario = perfil?.nome || proprietarioCadastro;
     return {
       id: String(row.id),
       codigo: typeof row.codigo === "string" ? row.codigo : null,
@@ -1240,7 +1246,7 @@ export async function getEnviarLeadCatalogo(): Promise<{ imoveis?: EnviarLeadImo
       distanciaPraia: typeof row.distancia_praia === "number" ? row.distancia_praia : null,
       apelido: typeof row.apelido_privado === "string" && row.apelido_privado.trim() ? row.apelido_privado.trim() : null,
       proprietario,
-      proprietarioWhatsapp: proprietario ? whatsappPorProprietario.get(proprietario.toLowerCase()) || null : null,
+      proprietarioWhatsapp: perfil?.whatsapp || null,
     };
   });
   return { imoveis };

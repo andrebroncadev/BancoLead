@@ -65,8 +65,11 @@ export function textoEnviarLead(lead: EnviarLeadDados, imovel: EnviarLeadImovelT
     linhas.push("", `*Imóvel:* ${nomeImovelEnviarLead(imovel)}${imovel.codigo ? ` (cód. ${imovel.codigo})` : ""}`);
     linhas.push(`*Anúncio:* ${anuncioUrl(imovel.id)}`);
     const waProprietario = whatsappUrl(imovel.proprietarioWhatsapp);
-    if (imovel.proprietario && waProprietario) {
-      linhas.push(`*Proprietário:* ${imovel.proprietario} — ${waProprietario}`);
+    /* Nome e link do proprietário: cada um entra se estiver
+     * cadastrado; com os dois, "Nome — https://wa.me/...". */
+    const proprietarioPartes = [imovel.proprietario, waProprietario].filter(Boolean);
+    if (proprietarioPartes.length) {
+      linhas.push(`*Proprietário:* ${proprietarioPartes.join(" — ")}`);
     }
   }
   linhas.push("", "Você tem disponibilidade nesse período?");
